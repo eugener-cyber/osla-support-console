@@ -117,6 +117,8 @@ class UserLogin:
     method: LoginMethod
     platform: Platform
     app_version: str | None
+    browser: str | None
+    os: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +186,7 @@ class ActionFailed:
     company_id: UUID | None
     module: str
     object_type: str
+    object_id: UUID | None
     http_status: int
     error_code: str
     route: str
@@ -305,6 +308,8 @@ def _user_login(r: _Reader) -> UserLogin:
         method=r.enum("method", LoginMethod),
         platform=r.enum("platform", Platform),
         app_version=r.optional_pattern("app_version", APP_VERSION_RE),
+        browser=r.optional_pattern("browser", SLUG_RE),
+        os=r.optional_pattern("os", SLUG_RE),
     )
 
 
@@ -378,6 +383,7 @@ def _action_failed(r: _Reader) -> ActionFailed:
         company_id=r.nullable_uuid("company_id"),
         module=r.pattern("module", MODULE_RE),
         object_type=r.pattern("object_type", SLUG_RE),
+        object_id=r.nullable_uuid("object_id"),
         http_status=r.http_error_status("http_status"),
         error_code=r.pattern("error_code", SLUG_RE),
         route=r.pattern("route", ROUTE_RE),
