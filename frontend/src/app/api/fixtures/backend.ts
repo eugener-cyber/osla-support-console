@@ -129,5 +129,11 @@ export function getUserFeed(query: UserFeedQuery): UserFeed | null {
         : session.events,
     }))
     .filter((session) => session.events.length > 0);
-  return { userId: user.id, userName: user.name, companyName: company.name, sessions };
+  return {
+    companyId: company.id,
+    userId: user.id,
+    userName: user.name,
+    companyName: company.name,
+    sessions,
+  };
 }

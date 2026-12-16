@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -46,6 +46,19 @@ describe('лента действий пользователя', () => {
     expect(screen.queryByText(/Открыл раздел/)).toBeNull();
     await userEvent.click(screen.getByLabelText('Только неудачные попытки'));
     expect(await screen.findByText('Выход')).toBeInTheDocument();
+  });
+
+  it('при смене фильтра страница остаётся на месте и фокус на флажке', async () => {
+    renderAt('/companies/c1/users/u1');
+    const checkbox = await screen.findByLabelText('Только неудачные попытки');
+    await userEvent.click(checkbox);
+    expect(screen.queryByText('Загрузка…')).toBeNull();
+    expect(checkbox).toBeInTheDocument();
+    expect(checkbox).toHaveFocus();
+    await waitFor(() => {
+      expect(screen.queryByText('Выход')).toBeNull();
+    });
+    expect(checkbox).toHaveFocus();
   });
 
   it('пользователь без событий', async () => {

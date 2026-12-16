@@ -57,6 +57,7 @@ export interface FeedSession {
 }
 
 export interface UserFeed {
+  companyId: string;
   userId: string;
   userName: string;
   companyName: string;

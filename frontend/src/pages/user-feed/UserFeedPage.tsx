@@ -13,24 +13,25 @@ export function UserFeedPage() {
   const { companyId = '', userId = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const failuresOnly = params.get('failures') === '1';
-  const {
-    currentData: feed,
-    error,
-    isFetching,
-  } = useGetUserFeedQuery({
+  const { data, currentData, error, isFetching } = useGetUserFeedQuery({
     companyId,
     userId,
     failuresOnly,
   });
+  // Пока сервер пересчитывает фильтр, страница остаётся на месте (и фокус на флажке):
+  // показываем прежний ответ того же пользователя. Ответ про другого пользователя не берём.
+  const feed = data?.companyId === companyId && data.userId === userId ? data : undefined;
+  const sessions = currentData?.sessions ?? feed?.sessions ?? [];
 
-  if (isFetching && !feed) {
-    return <p role="status">Загрузка…</p>;
-  }
   if (error && 'status' in error && error.status === 404) {
     return <NotFoundPage />;
   }
   if (!feed) {
-    return <p role="alert">Не удалось загрузить ленту.</p>;
+    return isFetching ? (
+      <p role="status">Загрузка…</p>
+    ) : (
+      <p role="alert">Не удалось загрузить ленту.</p>
+    );
   }
   return (
     <>
@@ -51,34 +52,40 @@ export function UserFeedPage() {
         />{' '}
         Только неудачные попытки
       </label>
-      {feed.sessions.length === 0 && <p>Событий нет.</p>}
-      {feed.sessions.map((session) => (
-        <section
-          key={session.id}
-          className={styles.session}
-          aria-label={`Сессия ${dateTime.format(new Date(session.startedAt))}`}
-        >
-          <h2 className={styles.sub}>
-            {session.platform === 'web' ? 'Web' : 'Mobile'} ·{' '}
-            {dateTime.format(new Date(session.startedAt))} —{' '}
-            {session.endedAt ? time.format(new Date(session.endedAt)) : 'без выхода'}
-          </h2>
-          <ol className={styles.events}>
-            {session.events.map((event) => {
-              const failed = FAILURE_KINDS.has(event.kind);
-              return (
-                <li key={event.id} className={styles.event}>
-                  <time dateTime={event.at}>{time.format(new Date(event.at))}</time>
-                  <span className={failed ? styles.failure : undefined}>
-                    {failed && <span className="visually-hidden">Неудача: </span>}
-                    {describe(event)}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      ))}
+      <div aria-busy={isFetching}>
+        {error ? (
+          <p role="alert">Не удалось обновить ленту.</p>
+        ) : (
+          sessions.length === 0 && !isFetching && <p>Событий нет.</p>
+        )}
+        {sessions.map((session) => (
+          <section
+            key={session.id}
+            className={styles.session}
+            aria-label={`Сессия ${dateTime.format(new Date(session.startedAt))}`}
+          >
+            <h2 className={styles.sub}>
+              {session.platform === 'web' ? 'Web' : 'Mobile'} ·{' '}
+              {dateTime.format(new Date(session.startedAt))} —{' '}
+              {session.endedAt ? time.format(new Date(session.endedAt)) : 'без выхода'}
+            </h2>
+            <ol className={styles.events}>
+              {session.events.map((event) => {
+                const failed = FAILURE_KINDS.has(event.kind);
+                return (
+                  <li key={event.id} className={styles.event}>
+                    <time dateTime={event.at}>{time.format(new Date(event.at))}</time>
+                    <span className={failed ? styles.failure : undefined}>
+                      {failed && <span className="visually-hidden">Неудача: </span>}
+                      {describe(event)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ))}
+      </div>
     </>
   );
 }
