@@ -10,7 +10,18 @@ export const REASON_LABELS: Record<Reason, string> = {
   gone: 'Не вернулся',
 };
 
+// Коды сценариев совпадают с бэкендом: support.services.events.Scenario.
+export type ScenarioCode = 'employee_onboarding' | 'disk' | 'cde' | 'tasks' | 'messenger';
+
+/** Шаг сценария, как его называют события scenario_step: по нему сервер сверяет действия. */
+export interface StepRef {
+  scenario: ScenarioCode;
+  step: string;
+}
+
 export interface UserProgress {
+  /** Код незавершённого шага; подписи ниже — для людей. */
+  ref: StepRef;
   scenario: string;
   step: string;
   lastCompletedStep: string | null;

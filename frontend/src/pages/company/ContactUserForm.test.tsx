@@ -13,6 +13,10 @@ function renderContacts(companyId: string) {
   render(<App store={createStore()} router={router} />);
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('контакт по инициативе оператора', () => {
   it('подставляет шаг пользователя, отправляет и показывает контакт в ленте', async () => {
     renderContacts('c1');
@@ -20,7 +24,7 @@ describe('контакт по инициативе оператора', () => {
     const send = screen.getByRole('button', { name: 'Отправить пользователю' });
     expect(send).toBeDisabled();
     await userEvent.selectOptions(recipient, 'Ольга Смирнова');
-    expect(screen.getByLabelText('Ждём шага (необязательно)')).toHaveValue('Запуск согласования');
+    expect(screen.getByLabelText('Ждём шага')).toHaveDisplayValue('CDE: Запуск согласования');
     expect(send).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Сообщение'), 'Право выдано, попробуйте снова');
     await userEvent.click(send);
@@ -30,20 +34,38 @@ describe('контакт по инициативе оператора', () => {
     ) as HTMLElement;
     expect(entry).toHaveTextContent('уведомление в приложении и письмо');
     expect(entry).toHaveTextContent('→ Ольга Смирнова');
-    expect(entry).toHaveTextContent('Ждём шага: Запуск согласования');
+    expect(entry).toHaveTextContent('Ждём шага: CDE: Запуск согласования');
     expect(screen.getByLabelText('Кому')).toHaveValue('');
   });
 
   it('без шага — контакт без ожидания', async () => {
     renderContacts('c1');
     await userEvent.selectOptions(await screen.findByLabelText('Кому'), 'Гость субподрядчика');
-    expect(screen.getByLabelText('Ждём шага (необязательно)')).toHaveValue('');
+    expect(screen.getByLabelText('Ждём шага')).toHaveDisplayValue('без ожидания');
+    expect(within(screen.getByLabelText('Ждём шага')).getAllByRole('option')).toHaveLength(1);
     await userEvent.type(screen.getByLabelText('Сообщение'), 'Пришлём приглашение повторно');
     await userEvent.click(screen.getByRole('button', { name: 'Отправить пользователю' }));
     const entry = (await screen.findByText('Пришлём приглашение повторно')).closest(
       'li',
     ) as HTMLElement;
     expect(entry).not.toHaveTextContent('Ждём шага');
+  });
+
+  it('в запрос уходит код шага, а не подпись; можно отказаться от ожидания', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    const spy = vi.spyOn(backend, 'contactUser');
+    renderContacts('c1');
+    await userEvent.selectOptions(await screen.findByLabelText('Кому'), 'Пётр Иванов');
+    await userEvent.type(screen.getByLabelText('Сообщение'), 'Исправили загрузку');
+    await userEvent.click(screen.getByRole('button', { name: 'Отправить пользователю' }));
+    await screen.findByText('Исправили загрузку');
+    expect(spy.mock.calls[0]?.[0].followUp).toEqual({ scenario: 'disk', step: 'file_upload' });
+    await userEvent.selectOptions(screen.getByLabelText('Кому'), 'Пётр Иванов');
+    await userEvent.selectOptions(screen.getByLabelText('Ждём шага'), 'без ожидания');
+    await userEvent.type(screen.getByLabelText('Сообщение'), 'Просто напоминание');
+    await userEvent.click(screen.getByRole('button', { name: 'Отправить пользователю' }));
+    await screen.findByText('Просто напоминание');
+    expect(spy.mock.calls[1]?.[0].followUp).toBeUndefined();
   });
 
   it('у компании без пользователей формы нет', async () => {
@@ -60,6 +82,14 @@ describe('контакт по инициативе оператора', () => {
     expect(backend.contactUser({ companyId: 'c4', userId: 'u1', text: 'x' })).toBeNull();
     expect(backend.contactUser({ companyId: 'x1', userId: 'u1', text: 'x' })).toBeNull();
     expect(() => backend.addNote('c1', '   ')).toThrow(backend.ValidationError);
+    expect(() =>
+      backend.contactUser({
+        companyId: 'c1',
+        userId: 'u1',
+        text: 'x',
+        followUp: { scenario: 'cde', step: 'approval_start' },
+      }),
+    ).toThrow(backend.ValidationError);
     expect(backend.addNote('x1', 'x')).toBeNull();
   });
 });

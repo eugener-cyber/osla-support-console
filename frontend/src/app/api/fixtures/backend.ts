@@ -289,7 +289,16 @@ export function contactUser(contact: OperatorContact, at: Date = new Date()): Co
   if (text === '') {
     throw new ValidationError('Пустое сообщение');
   }
-  const step = contact.followUpStep?.trim();
+  // Подпись шага для ленты сервер берёт из прогресса пользователя; чужой шаг — ошибка проверки.
+  const progress = user.progress;
+  const expected = contact.followUp;
+  if (
+    expected &&
+    (progress?.ref.scenario !== expected.scenario || progress.ref.step !== expected.step)
+  ) {
+    throw new ValidationError('Шаг не из прогресса пользователя');
+  }
+  const step = expected && progress ? `${progress.scenario}: ${progress.step}` : null;
   const entry: ContactEntry = {
     id: `contact-${String(nextContactId++)}`,
     at: at.toISOString(),

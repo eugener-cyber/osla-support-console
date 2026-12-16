@@ -5,29 +5,35 @@ import styles from './CompanyPage.module.scss';
 
 /** Контакт по инициативе оператора: уведомление в приложении OSLA и письмо на почту. */
 export function ContactUserForm({ companyId }: { companyId: string }) {
-  const { currentData: card } = useGetCompanyQuery(companyId);
+  const { currentData: card, isFetching } = useGetCompanyQuery(companyId);
   const [userId, setUserId] = useState('');
   const [text, setText] = useState('');
-  const [step, setStep] = useState('');
+  const [awaitStep, setAwaitStep] = useState(false);
   const [contactUser, { isLoading, isError }] = useContactUserMutation();
   const users = card?.users ?? [];
+  const progress = users.find((user) => user.id === userId)?.progress ?? null;
 
   function selectUser(id: string) {
     setUserId(id);
-    // Подсказываем шаг, на котором пользователь остановился: оператор может его изменить.
-    setStep(users.find((user) => user.id === id)?.progress?.step ?? '');
+    // По умолчанию ждём шага, на котором пользователь остановился, если он есть.
+    setAwaitStep(Boolean(users.find((user) => user.id === id)?.progress));
   }
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = await contactUser({ companyId, userId, text, followUpStep: step });
+    // В запрос уходит код шага, а не подпись: по коду сервер сверит событие scenario_step.
+    const followUp = awaitStep && progress ? progress.ref : undefined;
+    const result = await contactUser({ companyId, userId, text, followUp });
     if (!('error' in result)) {
       setText('');
-      setStep('');
+      setAwaitStep(false);
       setUserId('');
     }
   }
 
+  if (!card) {
+    return isFetching ? <p role="status">Загрузка списка пользователей…</p> : null;
+  }
   if (users.length === 0) {
     return null;
   }
@@ -65,13 +71,20 @@ export function ContactUserForm({ companyId }: { companyId: string }) {
         />
       </label>
       <label>
-        Ждём шага (необязательно){' '}
-        <input
-          value={step}
+        Ждём шага{' '}
+        <select
+          value={awaitStep ? 'current' : ''}
           onChange={(e) => {
-            setStep(e.target.value);
+            setAwaitStep(e.target.value === 'current');
           }}
-        />
+        >
+          <option value="">без ожидания</option>
+          {progress && (
+            <option value="current">
+              {progress.scenario}: {progress.step}
+            </option>
+          )}
+        </select>
       </label>
       <button type="submit" disabled={isLoading || userId === '' || text.trim() === ''}>
         Отправить пользователю

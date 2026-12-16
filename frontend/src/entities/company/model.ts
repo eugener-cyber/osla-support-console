@@ -1,5 +1,5 @@
 import type { TicketSummary } from '../ticket/model';
-import type { UserProgress } from '../user-progress/model';
+import type { StepRef, UserProgress } from '../user-progress/model';
 
 // Значения совпадают с бэкендом: support.services.funnel (Stage, Signal).
 export const STAGES = [
@@ -155,6 +155,6 @@ export interface OperatorContact {
   companyId: string;
   userId: string;
   text: string;
-  /** Шаг, ради которого контакт: консоль сама отметит, когда пользователь его сделает. */
-  followUpStep?: string | undefined;
+  /** Шаг, ради которого контакт: сервер сам отметит, когда придёт событие этого шага. */
+  followUp?: StepRef | undefined;
 }
