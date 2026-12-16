@@ -22,6 +22,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Final
 
 type JsonValue = None | str | int | Sequence[JsonValue] | Mapping[str, JsonValue]
@@ -54,8 +55,9 @@ def canonical_bytes(record: Mapping[str, JsonValue]) -> bytes:
     """Каноническая сериализация записи: JSON с сортировкой ключей, без пробелов, UTF-8.
 
     Допустимы только ``None``, ``str``, ``int``, списки и словари со строковыми ключами.
-    ``float``, ``bool``, даты и прочие типы — ``TypeError``: даты передаются строкой ISO 8601,
-    нормализует их вызывающий.
+    ``float``, ``bool``, даты и прочие типы — ``TypeError``: даты передаются строкой ISO 8601.
+    Строки хешируются как есть, без нормализации Юникода: даты и строки (NFC) нормализует
+    вызывающий при записи в журнал (WP3), иначе одинаковый на вид текст даст разный хеш.
     """
     _check_value(record, "record")
     text = json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -92,32 +94,43 @@ class ChainEntry:
     record: Mapping[str, JsonValue]
 
 
+class BrokenReason(StrEnum):
+    """Почему запись цепочки признана испорченной."""
+
+    BAD_HASH_FORMAT = "некорректный формат хеша"
+    NOT_SERIALIZABLE = "запись не сериализуется"
+    HASH_MISMATCH = "хеш не сходится"
+    NO_GENESIS = "нет начала цепочки"
+    SEQ_GAP = "разрыв нумерации"
+    LINK_MISMATCH = "ссылка на предыдущую запись не сходится"
+
+
 @dataclass(frozen=True, slots=True)
 class VerifyResult:
     """Итог проверки: ``ok`` или позиция первой испорченной записи (с 0) и причина."""
 
     ok: bool
     index: int | None = None
-    reason: str | None = None
+    reason: BrokenReason | None = None
 
 
-def _broken_reason(entry: ChainEntry, previous: ChainEntry | None) -> str | None:
+def _broken_reason(entry: ChainEntry, previous: ChainEntry | None) -> BrokenReason | None:
     if not _HASH_RE.fullmatch(entry.prev_hash) or not _HASH_RE.fullmatch(entry.hash):
-        return "некорректный формат хеша"
+        return BrokenReason.BAD_HASH_FORMAT
     try:
         expected = chain_hash(entry.prev_hash, entry.seq, entry.record)
-    except (TypeError, ValueError) as error:
-        return f"запись не сериализуется: {error}"
+    except (TypeError, ValueError):
+        return BrokenReason.NOT_SERIALIZABLE
     if entry.hash != expected:
-        return "хеш не сходится"
+        return BrokenReason.HASH_MISMATCH
     if previous is None:
         if entry.seq != 1 or entry.prev_hash != GENESIS_HASH:
-            return "нет начала цепочки"
+            return BrokenReason.NO_GENESIS
         return None
     if entry.seq != previous.seq + 1:
-        return "разрыв нумерации"
+        return BrokenReason.SEQ_GAP
     if entry.prev_hash != previous.hash:
-        return "ссылка на предыдущую запись не сходится"
+        return BrokenReason.LINK_MISMATCH
     return None
 
 

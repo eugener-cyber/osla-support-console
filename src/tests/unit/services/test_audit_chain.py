@@ -10,6 +10,7 @@ import pytest
 
 from support.services.audit_chain import (
     GENESIS_HASH,
+    BrokenReason,
     ChainEntry,
     JsonValue,
     VerifyResult,
@@ -97,44 +98,44 @@ def test_empty_journal_passes() -> None:
 def test_changed_field_points_to_entry() -> None:
     entries = build_chain(records(3))
     entries[1] = dataclasses.replace(entries[1], record={**entries[1].record, "actor": "x"})
-    assert verify_chain(entries) == VerifyResult(False, 1, "хеш не сходится")
+    assert verify_chain(entries) == VerifyResult(False, 1, BrokenReason.HASH_MISMATCH)
 
 
 def test_deleted_middle_entry_is_detected() -> None:
     entries = build_chain(records(3))
     del entries[1]
-    assert verify_chain(entries) == VerifyResult(False, 1, "разрыв нумерации")
+    assert verify_chain(entries) == VerifyResult(False, 1, BrokenReason.SEQ_GAP)
 
 
 def test_deleted_beginning_is_detected() -> None:
     entries = build_chain(records(4))[2:]
-    assert verify_chain(entries) == VerifyResult(False, 0, "нет начала цепочки")
+    assert verify_chain(entries) == VerifyResult(False, 0, BrokenReason.NO_GENESIS)
 
 
 def test_first_entry_must_reference_genesis() -> None:
     record = records(1)[0]
     other_prev = "f" * 64
     entry = ChainEntry(1, other_prev, chain_hash(other_prev, 1, record), record)
-    assert verify_chain([entry]) == VerifyResult(False, 0, "нет начала цепочки")
+    assert verify_chain([entry]) == VerifyResult(False, 0, BrokenReason.NO_GENESIS)
 
 
 def test_changed_seq_breaks_hash() -> None:
     entries = build_chain(records(3))
     entries[2] = dataclasses.replace(entries[2], seq=7)
-    assert verify_chain(entries) == VerifyResult(False, 2, "хеш не сходится")
+    assert verify_chain(entries) == VerifyResult(False, 2, BrokenReason.HASH_MISMATCH)
 
 
 def test_renumbering_after_deletion_is_detected() -> None:
     entries = build_chain(records(3))
     del entries[1]
     entries[1] = dataclasses.replace(entries[1], seq=2)
-    assert verify_chain(entries) == VerifyResult(False, 1, "хеш не сходится")
+    assert verify_chain(entries) == VerifyResult(False, 1, BrokenReason.HASH_MISMATCH)
 
 
 def test_swapped_entries_are_detected() -> None:
     entries = build_chain(records(3))
     entries[1], entries[2] = entries[2], entries[1]
-    assert verify_chain(entries) == VerifyResult(False, 1, "разрыв нумерации")
+    assert verify_chain(entries) == VerifyResult(False, 1, BrokenReason.SEQ_GAP)
 
 
 def test_rebuilt_entry_with_wrong_link_is_detected() -> None:
@@ -144,23 +145,19 @@ def test_rebuilt_entry_with_wrong_link_is_detected() -> None:
         2, forged_prev, chain_hash(forged_prev, 2, entries[1].record), entries[1].record
     )
     entries[1] = forged
-    assert verify_chain(entries) == VerifyResult(
-        False, 1, "ссылка на предыдущую запись не сходится"
-    )
+    assert verify_chain(entries) == VerifyResult(False, 1, BrokenReason.LINK_MISMATCH)
 
 
 def test_malformed_hash_is_reported() -> None:
     entries = build_chain(records(2))
     entries[1] = dataclasses.replace(entries[1], hash="not-a-hash")
-    assert verify_chain(entries) == VerifyResult(False, 1, "некорректный формат хеша")
+    assert verify_chain(entries) == VerifyResult(False, 1, BrokenReason.BAD_HASH_FORMAT)
 
 
 def test_unserializable_record_is_reported() -> None:
     entries = build_chain(records(2))
     entries[1] = dataclasses.replace(entries[1], record={"amount": 1.5})  # type: ignore[dict-item]  # нарочно не-JSON тип: проверяем отказ
-    result = verify_chain(entries)
-    assert (result.ok, result.index) == (False, 1)
-    assert result.reason is not None and result.reason.startswith("запись не сериализуется")
+    assert verify_chain(entries) == VerifyResult(False, 1, BrokenReason.NOT_SERIALIZABLE)
 
 
 def test_truncated_tail_is_not_detected() -> None:
