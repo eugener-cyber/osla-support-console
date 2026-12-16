@@ -96,7 +96,7 @@ export const DETAILS: Record<string, Details> = {
         id: 'u5',
         name: 'Гость субподрядчика',
         role: 'Гость',
-        invite: 'sent',
+        invite: 'expired',
         lastLoginAt: null,
         platform: null,
         progress: null,

@@ -43,12 +43,16 @@ export interface PortfolioRow {
 }
 
 export type Platform = 'web' | 'mobile';
-export type InviteStatus = 'accepted' | 'sent' | 'none';
+// Статусы UserInvite в ASU-S-CORE (NEW, ACCEPTED, REJECTED, EXPIRED, REVOKED) и «без приглашения».
+export type InviteStatus = 'new' | 'accepted' | 'rejected' | 'expired' | 'revoked' | 'none';
 
 export const INVITE_LABELS: Record<InviteStatus, string> = {
+  new: 'Отправлено',
   accepted: 'Принято',
-  sent: 'Отправлено',
-  none: '—',
+  rejected: 'Отклонено',
+  expired: 'Истекло',
+  revoked: 'Отозвано',
+  none: 'без приглашения',
 };
 
 export interface CompanyUser {

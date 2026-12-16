@@ -45,7 +45,9 @@ describe('карточка компании', () => {
     expect(cells.getByText('Нет прав')).toBeInTheDocument();
     expect(cells.getByText(/событие 14\.12, 16:31/)).toBeInTheDocument();
     expect(within(users).getByText('Ждёт другого участника')).toBeInTheDocument();
-    expect(within(users).getByText('не входил')).toBeInTheDocument();
+    const guest = within(users).getByText('Гость субподрядчика').closest('tr');
+    expect(within(guest as HTMLElement).getByText(/приглашение: Истекло/)).toBeInTheDocument();
+    expect(within(guest as HTMLElement).getByText('не входил')).toBeInTheDocument();
   });
 
   it('активность — только счётчики по модулям', async () => {
@@ -65,7 +67,12 @@ describe('карточка компании', () => {
     renderCompany('c7');
     expect(await screen.findByText('Пользователей пока нет.')).toBeInTheDocument();
     expect(screen.getByText('Данных об активности пока нет.')).toBeInTheDocument();
-    expect(screen.getByText(/Порога «застрял» у этапа нет/)).toBeInTheDocument();
+    expect(screen.getByText(/Этап не определён/)).toBeInTheDocument();
+  });
+
+  it('у последнего этапа порога нет', async () => {
+    renderCompany('c8');
+    expect(await screen.findByText(/Порога «застрял» у этапа нет/)).toBeInTheDocument();
   });
 
   it.each(['x1', 'nope'])('чужая или несуществующая компания %s — «не найдено»', async (id) => {
