@@ -106,12 +106,15 @@ export function getCompanyContacts(id: string): CompanyContacts | null {
 
 let nextNoteId = 1;
 
-/** Заметка оператора: текст обязателен, автор — текущий оператор. */
+/** Заметка оператора: пустая — ошибка проверки (400), автор — текущий оператор. */
 export function addNote(id: string, text: string, at: Date = new Date()): ContactEntry | null {
   const contacts = getCompanyContacts(id);
   const trimmed = text.trim();
-  if (!contacts || trimmed === '') {
+  if (!contacts) {
     return null;
+  }
+  if (trimmed === '') {
+    throw new ValidationError('Пустая заметка');
   }
   const entry: ContactEntry = {
     id: `note-${String(nextNoteId++)}`,

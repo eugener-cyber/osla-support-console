@@ -52,12 +52,14 @@ describe('контакт по инициативе оператора', () => {
     expect(screen.queryByLabelText('Кому')).toBeNull();
   });
 
-  it('сервер: пустое сообщение — 400, чужой пользователь — 404', async () => {
+  it('сервер: пустое сообщение или заметка — 400, чужие — 404', async () => {
     const backend = await import('../../app/api/fixtures/backend');
     expect(() => backend.contactUser({ companyId: 'c1', userId: 'u1', text: ' ' })).toThrow(
       backend.ValidationError,
     );
     expect(backend.contactUser({ companyId: 'c4', userId: 'u1', text: 'x' })).toBeNull();
     expect(backend.contactUser({ companyId: 'x1', userId: 'u1', text: 'x' })).toBeNull();
+    expect(() => backend.addNote('c1', '   ')).toThrow(backend.ValidationError);
+    expect(backend.addNote('x1', 'x')).toBeNull();
   });
 });
