@@ -134,3 +134,60 @@ describe('технические поля', () => {
     expect(within(row).getByText(/server 500 при загрузке файла/)).toBeInTheDocument();
   });
 });
+
+describe('вкладки: прочие клавиши и сбои', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('другая клавиша не переключает вкладку и не уводит фокус', async () => {
+    const router = renderAt('/companies/c1');
+    const overview = await screen.findByRole('tab', { name: 'Обзор' });
+    overview.focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('a');
+    expect(overview).toHaveFocus();
+    expect(overview).toHaveAttribute('aria-selected', 'true');
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('заметка не сохранилась — сообщение, текст остаётся в поле', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'addNote').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderAt('/companies/c1?tab=contacts');
+    const field = await screen.findByLabelText('Новая заметка');
+    await userEvent.type(field, 'Перезвонить завтра');
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить заметку' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось сохранить заметку.');
+    expect(field).toHaveValue('Перезвонить завтра');
+  });
+
+  it('отказ без смены прав — так и написано, без предупреждения о задержке', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    const real = backend.getCompanyPermissions('c1');
+    if (!real) throw new Error('нет данных c1');
+    vi.spyOn(backend, 'getCompanyPermissions').mockReturnValue({
+      ...real,
+      denials: real.denials.map((d) => ({ ...d, lastChange: null, mayNotBeApplied: false })),
+    });
+    renderAt('/companies/c1?tab=permissions');
+    expect((await screen.findAllByText('Права пользователя не менялись.')).length).toBe(
+      real.denials.length,
+    );
+    expect(screen.queryByText(/могли ещё не примениться/)).toBeNull();
+  });
+
+  it.each([
+    ['permissions', 'getCompanyPermissions', 'Не удалось загрузить права.'],
+    ['contacts', 'getCompanyContacts', 'Не удалось загрузить обращения и заметки.'],
+  ] as const)('вкладка %s не загрузилась — сообщение', async (tab, method, message) => {
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, method).mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderAt(`/companies/c1?tab=${tab}`);
+    expect(await screen.findByText(message)).toHaveAttribute('role', 'alert');
+  });
+});

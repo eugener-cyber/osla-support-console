@@ -78,3 +78,18 @@ describe('портфель оператора', () => {
     expect(router.state.location.pathname).toBe('/companies/c2');
   });
 });
+
+describe('портфель: сбой', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('сервер недоступен — сообщение', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'getPortfolio').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderPortfolio();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить портфель.');
+  });
+});

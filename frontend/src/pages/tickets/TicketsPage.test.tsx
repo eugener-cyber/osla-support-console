@@ -50,11 +50,29 @@ describe('очередь обращений', () => {
     });
     await userEvent.selectOptions(screen.getByLabelText('Статус'), 'Закрыто');
     expect(await screen.findByText('Обращений нет.')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Статус'), 'Все');
+    expect(router.state.location.search).toBe('');
+    await screen.findByRole('table');
   });
 
   it('ведёт в карточку обращения', async () => {
     const router = renderAt('/tickets');
     await userEvent.click(await screen.findByRole('link', { name: /№ 1042/ }));
     expect(router.state.location.pathname).toBe('/tickets/t1');
+  });
+});
+
+describe('очередь: сбой', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('сервер недоступен — сообщение', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'getTicketQueue').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderAt('/tickets');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить обращения.');
   });
 });

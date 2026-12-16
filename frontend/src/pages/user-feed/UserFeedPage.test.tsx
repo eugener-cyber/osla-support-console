@@ -131,3 +131,30 @@ describe('подписи событий', () => {
     expect(describeEvent(event)).toBe(text);
   });
 });
+
+describe('лента: сбои', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('первая загрузка не удалась — сообщение', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'getUserFeed').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderAt('/companies/c1/users/u1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить ленту.');
+  });
+
+  it('обновление не удалось — прежняя лента остаётся, над ней сообщение', async () => {
+    renderAt('/companies/c1/users/u1');
+    await screen.findByText('Выход');
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'getUserFeed').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    await userEvent.click(screen.getByLabelText('Только неудачные попытки'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось обновить ленту.');
+    expect(screen.getByText('Выход')).toBeInTheDocument();
+  });
+});
