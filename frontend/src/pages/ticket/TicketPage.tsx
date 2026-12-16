@@ -1,0 +1,151 @@
+import { Link, useParams } from 'react-router';
+
+import {
+  useGetCompanyQuery,
+  useGetTicketQuery,
+  useGetUserFeedQuery,
+} from '../../app/api/consoleApi';
+import { STAGES } from '../../entities/company/model';
+import { SignalBadge } from '../../entities/company/SignalBadge';
+import { NormTimer } from '../../entities/ticket/NormTimer';
+import {
+  FIRST_RESPONSE_NORM,
+  type Ticket,
+  TICKET_STATUS_LABELS,
+  TICKET_TYPE_LABELS,
+} from '../../entities/ticket/model';
+import { dateTime } from '../../shared/lib/format';
+import { describe } from '../../widgets/feed-sessions/describe';
+import { FeedSessions } from '../../widgets/feed-sessions/FeedSessions';
+import { NotFoundPage } from '../not-found/NotFoundPage';
+import styles from './TicketPage.module.scss';
+
+const RATING_LABEL = 'Оценка пользователя';
+
+function Conversation({ ticket }: { ticket: Ticket }) {
+  return (
+    <section aria-labelledby="conversation">
+      <h2 id="conversation">Переписка</h2>
+      <ol className={styles.messages}>
+        {ticket.messages.map((message) => (
+          <li
+            key={message.id}
+            className={[styles.message, message.from !== 'user' && styles[message.from]]
+              .filter(Boolean)
+              .join(' ')}
+          >
+            <div className={styles.sub}>
+              {message.author} · {dateTime.format(new Date(message.at))}
+            </div>
+            {message.text}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Context({ ticket }: { ticket: Ticket }) {
+  return (
+    <section aria-labelledby="context" className={styles.panel}>
+      <h2 id="context">Контекст обращения</h2>
+      <p className={styles.sub}>
+        Прикреплён автоматически: роль, устройство и действия за 30 минут до обращения.
+      </p>
+      <div>Роль: {ticket.context.role}</div>
+      <div>Устройство: {ticket.context.device}</div>
+      {ticket.context.events.length === 0 ? (
+        <p>Действий за 30 минут нет.</p>
+      ) : (
+        <ul>
+          {ticket.context.events.map((event) => (
+            <li key={event.id}>
+              {dateTime.format(new Date(event.at))} — {describe(event)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function CompanySummary({ companyId }: { companyId: string }) {
+  const { currentData: card } = useGetCompanyQuery(companyId);
+  if (!card) {
+    return <p role="status">Загрузка карточки компании…</p>;
+  }
+  return (
+    <section aria-labelledby="company" className={styles.panel}>
+      <h2 id="company">
+        <Link to={`/companies/${card.id}`}>{card.name}</Link>
+      </h2>
+      <SignalBadge signal={card.signal} />
+      <div className={styles.sub}>{card.signalHint}</div>
+      <div>Этап: {card.stage === null ? 'не определён' : STAGES[card.stage]}</div>
+    </section>
+  );
+}
+
+function AuthorFeed({ companyId, userId }: { companyId: string; userId: string }) {
+  const { currentData: feed, isFetching } = useGetUserFeedQuery({ companyId, userId });
+  return (
+    <section aria-labelledby="author-feed">
+      <h2 id="author-feed">Лента автора</h2>
+      {isFetching && !feed && <p role="status">Загрузка…</p>}
+      {!isFetching && !feed && <p>Лента автора недоступна.</p>}
+      {feed && (
+        <>
+          <Link to={`/companies/${companyId}/users/${userId}`}>Открыть ленту целиком</Link>
+          {feed.sessions.length === 0 ? (
+            <p>Событий нет.</p>
+          ) : (
+            <FeedSessions sessions={feed.sessions.slice(0, 2)} />
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function TicketPage() {
+  const { ticketId = '' } = useParams();
+  const { currentData: ticket, error, isFetching } = useGetTicketQuery(ticketId);
+
+  if (isFetching && !ticket) {
+    return <p role="status">Загрузка…</p>;
+  }
+  if (error && 'status' in error && error.status === 404) {
+    return <NotFoundPage />;
+  }
+  if (!ticket) {
+    return <p role="alert">Не удалось загрузить обращение.</p>;
+  }
+  return (
+    <>
+      <p>
+        <Link to="/tickets">← Обращения</Link>
+      </p>
+      <h1>
+        № {ticket.number} · {ticket.subject}
+      </h1>
+      <p>
+        {TICKET_TYPE_LABELS[ticket.type]} · {TICKET_STATUS_LABELS[ticket.status]} · норматив{' '}
+        {FIRST_RESPONSE_NORM[ticket.type]}: <NormTimer firstResponse={ticket.firstResponse} />
+      </p>
+      <p className={styles.sub}>
+        {RATING_LABEL}: {ticket.rating === null ? 'ещё нет' : `${String(ticket.rating)} из 5`}
+        {ticket.closeReason && ` · причина закрытия: ${ticket.closeReason}`}
+      </p>
+      <div className={styles.layout}>
+        <div>
+          <Conversation ticket={ticket} />
+          <Context ticket={ticket} />
+        </div>
+        <div>
+          <CompanySummary companyId={ticket.companyId} />
+          <AuthorFeed companyId={ticket.companyId} userId={ticket.authorId} />
+        </div>
+      </div>
+    </>
+  );
+}

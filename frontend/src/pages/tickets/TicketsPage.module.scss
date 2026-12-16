@@ -1,0 +1,27 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--osla-semantic-fill-primary);
+
+  th,
+  td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--osla-semantic-border-secondary);
+    vertical-align: top;
+  }
+
+  th {
+    color: var(--osla-semantic-text-secondary);
+    font-weight: 500;
+  }
+}
+
+.sub {
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}
+
+.filters {
+  margin-bottom: 16px;
+}
