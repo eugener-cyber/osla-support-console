@@ -6,7 +6,7 @@ import { App } from '../../app/App';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
 import type { FeedEvent } from '../../entities/feed/model';
-import { describe as describeEvent } from './describe';
+import { describe as describeEvent } from '../../widgets/feed-sessions/describe';
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });

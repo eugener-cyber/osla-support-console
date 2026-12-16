@@ -1,6 +1,6 @@
 import { useGetCompanyPermissionsQuery } from '../../app/api/consoleApi';
 import styles from './CompanyPage.module.scss';
-import { dateTime } from './format';
+import { dateTime } from '../../shared/lib/format';
 
 export function PermissionsTab({ companyId }: { companyId: string }) {
   const { currentData, isFetching } = useGetCompanyPermissionsQuery(companyId);
