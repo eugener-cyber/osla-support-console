@@ -46,17 +46,25 @@ def test_valid_examples_are_parsed(event_type: str) -> None:
     assert event.occurred_at == OCCURRED
 
 
+def _case_id(case: tuple[str, str, dict[str, object], str, str]) -> str:
+    """Латинский id для pytest -k и инструментов; русское описание — в самом случае."""
+    _, event_type, _, field, _ = case
+    same = [c for c in ex.INVALID if c[1] == event_type and c[3] == field]
+    return f"{event_type}.{field}.{same.index(case)}"
+
+
 @pytest.mark.parametrize(
-    ("name", "event_type", "data", "field"),
+    ("name", "event_type", "data", "field", "reason"),
     ex.INVALID,
-    ids=[case[0] for case in ex.INVALID],
+    ids=[_case_id(case) for case in ex.INVALID],
 )
 def test_invalid_examples_are_rejected(
-    name: str, event_type: str, data: dict[str, object], field: str
+    name: str, event_type: str, data: dict[str, object], field: str, reason: str
 ) -> None:
     with pytest.raises(EventValidationError) as error:
         parse_event(event_type, data)
-    assert error.value.field == field
+    assert (error.value.field, error.value.reason) == (field, reason), name
+    assert str(error.value) == f"{field}: {reason}"
 
 
 def test_user_login_fields() -> None:
@@ -181,7 +189,7 @@ def test_utc_suffix_is_accepted() -> None:
 def test_unknown_type_is_rejected() -> None:
     with pytest.raises(EventValidationError) as error:
         parse_event("section_viewed", ex.VALID["screen_viewed"])
-    assert error.value.field == "type"
+    assert (error.value.field, error.value.reason) == ("type", "неизвестный тип события")
 
 
 def test_non_string_value_is_rejected() -> None:
