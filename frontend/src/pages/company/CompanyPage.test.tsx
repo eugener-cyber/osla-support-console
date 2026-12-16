@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
@@ -8,6 +8,7 @@ import { createStore } from '../../app/store/store';
 function renderCompany(id: string) {
   const router = createMemoryRouter(routes, { initialEntries: [`/companies/${id}`] });
   render(<App store={createStore()} router={router} />);
+  return router;
 }
 
 describe('карточка компании', () => {
@@ -18,6 +19,17 @@ describe('карточка компании', () => {
       await screen.findByRole('heading', { level: 1, name: 'СтройМонтаж-Север' }),
     ).toBeInTheDocument();
     expect(screen.getAllByText('Попытка не удалась').length).toBeGreaterThan(0);
+  });
+
+  it('при смене компании — загрузка, а не ошибка и не прежняя карточка', async () => {
+    const router = renderCompany('c1');
+    await screen.findByRole('heading', { level: 1, name: 'СтройМонтаж-Север' });
+    await act(() => router.navigate('/companies/c4'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'СтройМонтаж-Север' })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Балтийская инженерная компания' }),
+    ).toBeInTheDocument();
   });
 
   it('воронка отмечает текущий этап и превышенный порог', async () => {

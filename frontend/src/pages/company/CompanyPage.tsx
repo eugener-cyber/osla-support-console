@@ -166,9 +166,9 @@ function Activity({ card }: { card: CompanyCard }) {
 export function CompanyPage() {
   const { companyId = '' } = useParams();
   // currentData, а не data: при смене компании не показываем карточку предыдущей.
-  const { currentData: card, error, isLoading } = useGetCompanyQuery(companyId);
+  const { currentData: card, error, isFetching } = useGetCompanyQuery(companyId);
 
-  if (isLoading) {
+  if (isFetching && !card) {
     return <p role="status">Загрузка…</p>;
   }
   if (error && 'status' in error && error.status === 404) {
