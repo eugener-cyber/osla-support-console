@@ -1,4 +1,4 @@
-import { useParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 
 import { useGetCompanyQuery } from '../../app/api/consoleApi';
 import {
@@ -11,14 +11,20 @@ import { SignalBadge } from '../../entities/company/SignalBadge';
 import { REASON_LABELS } from '../../entities/user-progress/model';
 import { NotFoundPage } from '../not-found/NotFoundPage';
 import styles from './CompanyPage.module.scss';
+import { ContactsTab } from './ContactsTab';
+import { date, dateTime } from './format';
+import { PermissionsTab } from './PermissionsTab';
 
-const dateTime = new Intl.DateTimeFormat('ru-RU', {
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-const date = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit' });
+const TABS = [
+  ['overview', 'Обзор'],
+  ['contacts', 'Обращения и заметки'],
+  ['permissions', 'Права'],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+function parseTab(value: string | null): Tab {
+  return TABS.find(([id]) => id === value)?.[0] ?? 'overview';
+}
 
 function thresholdText(stage: CompanyCard['stage'], threshold: StageThreshold): string {
   if (stage === null) {
@@ -67,6 +73,8 @@ function Funnel({ card }: { card: CompanyCard }) {
 }
 
 function Users({ card }: { card: CompanyCard }) {
+  // Технические поля сервер присылает только специалисту L3.
+  const showTechnical = card.users.some((user) => user.technical);
   return (
     <section aria-labelledby="users">
       <h2 id="users">Пользователи</h2>
@@ -80,6 +88,7 @@ function Users({ card }: { card: CompanyCard }) {
               <th scope="col">Вход</th>
               <th scope="col">Где остановился</th>
               <th scope="col">Причина</th>
+              {showTechnical && <th scope="col">Технические данные</th>}
             </tr>
           </thead>
           <tbody>
@@ -123,6 +132,20 @@ function Users({ card }: { card: CompanyCard }) {
                     '—'
                   )}
                 </td>
+                {showTechnical && (
+                  <td>
+                    {user.technical ? (
+                      <>
+                        {user.technical.appVersion} · {user.technical.device}
+                        <div className={styles.sub}>
+                          последняя ошибка: {user.technical.lastError ?? 'нет'}
+                        </div>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -165,6 +188,8 @@ function Activity({ card }: { card: CompanyCard }) {
 
 export function CompanyPage() {
   const { companyId = '' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const tab = parseTab(params.get('tab'));
   // currentData, а не data: при смене компании не показываем карточку предыдущей.
   const { currentData: card, error, isFetching } = useGetCompanyQuery(companyId);
 
@@ -186,9 +211,35 @@ export function CompanyPage() {
       <p className={styles.sub}>
         ИНН {card.inn} · {card.signalHint}
       </p>
-      <Funnel card={card} />
-      <Users card={card} />
-      <Activity card={card} />
+      <div className={styles.tabs} role="tablist" aria-label="Разделы карточки">
+        {TABS.map(([id, title]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls="tab-panel"
+            className={styles.tab}
+            onClick={() => {
+              setParams(id === 'overview' ? {} : { tab: id }, { replace: true });
+            }}
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
+        {tab === 'overview' && (
+          <>
+            <Funnel card={card} />
+            <Users card={card} />
+            <Activity card={card} />
+          </>
+        )}
+        {tab === 'contacts' && <ContactsTab companyId={card.id} />}
+        {tab === 'permissions' && <PermissionsTab companyId={card.id} />}
+      </div>
     </>
   );
 }
