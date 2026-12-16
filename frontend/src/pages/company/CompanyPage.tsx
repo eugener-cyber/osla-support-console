@@ -12,7 +12,7 @@ import { REASON_LABELS } from '../../entities/user-progress/model';
 import { NotFoundPage } from '../not-found/NotFoundPage';
 import styles from './CompanyPage.module.scss';
 import { ContactsTab } from './ContactsTab';
-import { date, dateTime } from './format';
+import { date, dateTime } from '../../shared/lib/format';
 import { PermissionsTab } from './PermissionsTab';
 
 const TABS = [

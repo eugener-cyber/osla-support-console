@@ -4,7 +4,7 @@ import { useAddNoteMutation, useGetCompanyContactsQuery } from '../../app/api/co
 import { CONTACT_CHANNEL_LABELS, type ContactEntry } from '../../entities/company/model';
 import { TICKET_STATUS_LABELS } from '../../entities/ticket/model';
 import styles from './CompanyPage.module.scss';
-import { dateTime } from './format';
+import { dateTime } from '../../shared/lib/format';
 
 function FollowUp({ followUp }: { followUp: NonNullable<ContactEntry['followUp']> }) {
   return followUp.doneAt ? (
