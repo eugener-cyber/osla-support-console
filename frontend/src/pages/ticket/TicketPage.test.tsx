@@ -10,6 +10,10 @@ function renderTicket(id: string) {
   render(<App store={createStore()} router={router} />);
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('карточка обращения', () => {
   it('заголовок, тип, статус, норматив и оценка', async () => {
     renderTicket('t1');
@@ -47,13 +51,12 @@ describe('карточка обращения', () => {
     expect(within(feed).getAllByRole('heading', { level: 3 })).toHaveLength(2);
   });
 
-  it('решённое: оценка пользователя и причина закрытия, только просмотр', async () => {
+  it('решённое: оценка пользователя и причина закрытия; оценку оператор не меняет', async () => {
     renderTicket('t2');
     expect(
       await screen.findByText(/Оценка пользователя: 5 из 5 · причина закрытия: Дана инструкция/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByLabelText(/Оценка/)).toBeNull();
   });
 
   it('ночное: автоответ в переписке; автора нет в данных ленты — «недоступна»', async () => {
@@ -65,13 +68,12 @@ describe('карточка обращения', () => {
 
   it('карточка компании не загрузилась — сообщение, а не вечная загрузка', async () => {
     const backend = await import('../../app/api/fixtures/backend');
-    const spy = vi.spyOn(backend, 'getCompany').mockImplementation(() => {
+    vi.spyOn(backend, 'getCompany').mockImplementation(() => {
       throw new Error('нет связи');
     });
     renderTicket('t1');
     expect(await screen.findByText('Не удалось загрузить карточку компании.')).toBeInTheDocument();
     expect(screen.queryByText('Загрузка карточки компании…')).toBeNull();
-    spy.mockRestore();
   });
 
   it.each(['tx', 'nope'])('чужое или несуществующее %s — «не найдено»', async (id) => {
