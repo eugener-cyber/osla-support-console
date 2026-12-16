@@ -1,0 +1,32 @@
+.sub {
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}
+
+.session {
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--osla-semantic-fill-primary);
+}
+
+.events {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 8px;
+}
+
+.failure {
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--osla-semantic-status-danger-ultralight);
+  color: var(--osla-semantic-text-danger);
+}

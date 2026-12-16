@@ -1,4 +1,4 @@
-import { useParams, useSearchParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 
 import { useGetCompanyQuery } from '../../app/api/consoleApi';
 import {
@@ -95,7 +95,7 @@ function Users({ card }: { card: CompanyCard }) {
             {card.users.map((user) => (
               <tr key={user.id}>
                 <td>
-                  {user.name}
+                  <Link to={`/companies/${card.id}/users/${user.id}`}>{user.name}</Link>
                   <div className={styles.sub}>
                     {user.role} · приглашение: {INVITE_LABELS[user.invite]}
                   </div>
@@ -125,7 +125,10 @@ function Users({ card }: { card: CompanyCard }) {
                     <>
                       {REASON_LABELS[user.progress.reason]}
                       <div className={styles.sub}>
-                        {user.progress.detail} · {user.progress.eventsLabel}
+                        {user.progress.detail} ·{' '}
+                        <Link to={`/companies/${card.id}/users/${user.id}?failures=1`}>
+                          {user.progress.eventsLabel}
+                        </Link>
                       </div>
                     </>
                   ) : (
