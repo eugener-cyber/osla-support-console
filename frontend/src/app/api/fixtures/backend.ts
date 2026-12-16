@@ -151,19 +151,20 @@ const DONE: ReadonlySet<TicketStatus> = new Set(['resolved', 'closed']);
  * Порядок очереди: открытые раньше решённых; среди открытых — сначала ночные без ответа
  * (пользователь ждёт с ночи), затем просроченные, затем по сроку норматива.
  */
-function queueKey(ticket: Ticket): [number, number, number, string] {
+function queueKey(ticket: Ticket): [number, number, number, number] {
   const waiting = ticket.firstResponse.state !== 'met';
   return [
     DONE.has(ticket.status) ? 1 : 0,
     ticket.arrivedAfterHours && waiting ? 0 : 1,
     ticket.firstResponse.state === 'overdue' ? 0 : 1,
-    ticket.firstResponse.dueAt,
+    // Сравниваем моменты времени, а не строки: смещения у дат могут различаться.
+    Date.parse(ticket.firstResponse.dueAt),
   ];
 }
 
 function compareQueue(a: Ticket, b: Ticket): number {
   const [ka, kb] = [queueKey(a), queueKey(b)];
-  return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2] || ka[3].localeCompare(kb[3]);
+  return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2] || ka[3] - kb[3];
 }
 
 /** В очередь уходит только сводка: переписка и контекст — в карточке обращения. */

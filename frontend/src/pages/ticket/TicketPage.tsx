@@ -68,9 +68,13 @@ function Context({ ticket }: { ticket: Ticket }) {
 }
 
 function CompanySummary({ companyId }: { companyId: string }) {
-  const { currentData: card } = useGetCompanyQuery(companyId);
+  const { currentData: card, isFetching } = useGetCompanyQuery(companyId);
   if (!card) {
-    return <p role="status">Загрузка карточки компании…</p>;
+    return isFetching ? (
+      <p role="status">Загрузка карточки компании…</p>
+    ) : (
+      <p role="alert">Не удалось загрузить карточку компании.</p>
+    );
   }
   return (
     <section aria-labelledby="company" className={styles.panel}>

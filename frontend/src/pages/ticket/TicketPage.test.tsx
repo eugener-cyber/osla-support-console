@@ -56,11 +56,22 @@ describe('карточка обращения', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 
-  it('ночное: автоответ в переписке, ленты автора нет', async () => {
+  it('ночное: автоответ в переписке; автора нет в данных ленты — «недоступна»', async () => {
     renderTicket('t3');
     expect(await screen.findByText(/Автоответ: оператор ответит после 10:00/)).toBeInTheDocument();
     expect(await screen.findByText('Лента автора недоступна.')).toBeInTheDocument();
     expect(screen.getByText('Действий за 30 минут нет.')).toBeInTheDocument();
+  });
+
+  it('карточка компании не загрузилась — сообщение, а не вечная загрузка', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    const spy = vi.spyOn(backend, 'getCompany').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderTicket('t1');
+    expect(await screen.findByText('Не удалось загрузить карточку компании.')).toBeInTheDocument();
+    expect(screen.queryByText('Загрузка карточки компании…')).toBeNull();
+    spy.mockRestore();
   });
 
   it.each(['tx', 'nope'])('чужое или несуществующее %s — «не найдено»', async (id) => {
