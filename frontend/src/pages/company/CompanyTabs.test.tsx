@@ -62,7 +62,7 @@ describe('вкладка «Права»', () => {
     const roles = await screen.findByRole('region', { name: 'Роли и права' });
     const row = within(roles).getByText('Ольга Смирнова').closest('tr') as HTMLElement;
     expect(within(row).getByText('Сотрудник, Инженер ПТО')).toBeInTheDocument();
-    expect(within(row).getByText('CDE: просмотр')).toBeInTheDocument();
+    expect(within(row).getByText('CDE: просмотр, запуск согласования')).toBeInTheDocument();
     expect(within(roles).queryByRole('button')).not.toBeInTheDocument();
   });
 
