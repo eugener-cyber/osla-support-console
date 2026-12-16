@@ -63,9 +63,7 @@ def _missing_headings(root: Path) -> list[str]:
             continue
         lines = set(path.read_text(encoding="utf-8").splitlines())
         problems.extend(
-            f"{rel_path}: нет заголовка «{heading}»"
-            for heading in headings
-            if heading not in lines
+            f"{rel_path}: нет заголовка «{heading}»" for heading in headings if heading not in lines
         )
     return problems
 
