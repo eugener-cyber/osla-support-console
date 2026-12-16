@@ -1,0 +1,47 @@
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 24px;
+}
+
+.tile {
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--osla-semantic-fill-primary);
+
+  dt {
+    color: var(--osla-semantic-text-secondary);
+    font-size: 13px;
+  }
+
+  dd {
+    margin: 4px 0 0;
+    font-size: 24px;
+    font-weight: 600;
+  }
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--osla-semantic-fill-primary);
+
+  th,
+  td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--osla-semantic-border-secondary);
+    vertical-align: top;
+  }
+
+  th {
+    color: var(--osla-semantic-text-secondary);
+    font-weight: 500;
+  }
+}
+
+.sub {
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}

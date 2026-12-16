@@ -12,6 +12,7 @@ import {
 import { COMPANIES } from './companies';
 import { DETAILS } from './companyDetails';
 import { FAILURE_KINDS, type UserFeed, type UserFeedQuery } from '../../../entities/feed/model';
+import type { Dashboard } from '../../../entities/dashboard/model';
 import {
   CLOSE_REASONS,
   FINAL_STATUSES,
@@ -24,7 +25,8 @@ import {
 import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
 import { FEEDS } from './feeds';
 import { TICKETS } from './tickets';
-import { operatorLevel } from './session';
+import { ATTENTION, OPERATORS, OWN_SUMMARY, SERVICE_SUMMARY } from './dashboard';
+import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.
@@ -310,4 +312,27 @@ export function contactUser(contact: OperatorContact, at: Date = new Date()): Co
   };
   CONTACTS[contact.companyId]?.entries.unshift(entry);
   return entry;
+}
+
+/**
+ * Дашборд: руководитель видит всю службу; оператор — только свою строку, свои случаи
+ * и итог по своему портфелю (ТЗ, «Дашборд руководителя»).
+ */
+export function getDashboard(): Dashboard {
+  if (operatorLevel() === 'lead') {
+    return {
+      scope: 'service',
+      summary: SERVICE_SUMMARY,
+      operators: OPERATORS,
+      attention: ATTENTION,
+    };
+  }
+  const own = OPERATORS.filter((row) => row.id === CURRENT_OPERATOR_ID);
+  const name = own[0]?.name;
+  return {
+    scope: 'own',
+    summary: OWN_SUMMARY,
+    operators: own,
+    attention: ATTENTION.filter((item) => item.operatorName === name),
+  };
 }

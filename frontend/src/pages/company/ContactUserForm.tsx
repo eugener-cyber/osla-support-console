@@ -32,7 +32,11 @@ export function ContactUserForm({ companyId }: { companyId: string }) {
   }
 
   if (!card) {
-    return isFetching ? <p role="status">Загрузка списка пользователей…</p> : null;
+    return isFetching ? (
+      <p role="status">Загрузка списка пользователей…</p>
+    ) : (
+      <p role="alert">Не удалось загрузить пользователей: написать пользователю пока нельзя.</p>
+    );
   }
   if (users.length === 0) {
     return null;

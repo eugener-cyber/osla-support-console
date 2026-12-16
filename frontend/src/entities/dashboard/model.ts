@@ -1,0 +1,60 @@
+// Дашборд руководителя на пилоте: абсолютные числа и список случаев, без долей и рейтинга
+// операторов — на 1–2 компаниях доли ничего не значат (ТЗ, «Дашборд руководителя»).
+
+export interface ServiceSummary {
+  openTickets: number;
+  overdueTickets: number;
+  companiesWithoutOwner: number;
+  stuckCompanies: number;
+}
+
+/** Строка оператора. «x из y» — именно абсолютные числа, без процентов. */
+export interface OperatorRow {
+  id: string;
+  name: string;
+  /** Нагрузка. */
+  companies: number;
+  openTickets: number;
+  /** Скорость и норматив первого ответа; медиана в рабочих минутах, null — ответов не было. */
+  firstResponseMedianMinutes: number | null;
+  normMet: number;
+  normTotal: number;
+  /** Качество. */
+  resolvedFirstTime: number;
+  reopened: number;
+  escalated: number;
+  ratingCount: number;
+  ratingSum: number;
+  /** Результат для клиента. */
+  companiesActivated: number;
+  blockersRemoved: number;
+  signalsReacted: number;
+  signalsTotal: number;
+}
+
+export type AttentionKind = 'overdue_ticket' | 'stuck_company' | 'failed_attempt' | 'no_owner';
+
+export const ATTENTION_LABELS: Record<AttentionKind, string> = {
+  overdue_ticket: 'Просрочен ответ',
+  stuck_company: 'Компания застряла',
+  failed_attempt: 'Пользователь не смог',
+  no_owner: 'Нет ответственного',
+};
+
+/** Очередь внимания: что требует вмешательства сегодня. */
+export interface AttentionItem {
+  id: string;
+  kind: AttentionKind;
+  title: string;
+  /** Путь внутри консоли: обращение или карточка компании. */
+  link: string;
+  operatorName: string | null;
+}
+
+export interface Dashboard {
+  /** Руководитель видит всю службу, оператор — только себя. */
+  scope: 'service' | 'own';
+  summary: ServiceSummary;
+  operators: OperatorRow[];
+  attention: AttentionItem[];
+}

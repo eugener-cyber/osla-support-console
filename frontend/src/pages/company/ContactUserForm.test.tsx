@@ -1,10 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Provider } from 'react-redux';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
+import { ContactUserForm } from './ContactUserForm';
 
 function renderContacts(companyId: string) {
   const router = createMemoryRouter(routes, {
@@ -66,6 +68,20 @@ describe('контакт по инициативе оператора', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Отправить пользователю' }));
     await screen.findByText('Просто напоминание');
     expect(spy.mock.calls[1]?.[0].followUp).toBeUndefined();
+  });
+
+  it('пользователи не загрузились — сообщение вместо формы', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'getCompany').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    // Форма отдельно от страницы: на странице карточка с той же ошибкой не откроется вовсе.
+    render(
+      <Provider store={createStore()}>
+        <ContactUserForm companyId="c1" />
+      </Provider>,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('написать пользователю пока нельзя');
   });
 
   it('у компании без пользователей формы нет', async () => {
