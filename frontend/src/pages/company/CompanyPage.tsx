@@ -20,7 +20,10 @@ const dateTime = new Intl.DateTimeFormat('ru-RU', {
 });
 const date = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit' });
 
-function thresholdText(threshold: StageThreshold): string {
+function thresholdText(stage: CompanyCard['stage'], threshold: StageThreshold): string {
+  if (stage === null) {
+    return 'Этап не определён: нет дат этапов';
+  }
   switch (threshold.kind) {
     case 'none':
       return 'Порога «застрял» у этапа нет';
@@ -58,7 +61,7 @@ function Funnel({ card }: { card: CompanyCard }) {
           );
         })}
       </ol>
-      <p className={styles.sub}>{thresholdText(card.threshold)}</p>
+      <p className={styles.sub}>{thresholdText(card.stage, card.threshold)}</p>
     </section>
   );
 }
@@ -162,7 +165,8 @@ function Activity({ card }: { card: CompanyCard }) {
 
 export function CompanyPage() {
   const { companyId = '' } = useParams();
-  const { data: card, error, isLoading } = useGetCompanyQuery(companyId);
+  // currentData, а не data: при смене компании не показываем карточку предыдущей.
+  const { currentData: card, error, isLoading } = useGetCompanyQuery(companyId);
 
   if (isLoading) {
     return <p role="status">Загрузка…</p>;

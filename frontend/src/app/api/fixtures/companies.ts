@@ -93,4 +93,17 @@ export const COMPANIES: readonly PortfolioRow[] = [
     hasBlockingTicket: false,
     lastContact: null,
   },
+  {
+    id: 'c8',
+    name: 'Северный Терминал',
+    inn: '7802000111',
+    stage: 8,
+    daysOnStage: 20,
+    signal: 'ok',
+    signalHint: 'Регулярная работа',
+    actions7d: 24,
+    openTickets: 0,
+    hasBlockingTicket: false,
+    lastContact: '2026-11-25T12:00:00+03:00',
+  },
 ];

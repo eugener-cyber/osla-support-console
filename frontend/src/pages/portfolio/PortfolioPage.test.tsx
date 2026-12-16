@@ -33,6 +33,7 @@ describe('портфель оператора', () => {
       'ГеоПроект Урал',
       'ТеплоСетьСтрой',
       'ПромФасад',
+      'Северный Терминал',
       'Балтийская инженерная компания',
       'Новая Линия',
     ]);
@@ -54,7 +55,7 @@ describe('портфель оператора', () => {
     await userEvent.selectOptions(screen.getByLabelText('Этап'), 'Все');
     await userEvent.selectOptions(screen.getByLabelText('Сигнал'), 'Все');
     await waitFor(() => {
-      expect(companyNames()).toHaveLength(7);
+      expect(companyNames()).toHaveLength(8);
     });
   });
 
