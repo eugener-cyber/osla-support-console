@@ -64,12 +64,12 @@ def test_canonical_bytes_keep_unicode() -> None:
 )
 def test_non_json_values_are_rejected(value: object) -> None:
     with pytest.raises(TypeError):
-        canonical_bytes({"nested": [{"value": value}]})  # type: ignore[dict-item]
+        canonical_bytes({"nested": [{"value": value}]})  # type: ignore[dict-item]  # нарочно не-JSON тип: проверяем отказ
 
 
 def test_non_string_key_is_rejected() -> None:
     with pytest.raises(TypeError):
-        canonical_bytes({"nested": {1: "x"}})  # type: ignore[dict-item]
+        canonical_bytes({"nested": {1: "x"}})  # type: ignore[dict-item]  # нарочно не-JSON тип: проверяем отказ
 
 
 @pytest.mark.parametrize(
@@ -157,7 +157,7 @@ def test_malformed_hash_is_reported() -> None:
 
 def test_unserializable_record_is_reported() -> None:
     entries = build_chain(records(2))
-    entries[1] = dataclasses.replace(entries[1], record={"amount": 1.5})  # type: ignore[dict-item]
+    entries[1] = dataclasses.replace(entries[1], record={"amount": 1.5})  # type: ignore[dict-item]  # нарочно не-JSON тип: проверяем отказ
     result = verify_chain(entries)
     assert (result.ok, result.index) == (False, 1)
     assert result.reason is not None and result.reason.startswith("запись не сериализуется")
