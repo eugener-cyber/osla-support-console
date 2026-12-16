@@ -9,6 +9,7 @@ import type {
   PortfolioRow,
 } from '../../entities/company/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
+import type { Ticket, TicketQueueItem, TicketQueueQuery } from '../../entities/ticket/model';
 
 export interface ApiError {
   status: number;
@@ -59,6 +60,12 @@ export const consoleApi = createApi({
     getUserFeed: build.query<UserFeed, UserFeedQuery>({
       queryFn: (query) => call((backend) => backend.getUserFeed(query)),
     }),
+    getTicketQueue: build.query<TicketQueueItem[], TicketQueueQuery>({
+      queryFn: (query) => call((backend) => backend.getTicketQueue(query)),
+    }),
+    getTicket: build.query<Ticket, string>({
+      queryFn: (id) => call((backend) => backend.getTicket(id)),
+    }),
     addNote: build.mutation<ContactEntry, { companyId: string; text: string }>({
       queryFn: ({ companyId, text }) => call((backend) => backend.addNote(companyId, text)),
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
@@ -72,5 +79,7 @@ export const {
   useGetCompanyPermissionsQuery,
   useGetCompanyQuery,
   useGetPortfolioQuery,
+  useGetTicketQuery,
+  useGetTicketQueueQuery,
   useGetUserFeedQuery,
 } = consoleApi;

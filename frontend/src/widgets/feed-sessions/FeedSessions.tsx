@@ -1,12 +1,18 @@
 import { FAILURE_KINDS, type FeedSession } from '../../entities/feed/model';
-import { dateTime } from '../../shared/lib/format';
+import { dateTime, time } from '../../shared/lib/format';
 import { describe } from './describe';
 import styles from './FeedSessions.module.scss';
 
-const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
-
 /** Сессии ленты действий: неудачи выделены цветом и скрытым текстом для экранного диктора. */
-export function FeedSessions({ sessions }: { sessions: FeedSession[] }) {
+export function FeedSessions({
+  sessions,
+  headingLevel = 2,
+}: {
+  sessions: FeedSession[];
+  /** Уровень заголовка сессии: 2 на странице ленты, 3 внутри раздела карточки обращения. */
+  headingLevel?: 2 | 3;
+}) {
+  const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return (
     <>
       {sessions.map((session) => (
@@ -15,11 +21,11 @@ export function FeedSessions({ sessions }: { sessions: FeedSession[] }) {
           className={styles.session}
           aria-label={`Сессия ${dateTime.format(new Date(session.startedAt))}`}
         >
-          <h2 className={styles.sub}>
+          <Heading className={styles.sub}>
             {session.platform === 'web' ? 'Web' : 'Mobile'} ·{' '}
             {dateTime.format(new Date(session.startedAt))} —{' '}
             {session.endedAt ? time.format(new Date(session.endedAt)) : 'без выхода'}
-          </h2>
+          </Heading>
           <ol className={styles.events}>
             {session.events.map((event) => {
               const failed = FAILURE_KINDS.has(event.kind);

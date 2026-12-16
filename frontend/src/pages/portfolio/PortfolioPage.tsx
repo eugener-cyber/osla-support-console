@@ -10,9 +10,8 @@ import {
   type StageIndex,
 } from '../../entities/company/model';
 import { SignalBadge } from '../../entities/company/SignalBadge';
+import { date } from '../../shared/lib/format';
 import styles from './PortfolioPage.module.scss';
-
-const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit' });
 
 function parseSignal(value: string): Signal | undefined {
   return SIGNALS.find((signal) => signal === value);
@@ -115,7 +114,7 @@ export function PortfolioPage() {
                   {row.openTickets}
                   {row.hasBlockingTicket && <div className={styles.sub}>есть блокирующее</div>}
                 </td>
-                <td>{row.lastContact ? dateFormat.format(new Date(row.lastContact)) : '—'}</td>
+                <td>{row.lastContact ? date.format(new Date(row.lastContact)) : '—'}</td>
               </tr>
             ))}
           </tbody>

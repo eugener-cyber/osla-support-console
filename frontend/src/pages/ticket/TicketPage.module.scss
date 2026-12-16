@@ -1,0 +1,38 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+}
+
+.sub {
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}
+
+.messages {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--osla-semantic-fill-primary);
+}
+
+.operator {
+  background: var(--osla-semantic-fill-accent-200);
+}
+
+.system {
+  background: var(--osla-semantic-fill-tertiary);
+}
+
+.panel {
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--osla-semantic-fill-primary);
+  margin-bottom: 16px;
+}
