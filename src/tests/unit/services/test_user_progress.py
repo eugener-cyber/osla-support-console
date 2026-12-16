@@ -216,10 +216,17 @@ def test_waiting_needs_full_wait_period() -> None:
     assert progress([handoff], at(3, 9, 59), handoffs) == (None, ())
 
 
-def test_counterpart_acted_is_not_waiting() -> None:
+def test_counterpart_acted_closes_handoff() -> None:
     handoff = step(at(1, 10), "order_sent", StepStatus.COMPLETED)
-    handoffs = {(Scenario.TASKS, "order_sent"): Counterpart(OTHER, at(1, 12))}
-    assert progress([handoff], at(4, 10), handoffs) == (None, ())
+    handoffs = {(Scenario.TASKS, "order_sent"): Counterpart(OTHER, at(2, 10))}
+    assert user_progress(USER, [handoff], at(4, 10), CONFIG, handoffs) is None
+    assert user_progress(USER, [handoff], at(9, 10), CONFIG, handoffs) is None  # не «не вернулся»
+
+
+def test_counterpart_acted_only_before_handoff_keeps_it_open() -> None:
+    handoff = step(at(1, 10), "order_sent", StepStatus.COMPLETED)
+    handoffs = {(Scenario.TASKS, "order_sent"): Counterpart(OTHER, at(1, 10))}
+    assert progress([handoff], at(3, 10), handoffs)[0] is Reason.WAITING
 
 
 def test_no_counterpart_data_falls_through() -> None:

@@ -7,7 +7,10 @@
 Незавершённый шаг сценария:
 
 - последний ``scenario_step`` сценария со статусом ``started`` без ``completed`` того же шага;
-- или последний ``completed`` шаг из ``handoff_steps``: ход передан другому участнику.
+- или последний ``completed`` шаг из ``handoff_steps``: ход передан другому участнику. Такой шаг
+  закрывается, как только второй участник подействовал после передачи (данные ``handoffs``).
+  Если данных о втором участнике нет, шаг считается открытым, но причина «ждёт» не ставится —
+  проверка идёт дальше по правилам, вплоть до «не вернулся».
 
 Если таких шагов несколько, берётся самый поздний. Учитываются события после начала шага.
 """
@@ -133,10 +136,9 @@ def _waiting(ctx: _Context) -> _Match | None:
     key = (ctx.scenario, ctx.step)
     if key not in ctx.config.handoff_steps or key not in ctx.handoffs:
         return None
+    # Шаг открыт, значит второй участник после передачи не действовал (см. _handoff_still_open).
     counterpart = ctx.handoffs[key]
-    started = ctx.step_event.occurred_at
-    acted = counterpart.last_action_at is not None and counterpart.last_action_at > started
-    if acted or ctx.now - started < ctx.config.wait:
+    if ctx.now - ctx.step_event.occurred_at < ctx.config.wait:
         return None
     return _Match(Reason.WAITING, _ids([ctx.step_event]), counterpart.user_id)
 
@@ -179,8 +181,17 @@ def _sorted_user_events(user_id: UUID, events: Iterable[UserEvent]) -> list[User
     return result
 
 
+def _handoff_still_open(step: ScenarioStep, handoffs: Mapping[StepKey, Counterpart]) -> bool:
+    counterpart = handoffs.get((step.scenario, step.step))
+    if counterpart is None or counterpart.last_action_at is None:
+        return True
+    return counterpart.last_action_at <= step.occurred_at
+
+
 def _open_step(
-    events: Sequence[UserEvent], handoff_steps: frozenset[StepKey]
+    events: Sequence[UserEvent],
+    handoff_steps: frozenset[StepKey],
+    handoffs: Mapping[StepKey, Counterpart],
 ) -> tuple[ScenarioStep, str | None] | None:
     """Незавершённый шаг (самый поздний) и последний завершённый шаг его сценария."""
     last_by_scenario: dict[Scenario, ScenarioStep] = {}
@@ -200,7 +211,9 @@ def _open_step(
     candidates.extend(
         step
         for step in last_by_scenario.values()
-        if step.status is StepStatus.COMPLETED and (step.scenario, step.step) in handoff_steps
+        if step.status is StepStatus.COMPLETED
+        and (step.scenario, step.step) in handoff_steps
+        and _handoff_still_open(step, handoffs)
     )
     if not candidates:
         return None
@@ -225,7 +238,8 @@ def user_progress(
     """
     _check_aware(now, "now")
     ordered = _sorted_user_events(user_id, events)
-    found = _open_step(ordered, config.handoff_steps)
+    known_handoffs = handoffs or {}
+    found = _open_step(ordered, config.handoff_steps, known_handoffs)
     if found is None:
         return None
     step_event, last_completed = found
@@ -237,7 +251,7 @@ def user_progress(
         step_event=step_event,
         now=now,
         config=config,
-        handoffs=handoffs or {},
+        handoffs=known_handoffs,
     )
     match = next((m for rule in RULES if (m := rule(ctx)) is not None), None)
     return Progress(
