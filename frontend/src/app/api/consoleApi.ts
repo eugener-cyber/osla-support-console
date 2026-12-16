@@ -43,14 +43,7 @@ export const consoleApi = createApi({
   tagTypes: ['Contacts'],
   endpoints: (build) => ({
     getPortfolio: build.query<PortfolioRow[], PortfolioQuery>({
-      async queryFn(params) {
-        try {
-          const backend = await fixtureBackend();
-          return { data: backend.getPortfolio(params) };
-        } catch (error) {
-          return { error: { status: 503, message: (error as Error).message } };
-        }
-      },
+      queryFn: (params) => call((backend) => backend.getPortfolio(params)),
     }),
     getCompany: build.query<CompanyCard, string>({
       queryFn: (id) => call((backend) => backend.getCompany(id)),
