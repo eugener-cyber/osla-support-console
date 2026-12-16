@@ -22,6 +22,7 @@ from support.services.funnel import (
     portfolio_sort_key,
     stuck_check,
 )
+from tests.unit.services.helpers import NoOffset, exactly
 
 MSK = ZoneInfo("Europe/Moscow")
 SCHEDULE = WorkSchedule(timezone=MSK, day_start=time(10), day_end=time(19))
@@ -98,17 +99,31 @@ def test_small_clock_skew_is_tolerated() -> None:
     assert (position.entered_at, position.time_on_stage) == (now, timedelta())
 
 
+def test_date_exactly_at_skew_limit_is_tolerated() -> None:
+    now = at(1, 10)
+    position = funnel_position({Stage.APPLICATION_SUBMITTED: now + CLOCK_SKEW}, now)
+    assert position is not None and position.entered_at == now
+
+
 def test_future_date_beyond_skew_is_rejected() -> None:
     now = at(1, 10)
     with pytest.raises(ValueError, match="из будущего"):
         funnel_position({Stage.APPLICATION_SUBMITTED: now + CLOCK_SKEW + timedelta(minutes=1)}, now)
 
 
-def test_naive_dates_are_rejected() -> None:
-    with pytest.raises(ValueError, match="часовым поясом"):
-        funnel_position({Stage.APPLICATION_SUBMITTED: datetime(2026, 12, 1, 10)}, at(1, 10))
-    with pytest.raises(ValueError, match="часовым поясом"):
-        funnel_position({}, datetime(2026, 12, 1, 10))
+@pytest.mark.parametrize(
+    "bad", [datetime(2026, 12, 1, 10), datetime(2026, 12, 1, 10, tzinfo=NoOffset())]
+)
+def test_dates_without_offset_are_rejected(bad: datetime) -> None:
+    stage_message = (
+        "stage_dates[APPLICATION_SUBMITTED]: ожидается дата со временем и часовым поясом"
+    )
+    with pytest.raises(ValueError, match=exactly(stage_message)):
+        funnel_position({Stage.APPLICATION_SUBMITTED: bad}, at(1, 10))
+    with pytest.raises(
+        ValueError, match=exactly("now: ожидается дата со временем и часовым поясом")
+    ):
+        funnel_position({}, bad)
 
 
 # --- Пороги «застрял» ---
@@ -156,9 +171,10 @@ def test_regular_work_is_never_stuck() -> None:
 
 @pytest.mark.parametrize("days", [0, -1, True])
 def test_threshold_days_must_be_positive(days: int) -> None:
-    with pytest.raises(ValueError):
+    message = exactly("days: ожидается целое число > 0")
+    with pytest.raises(ValueError, match=message):
         CalendarDays(days)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=message):
         DaysSinceStage(Stage.SPACE_READY, days)
 
 
@@ -181,6 +197,13 @@ def test_signal_priority() -> None:
     assert signal(STUCK_DATES, now, perm=True) == Signal.PERMISSION
     assert signal(STUCK_DATES, now) == Signal.STUCK
     assert signal(STUCK_DATES, at(1, 13)) == Signal.OK
+
+
+def test_signal_uses_work_schedule_and_calendar() -> None:
+    # Порог «Заявки» — 2 рабочих дня: пт 15:00 → вт 15:00 через выходные.
+    dates = {Stage.APPLICATION_SUBMITTED: at(11, 15)}
+    assert signal(dates, at(15, 15)) == Signal.OK
+    assert signal(dates, at(15, 15, 1)) == Signal.STUCK
 
 
 def test_signal_carries_reasoning() -> None:
@@ -218,3 +241,13 @@ def test_portfolio_order_follows_spec() -> None:
 def test_blocking_ticket_lifts_ok_company_to_top_group() -> None:
     assert portfolio_sort_key(Signal.OK, True, None)[0] == 0
     assert portfolio_sort_key(Signal.OK, False, None)[0] == 1
+
+
+def test_unknown_time_on_stage_ranks_as_shortest() -> None:
+    # Без данных о времени на этапе компания ниже любой с известным временем, даже секундой.
+    rows = {
+        "unknown": portfolio_sort_key(Signal.STUCK, False, None),
+        "half-second": portfolio_sort_key(Signal.STUCK, False, timedelta(milliseconds=500)),
+        "one-second": portfolio_sort_key(Signal.STUCK, False, timedelta(seconds=1)),
+    }
+    assert sorted(rows, key=rows.__getitem__) == ["one-second", "half-second", "unknown"]
