@@ -68,14 +68,17 @@ def test_user_login_fields() -> None:
         method=LoginMethod.OIDC,
         platform=Platform.WEB,
         app_version="1.4.142",
+        browser="chrome-131",
+        os="windows-11",
     )
 
 
-def test_user_login_without_app_version() -> None:
-    data = {k: v for k, v in ex.VALID["user_login"].items() if k != "app_version"}
+def test_user_login_without_optional_fields() -> None:
+    optional = {"app_version", "browser", "os"}
+    data = {k: v for k, v in ex.VALID["user_login"].items() if k not in optional}
     event = parse_event("user_login", data)
     assert isinstance(event, UserLogin)
-    assert event.app_version is None
+    assert (event.app_version, event.browser, event.os) == (None, None, None)
 
 
 def test_user_logout_fields() -> None:
@@ -146,6 +149,13 @@ def test_action_failed_fields() -> None:
     event = parse_event("action_failed", ex.VALID["action_failed"])
     assert isinstance(event, ActionFailed)
     assert (event.user_id, event.http_status, event.module) == (None, 500, "DISK")
+    assert event.object_id == UUID(ex.OBJECT_ID)
+
+
+def test_action_failed_without_object() -> None:
+    event = parse_event("action_failed", {**ex.VALID["action_failed"], "object_id": None})
+    assert isinstance(event, ActionFailed)
+    assert event.object_id is None
 
 
 @pytest.mark.parametrize("status", [400, 599])

@@ -30,6 +30,8 @@ VALID: Final[dict[str, dict[str, object]]] = {
         "method": "oidc",
         "platform": "web",
         "app_version": "1.4.142",
+        "browser": "chrome-131",
+        "os": "windows-11",
     },
     "user_logout": {**_COMMON, "user_id": USER_ID, "company_id": COMPANY_ID, "platform": "mobile"},
     "screen_viewed": {
@@ -74,6 +76,7 @@ VALID: Final[dict[str, dict[str, object]]] = {
         "company_id": None,
         "module": "DISK",
         "object_type": "file",
+        "object_id": OBJECT_ID,
         "http_status": 500,
         "error_code": "server_error",
         "route": "/api/v1/disk/file/{id}/",
@@ -101,6 +104,13 @@ def _without(event_type: str, field: str) -> dict[str, object]:
 
 
 INVALID: Final[list[tuple[str, str, dict[str, object], str]]] = [
+    # Объект и устройство (контракт от 16.12).
+    ("нет object_id", "action_failed", _without("action_failed", "object_id"), "object_id"),
+    ("object_id не UUID", "action_failed", _with("action_failed", object_id="5531"), "object_id"),
+    ("browser с пробелом", "user_login", _with("user_login", browser="Chrome 131"), "browser"),
+    ("browser null", "user_login", _with("user_login", browser=None), "browser"),
+    ("os с заглавными", "user_login", _with("user_login", os="Windows-11"), "os"),
+    ("os null", "user_login", _with("user_login", os=None), "os"),
     # Общие поля.
     (
         "лишнее поле с содержимым",

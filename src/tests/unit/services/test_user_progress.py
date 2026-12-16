@@ -89,6 +89,7 @@ def failed(when: datetime) -> ActionFailed:
         COMPANY,
         "TASKS",
         "order",
+        None,
         500,
         "server_error",
         "/api/v1/x/",
@@ -255,7 +256,9 @@ def test_two_views_are_not_searching() -> None:
 
 
 def test_gone() -> None:
-    login = UserLogin(next(_ids), at(2, 9), USER, COMPANY, LoginMethod.OIDC, Platform.WEB, None)
+    login = UserLogin(
+        next(_ids), at(2, 9), USER, COMPANY, LoginMethod.OIDC, Platform.WEB, None, None, None
+    )
     events: list[UserEvent] = [step(at(1, 10), "accept_order"), login]
     assert progress(events, at(7, 9)) == (Reason.GONE, (login.event_id,))
     assert progress(events, at(7, 8, 59)) == (None, ())
