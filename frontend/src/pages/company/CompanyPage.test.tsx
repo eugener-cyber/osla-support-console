@@ -1,0 +1,77 @@
+import { render, screen, within } from '@testing-library/react';
+import { createMemoryRouter } from 'react-router';
+
+import { App } from '../../app/App';
+import { routes } from '../../app/router/routes.config';
+import { createStore } from '../../app/store/store';
+
+function renderCompany(id: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [`/companies/${id}`] });
+  render(<App store={createStore()} router={router} />);
+}
+
+describe('карточка компании', () => {
+  it('показывает загрузку, затем заголовок и сигнал', async () => {
+    renderCompany('c1');
+    expect(screen.getByRole('status')).toHaveTextContent('Загрузка…');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'СтройМонтаж-Север' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Попытка не удалась').length).toBeGreaterThan(0);
+  });
+
+  it('воронка отмечает текущий этап и превышенный порог', async () => {
+    renderCompany('c1');
+    const funnel = await screen.findByRole('region', { name: 'Воронка подключения' });
+    const current = within(funnel)
+      .getAllByRole('listitem')
+      .find((item) => item.getAttribute('aria-current') === 'step');
+    expect(current).toHaveTextContent('Первая ценность');
+    expect(within(funnel).getByText(/Порог превышен/)).toBeInTheDocument();
+  });
+
+  it('различает «порог не рассчитан» и «порога нет»', async () => {
+    renderCompany('c6');
+    expect(await screen.findByText(/Порог не рассчитан/)).toBeInTheDocument();
+  });
+
+  it('у каждого пользователя шаг и причина с событиями', async () => {
+    renderCompany('c1');
+    const users = await screen.findByRole('region', { name: 'Пользователи' });
+    const row = within(users).getByText('Ольга Смирнова').closest('tr');
+    expect(row).not.toBeNull();
+    const cells = within(row as HTMLElement);
+    expect(cells.getByText(/CDE: Запуск согласования/)).toBeInTheDocument();
+    expect(cells.getByText('Нет прав')).toBeInTheDocument();
+    expect(cells.getByText(/событие 14\.12, 16:31/)).toBeInTheDocument();
+    expect(within(users).getByText('Ждёт другого участника')).toBeInTheDocument();
+    expect(within(users).getByText('не входил')).toBeInTheDocument();
+  });
+
+  it('активность — только счётчики по модулям', async () => {
+    renderCompany('c1');
+    const activity = await screen.findByRole('region', { name: 'Активность' });
+    const rows = within(activity).getAllByRole('row');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Модуль7 дней30 дней',
+      'Задачник312',
+      'Диск19',
+      'CDE02',
+      'Мессенджер00',
+    ]);
+  });
+
+  it('пустые разделы у компании без данных', async () => {
+    renderCompany('c7');
+    expect(await screen.findByText('Пользователей пока нет.')).toBeInTheDocument();
+    expect(screen.getByText('Данных об активности пока нет.')).toBeInTheDocument();
+    expect(screen.getByText(/Порога «застрял» у этапа нет/)).toBeInTheDocument();
+  });
+
+  it.each(['x1', 'nope'])('чужая или несуществующая компания %s — «не найдено»', async (id) => {
+    renderCompany(id);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Страница не найдена' }),
+    ).toBeInTheDocument();
+  });
+});
