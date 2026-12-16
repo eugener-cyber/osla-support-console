@@ -34,6 +34,7 @@ from support.services.user_progress import (
     user_progress,
     why_denied,
 )
+from tests.unit.services.helpers import NoOffset, exactly
 
 MSK = ZoneInfo("Europe/Moscow")
 USER = UUID("0b8e7f6a-1c2d-4e3f-8a9b-0c1d2e3f4a5b")
@@ -147,6 +148,18 @@ def test_open_step_and_last_completed_step() -> None:
         "open_card",
         None,
     )
+    assert result.step_started_at == at(1, 11)
+
+
+def test_completing_one_scenario_keeps_another_open() -> None:
+    events: list[UserEvent] = [
+        step(at(1, 10), "upload_file", scenario=Scenario.DISK),
+        step(at(1, 11), "accept_order"),
+        step(at(1, 12), "accept_order", StepStatus.COMPLETED),
+    ]
+    result = user_progress(USER, events, at(1, 13), CONFIG)
+    assert result is not None
+    assert (result.scenario, result.step) == (Scenario.DISK, "upload_file")
 
 
 def test_latest_of_two_open_scenarios_wins() -> None:
@@ -198,6 +211,12 @@ def test_events_before_step_start_are_ignored() -> None:
     assert progress(events, at(1, 12)) == (None, ())
 
 
+def test_event_at_the_same_moment_as_step_start_is_ignored() -> None:
+    # Отсчёт причин — строго после начала шага (как и для событий до него).
+    events: list[UserEvent] = [step(at(1, 10), "accept_order"), denied(at(1, 10))]
+    assert progress(events, at(1, 12)) == (None, ())
+
+
 def test_waiting_for_counterpart() -> None:
     handoff = step(at(1, 10), "order_sent", StepStatus.COMPLETED)
     handoffs = {(Scenario.TASKS, "order_sent"): Counterpart(OTHER, at(1, 9))}
@@ -246,6 +265,22 @@ def test_searched() -> None:
     assert progress(events, at(1, 13)) == (Reason.SEARCHED, tuple(v.event_id for v in views))
 
 
+def test_single_view_is_enough_when_configured() -> None:
+    config = ProgressConfig(scenario_screens=CONFIG.scenario_screens, search_views=1)
+    view = screen(at(1, 11))
+    result = user_progress(USER, [step(at(1, 10), "accept_order"), view], at(1, 12), config)
+    assert result is not None
+    assert (result.reason, result.event_ids) == (Reason.SEARCHED, (view.event_id,))
+
+
+def test_scenario_without_configured_screens_is_never_searching() -> None:
+    events: list[UserEvent] = [
+        step(at(1, 10), "upload_file", scenario=Scenario.DISK),
+        *(screen(at(1, 11, n), "disk.files") for n in range(5)),
+    ]
+    assert progress(events, at(1, 12)) == (None, ())
+
+
 def test_two_views_are_not_searching() -> None:
     events: list[UserEvent] = [
         step(at(1, 10), "accept_order"),
@@ -272,18 +307,29 @@ def test_other_user_event_is_rejected() -> None:
         user_progress(USER, [step(at(1, 10), "x", user=OTHER)], at(1, 11), CONFIG)
 
 
-def test_naive_now_is_rejected() -> None:
-    with pytest.raises(ValueError, match="часовым поясом"):
-        user_progress(USER, [], datetime(2026, 12, 1, 10), CONFIG)
+@pytest.mark.parametrize(
+    "now", [datetime(2026, 12, 1, 10), datetime(2026, 12, 1, 10, tzinfo=NoOffset())]
+)
+def test_now_without_offset_is_rejected(now: datetime) -> None:
+    with pytest.raises(
+        ValueError, match=exactly("now: ожидается дата со временем и часовым поясом")
+    ):
+        user_progress(USER, [], now, CONFIG)
 
 
 @pytest.mark.parametrize(
-    "kwargs",
-    [{"search_views": 0}, {"search_views": True}, {"wait": timedelta()}, {"gone": timedelta(-1)}],
-    ids=["views-zero", "views-bool", "wait-zero", "gone-negative"],
+    ("kwargs", "message"),
+    [
+        ({"search_views": 0}, "search_views: ожидается целое число > 0"),
+        ({"search_views": True}, "search_views: ожидается целое число > 0"),
+        ({"wait": timedelta()}, "wait, gone: ожидается положительная длительность"),
+        ({"gone": timedelta()}, "wait, gone: ожидается положительная длительность"),
+        ({"gone": timedelta(-1)}, "wait, gone: ожидается положительная длительность"),
+    ],
+    ids=["views-zero", "views-bool", "wait-zero", "gone-zero", "gone-negative"],
 )
-def test_bad_config_is_rejected(kwargs: dict[str, object]) -> None:
-    with pytest.raises(ValueError):
+def test_bad_config_is_rejected(kwargs: dict[str, object], message: str) -> None:
+    with pytest.raises(ValueError, match=exactly(message)):
         ProgressConfig(**kwargs)  # type: ignore[arg-type]  # нарочно неверные значения
 
 
@@ -317,3 +363,11 @@ def test_why_denied_change_applied() -> None:
 def test_why_denied_without_changes() -> None:
     explanation = why_denied(denied(at(1, 12)), [])
     assert (explanation.last_change, explanation.may_not_be_applied) == (None, False)
+
+
+def test_why_denied_counts_change_at_the_same_moment() -> None:
+    # Права сменили в ту же секунду, что и отказ: изменение учитывается и могло не примениться.
+    denial = denied(at(1, 12))
+    change = RightsChange(at(1, 12), OTHER)
+    explanation = why_denied(denial, [change])
+    assert (explanation.last_change, explanation.may_not_be_applied) == (change, True)
