@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // Случайный порядок в каждом прогоне: зависимости между тестами ловятся сразу (#33).
+    sequence: { shuffle: true },
     setupFiles: ['./src/test-setup.ts'],
     css: { modules: { classNameStrategy: 'non-scoped' } },
     coverage: {

@@ -41,8 +41,11 @@ describe('лента действий пользователя', () => {
     const router = renderAt('/companies/c1/users/u1');
     await userEvent.click(await screen.findByLabelText('Только неудачные попытки'));
     expect(router.state.location.search).toBe('?failures=1');
-    expect(await screen.findByText(/Ошибка в приложении/)).toBeInTheDocument();
-    expect(screen.queryByText('Выход')).toBeNull();
+    // Пока сервер пересчитывает фильтр, на экране прежний ответ: ждём именно новый.
+    await waitFor(() => {
+      expect(screen.queryByText('Выход')).toBeNull();
+    });
+    expect(screen.getByText(/Ошибка в приложении/)).toBeInTheDocument();
     expect(screen.queryByText(/Открыл раздел/)).toBeNull();
     await userEvent.click(screen.getByLabelText('Только неудачные попытки'));
     expect(await screen.findByText('Выход')).toBeInTheDocument();
