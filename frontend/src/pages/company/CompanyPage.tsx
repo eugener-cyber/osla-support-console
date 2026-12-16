@@ -1,4 +1,4 @@
-import { useParams, useSearchParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 
 import { useGetCompanyQuery } from '../../app/api/consoleApi';
 import {
@@ -21,6 +21,19 @@ const TABS = [
   ['permissions', 'Права'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
+
+/** Стрелки, Home и End по шаблону WAI-ARIA Tabs; иначе null. */
+function nextTab(current: Tab, key: string): Tab | null {
+  const index = TABS.findIndex(([id]) => id === current);
+  const target: Record<string, number> = {
+    ArrowRight: (index + 1) % TABS.length,
+    ArrowLeft: (index - 1 + TABS.length) % TABS.length,
+    Home: 0,
+    End: TABS.length - 1,
+  };
+  const next = target[key];
+  return next === undefined ? null : (TABS[next]?.[0] ?? null);
+}
 
 function parseTab(value: string | null): Tab {
   return TABS.find(([id]) => id === value)?.[0] ?? 'overview';
@@ -95,7 +108,7 @@ function Users({ card }: { card: CompanyCard }) {
             {card.users.map((user) => (
               <tr key={user.id}>
                 <td>
-                  {user.name}
+                  <Link to={`/companies/${card.id}/users/${user.id}`}>{user.name}</Link>
                   <div className={styles.sub}>
                     {user.role} · приглашение: {INVITE_LABELS[user.invite]}
                   </div>
@@ -125,7 +138,10 @@ function Users({ card }: { card: CompanyCard }) {
                     <>
                       {REASON_LABELS[user.progress.reason]}
                       <div className={styles.sub}>
-                        {user.progress.detail} · {user.progress.eventsLabel}
+                        {user.progress.detail} ·{' '}
+                        <Link to={`/companies/${card.id}/users/${user.id}?failures=1`}>
+                          {user.progress.eventsLabel}
+                        </Link>
                       </div>
                     </>
                   ) : (
@@ -190,6 +206,9 @@ export function CompanyPage() {
   const { companyId = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const tab = parseTab(params.get('tab'));
+  const selectTab = (id: Tab) => {
+    setParams(id === 'overview' ? {} : { tab: id }, { replace: true });
+  };
   // currentData, а не data: при смене компании не показываем карточку предыдущей.
   const { currentData: card, error, isFetching } = useGetCompanyQuery(companyId);
 
@@ -220,9 +239,18 @@ export function CompanyPage() {
             id={`tab-${id}`}
             aria-selected={tab === id}
             aria-controls="tab-panel"
+            tabIndex={tab === id ? 0 : -1}
             className={styles.tab}
             onClick={() => {
-              setParams(id === 'overview' ? {} : { tab: id }, { replace: true });
+              selectTab(id);
+            }}
+            onKeyDown={(event) => {
+              const next = nextTab(tab, event.key);
+              if (next) {
+                event.preventDefault();
+                selectTab(next);
+                document.getElementById(`tab-${next}`)?.focus();
+              }
             }}
           >
             {title}

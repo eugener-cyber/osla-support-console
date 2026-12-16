@@ -30,6 +30,23 @@ describe('вкладки карточки компании', () => {
     expect(router.state.location.search).toBe('');
   });
 
+  it('переключается стрелками, Home и End, фокус идёт за вкладкой', async () => {
+    renderAt('/companies/c1');
+    const overview = await screen.findByRole('tab', { name: 'Обзор' });
+    expect(screen.getByRole('tab', { name: 'Права' })).toHaveAttribute('tabindex', '-1');
+    overview.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Обращения и заметки' })).toHaveFocus();
+    await userEvent.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: 'Права' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Обзор' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: 'Права' })).toHaveFocus();
+    await userEvent.keyboard('{Home}');
+    expect(screen.getByRole('tab', { name: 'Обзор' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('неизвестная вкладка в адресе открывает обзор', async () => {
     renderAt('/companies/c1?tab=nope');
     expect(await screen.findByRole('tab', { name: 'Обзор' })).toHaveAttribute(
@@ -45,7 +62,7 @@ describe('вкладка «Права»', () => {
     const roles = await screen.findByRole('region', { name: 'Роли и права' });
     const row = within(roles).getByText('Ольга Смирнова').closest('tr') as HTMLElement;
     expect(within(row).getByText('Сотрудник, Инженер ПТО')).toBeInTheDocument();
-    expect(within(row).getByText('CDE: просмотр')).toBeInTheDocument();
+    expect(within(row).getByText('CDE: просмотр, запуск согласования')).toBeInTheDocument();
     expect(within(roles).queryByRole('button')).not.toBeInTheDocument();
   });
 

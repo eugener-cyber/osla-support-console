@@ -33,7 +33,7 @@ export const PERMISSIONS: Record<string, CompanyPermissions> = {
         roles: ['Сотрудник', 'Инженер ПТО'],
         granted: [
           { module: 'Диск', actions: ['просмотр', 'загрузка'] },
-          { module: 'CDE', actions: ['просмотр'] },
+          { module: 'CDE', actions: ['просмотр', 'запуск согласования'] },
         ],
       },
     ],

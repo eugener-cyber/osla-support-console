@@ -10,7 +10,9 @@ import {
 } from '../../../entities/company/model';
 import { COMPANIES } from './companies';
 import { DETAILS } from './companyDetails';
+import { FAILURE_KINDS, type UserFeed, type UserFeedQuery } from '../../../entities/feed/model';
 import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
+import { FEEDS } from './feeds';
 import { operatorLevel } from './session';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
@@ -110,4 +112,28 @@ export function addNote(id: string, text: string, at: Date = new Date()): Contac
   };
   CONTACTS[id]?.entries.unshift(entry);
   return entry;
+}
+
+/** Лента пользователя компании из портфеля оператора; чужая компания или пользователь — null (404). */
+export function getUserFeed(query: UserFeedQuery): UserFeed | null {
+  const company = COMPANIES.find((row) => row.id === query.companyId);
+  const user = DETAILS[query.companyId]?.users.find((row) => row.id === query.userId);
+  if (!company || !user) {
+    return null;
+  }
+  const sessions = (FEEDS[`${query.companyId}/${query.userId}`] ?? [])
+    .map((session) => ({
+      ...session,
+      events: query.failuresOnly
+        ? session.events.filter((event) => FAILURE_KINDS.has(event.kind))
+        : session.events,
+    }))
+    .filter((session) => session.events.length > 0);
+  return {
+    companyId: company.id,
+    userId: user.id,
+    userName: user.name,
+    companyName: company.name,
+    sessions,
+  };
 }
