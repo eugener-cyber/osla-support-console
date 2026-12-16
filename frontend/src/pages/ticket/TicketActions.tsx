@@ -50,9 +50,12 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
   const [status, setStatus] = useState<TicketStatus>(ticket.status);
   const [type, setType] = useState<TicketType>(ticket.type);
   const [reason, setReason] = useState(ticket.closeReason ?? '');
-  const [update, { isLoading, isError }] = useUpdateTicketMutation();
+  const [update, { isLoading, error }] = useUpdateTicketMutation();
   const needsReason = FINAL_STATUSES.has(status);
-  const unchanged = status === ticket.status && type === ticket.type;
+  const unchanged =
+    status === ticket.status &&
+    type === ticket.type &&
+    (!needsReason || reason === (ticket.closeReason ?? ''));
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -120,7 +123,13 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
       <button type="submit" disabled={isLoading || unchanged || (needsReason && reason === '')}>
         Сохранить
       </button>
-      {isError && <p role="alert">Не удалось сохранить: проверьте причину закрытия.</p>}
+      {error && (
+        <p role="alert">
+          {'status' in error && error.status === 400
+            ? 'Не удалось сохранить: проверьте причину закрытия.'
+            : 'Не удалось сохранить: сервер недоступен, попробуйте ещё раз.'}
+        </p>
+      )}
     </form>
   );
 }

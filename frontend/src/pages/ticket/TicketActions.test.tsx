@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
+import { resetTickets } from '../../app/api/fixtures/tickets';
 import { App } from '../../app/App';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
@@ -11,7 +12,11 @@ function renderTicket(id: string) {
   render(<App store={createStore()} router={router} />);
 }
 
-// Имитация сервера хранит изменения между тестами файла: у каждого теста своё обращение.
+afterEach(() => {
+  resetTickets();
+  vi.restoreAllMocks();
+});
+
 describe('действия оператора в обращении', () => {
   it('ответ попадает в переписку, первый ответ закрывает норматив и берёт обращение в работу', async () => {
     renderTicket('t3');
@@ -58,6 +63,34 @@ describe('действия оператора в обращении', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     expect(await screen.findByText(/Консультация · В работе/)).toBeInTheDocument();
     expect(screen.queryByText(/причина закрытия/)).toBeNull();
+  });
+});
+
+describe('ошибки и смена причины', () => {
+  it('у закрытого обращения можно сменить только причину', async () => {
+    renderTicket('t2');
+    const save = await screen.findByRole('button', { name: 'Сохранить' });
+    expect(save).toBeDisabled();
+    await userEvent.selectOptions(screen.getByLabelText('Причина закрытия'), 'Дубликат');
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    expect(await screen.findByText(/причина закрытия: Дубликат/)).toBeInTheDocument();
+  });
+
+  it('недоступность сервера и ошибка проверки звучат по-разному', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    const spy = vi.spyOn(backend, 'updateTicket').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderTicket('t4');
+    await userEvent.selectOptions(await screen.findByLabelText('Тип'), 'Коммерческий вопрос');
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('сервер недоступен');
+    spy.mockImplementation(() => {
+      throw new backend.ValidationError('Нужна причина закрытия');
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByText(/проверьте причину закрытия/)).toBeInTheDocument();
   });
 });
 
