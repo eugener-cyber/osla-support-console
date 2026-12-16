@@ -1,0 +1,219 @@
+"""Тесты нормативов в рабочем времени (support.services.business_time)."""
+
+from __future__ import annotations
+
+import random
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from support.services.business_time import (
+    CalendarDay,
+    CalendarGapError,
+    WorkingDays,
+    WorkingMinutes,
+    WorkSchedule,
+    deadline,
+    elapsed_working_minutes,
+)
+
+MSK = ZoneInfo("Europe/Moscow")
+SCHEDULE = WorkSchedule(timezone=MSK, day_start=time(10), day_end=time(19))
+KNOWN_FROM = date(2026, 12, 1)
+KNOWN_TO = date(2027, 2, 28)
+
+# Тестовый календарь, не официальный: выходные сб/вс, каникулы 1–8 января 2027,
+# праздник 23 февраля, рабочая суббота 19 декабря 2026, 31 декабря сокращён на час.
+HOLIDAYS = {date(2027, 1, d) for d in range(1, 9)} | {date(2027, 2, 23)}
+WORKING_WEEKENDS = {date(2026, 12, 19)}
+SHORTENED = {date(2026, 12, 30): 60, date(2026, 12, 31): 60}
+
+
+class FakeCalendar:
+    def day(self, value: date) -> CalendarDay | None:
+        if not KNOWN_FROM <= value <= KNOWN_TO:
+            return None
+        if value in WORKING_WEEKENDS:
+            return CalendarDay(is_working=True)
+        if value in HOLIDAYS or value.weekday() >= 5:
+            return CalendarDay(is_working=False)
+        return CalendarDay(is_working=True, shortened_minutes=SHORTENED.get(value, 0))
+
+
+class NoWorkCalendar:
+    def day(self, value: date) -> CalendarDay | None:
+        return CalendarDay(is_working=False)
+
+
+CALENDAR = FakeCalendar()
+
+
+def at(month: int, day: int, hour: int, minute: int = 0, year: int = 2026) -> datetime:
+    return datetime(year, month, day, hour, minute, tzinfo=MSK)
+
+
+def due(start: datetime, norm: WorkingMinutes | WorkingDays) -> datetime:
+    return deadline(start, norm, SCHEDULE, CALENDAR)
+
+
+# --- WorkingMinutes ---
+
+
+def test_one_hour_inside_day() -> None:
+    assert due(at(12, 14, 10, 30), WorkingMinutes(60)) == at(12, 14, 11, 30)
+
+
+def test_four_hours_cross_night() -> None:
+    assert due(at(12, 14, 17), WorkingMinutes(240)) == at(12, 15, 12)
+
+
+def test_ends_exactly_at_close() -> None:
+    assert due(at(12, 14, 18), WorkingMinutes(60)) == at(12, 14, 19)
+
+
+@pytest.mark.parametrize(
+    "start",
+    [at(12, 12, 12), at(12, 14, 3), at(12, 11, 19), at(12, 11, 23, 59)],
+    ids=["saturday", "monday-night", "friday-close", "friday-late"],
+)
+def test_start_outside_hours_counts_from_next_opening(start: datetime) -> None:
+    assert due(start, WorkingMinutes(60)) == at(12, 14, 11)
+
+
+def test_working_saturday_is_counted() -> None:
+    assert due(at(12, 18, 18), WorkingMinutes(120)) == at(12, 19, 11)
+
+
+def test_shortened_days_are_counted() -> None:
+    # 30.12 до 18:00, 31.12 до 18:00, затем каникулы до 8.01 включительно.
+    assert due(at(12, 30, 17), WorkingMinutes(60 + 480 + 30)) == at(1, 11, 10, 30, year=2027)
+
+
+def test_result_is_in_schedule_timezone() -> None:
+    start = datetime(2026, 12, 14, 7, 30, tzinfo=UTC)  # 10:30 МСК
+    result = due(start, WorkingMinutes(60))
+    assert result == at(12, 14, 11, 30)
+    assert result.tzinfo == MSK
+
+
+# --- WorkingDays: тот же час через N рабочих дней ---
+
+
+def test_two_days_same_hour() -> None:
+    assert due(at(12, 18, 15), WorkingDays(2)) == at(12, 21, 15)  # пт → сб(раб.) → пн
+
+
+def test_two_days_over_weekend() -> None:
+    assert due(at(12, 11, 15), WorkingDays(2)) == at(12, 15, 15)
+
+
+def test_days_start_outside_hours() -> None:
+    assert due(at(12, 14, 21), WorkingDays(2)) == at(12, 17, 10)  # пн 21:00 → чт 10:00
+
+
+def test_days_start_before_opening() -> None:
+    assert due(at(12, 14, 8), WorkingDays(2)) == at(12, 16, 10)
+
+
+def test_days_through_january_holidays() -> None:
+    assert due(at(12, 31, 12), WorkingDays(2)) == at(1, 12, 12, year=2027)
+
+
+def test_days_same_hour_after_shortened_close() -> None:
+    assert due(at(12, 28, 18, 30), WorkingDays(2)) == at(12, 30, 18)
+
+
+# --- elapsed_working_minutes ---
+
+
+def test_elapsed_inside_day() -> None:
+    assert elapsed_working_minutes(at(12, 14, 10), at(12, 14, 11, 30), SCHEDULE, CALENDAR) == 90
+
+
+def test_elapsed_over_weekend_and_night() -> None:
+    assert elapsed_working_minutes(at(12, 11, 18), at(12, 14, 11), SCHEDULE, CALENDAR) == 120
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [(at(12, 14, 12), at(12, 14, 11)), (at(12, 12, 10), at(12, 13, 18))],
+    ids=["end-before-start", "weekend"],
+)
+def test_elapsed_zero(start: datetime, end: datetime) -> None:
+    assert elapsed_working_minutes(start, end, SCHEDULE, CALENDAR) == 0
+
+
+def test_elapsed_matches_minutes_deadline() -> None:
+    rng = random.Random(20261216)
+    for _ in range(200):
+        start = at(12, 1, 0) + timedelta(minutes=rng.randrange(0, 40 * 24 * 60))
+        minutes = rng.randrange(1, 3000)
+        end = due(start, WorkingMinutes(minutes))
+        assert elapsed_working_minutes(start, end, SCHEDULE, CALENDAR) == minutes
+
+
+# --- Ошибки ---
+
+
+def test_calendar_gap_is_an_error() -> None:
+    with pytest.raises(CalendarGapError) as error:
+        due(at(2, 26, 12, year=2027), WorkingDays(5))
+    assert error.value.day == date(2027, 3, 1)
+
+
+def test_elapsed_calendar_gap_is_an_error() -> None:
+    with pytest.raises(CalendarGapError):
+        elapsed_working_minutes(
+            at(2, 26, 12, year=2027), at(3, 2, 12, year=2027), SCHEDULE, CALENDAR
+        )
+
+
+def test_calendar_without_working_days_is_an_error() -> None:
+    with pytest.raises(ValueError, match="рабочих дней"):
+        deadline(at(12, 14, 12), WorkingMinutes(1), SCHEDULE, NoWorkCalendar())
+
+
+@pytest.mark.parametrize("call", ["deadline", "elapsed-start", "elapsed-end"])
+def test_naive_datetime_is_rejected(call: str) -> None:
+    naive, aware = datetime(2026, 12, 14, 12), at(12, 14, 12)
+    with pytest.raises(ValueError, match="часовым поясом"):
+        if call == "deadline":
+            deadline(naive, WorkingMinutes(1), SCHEDULE, CALENDAR)
+        elif call == "elapsed-start":
+            elapsed_working_minutes(naive, aware, SCHEDULE, CALENDAR)
+        else:
+            elapsed_working_minutes(aware, naive, SCHEDULE, CALENDAR)
+
+
+@pytest.mark.parametrize("value", [0, -1, True])
+def test_norm_must_be_positive_int(value: int) -> None:
+    with pytest.raises(ValueError):
+        WorkingMinutes(value)
+    with pytest.raises(ValueError):
+        WorkingDays(value)
+
+
+def test_schedule_end_must_follow_start() -> None:
+    with pytest.raises(ValueError, match="позже начала"):
+        WorkSchedule(timezone=MSK, day_start=time(19), day_end=time(10))
+
+
+def test_schedule_times_have_no_timezone() -> None:
+    with pytest.raises(ValueError, match="без часового пояса"):
+        WorkSchedule(timezone=MSK, day_start=time(10, tzinfo=UTC), day_end=time(19))
+
+
+def test_negative_shortening_is_rejected() -> None:
+    with pytest.raises(ValueError):
+        CalendarDay(is_working=True, shortened_minutes=-5)
+
+
+def test_fully_shortened_day_is_not_working() -> None:
+    class Short(FakeCalendar):
+        def day(self, value: date) -> CalendarDay | None:
+            if value == date(2026, 12, 15):
+                return CalendarDay(is_working=True, shortened_minutes=9 * 60)
+            return super().day(value)
+
+    assert deadline(at(12, 14, 18), WorkingMinutes(120), SCHEDULE, Short()) == at(12, 16, 11)
