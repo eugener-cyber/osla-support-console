@@ -11,8 +11,15 @@ import {
 import { COMPANIES } from './companies';
 import { DETAILS } from './companyDetails';
 import { FAILURE_KINDS, type UserFeed, type UserFeedQuery } from '../../../entities/feed/model';
+import type {
+  Ticket,
+  TicketQueueItem,
+  TicketQueueQuery,
+  TicketStatus,
+} from '../../../entities/ticket/model';
 import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
 import { FEEDS } from './feeds';
+import { TICKETS } from './tickets';
 import { operatorLevel } from './session';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
@@ -136,4 +143,59 @@ export function getUserFeed(query: UserFeedQuery): UserFeed | null {
     companyName: company.name,
     sessions,
   };
+}
+
+const DONE: ReadonlySet<TicketStatus> = new Set(['resolved', 'closed']);
+
+/**
+ * Порядок очереди: открытые раньше решённых; среди открытых — сначала ночные без ответа
+ * (пользователь ждёт с ночи), затем просроченные, затем по сроку норматива.
+ */
+function queueKey(ticket: Ticket): [number, number, number, string] {
+  const waiting = ticket.firstResponse.state !== 'met';
+  return [
+    DONE.has(ticket.status) ? 1 : 0,
+    ticket.arrivedAfterHours && waiting ? 0 : 1,
+    ticket.firstResponse.state === 'overdue' ? 0 : 1,
+    ticket.firstResponse.dueAt,
+  ];
+}
+
+function compareQueue(a: Ticket, b: Ticket): number {
+  const [ka, kb] = [queueKey(a), queueKey(b)];
+  return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2] || ka[3].localeCompare(kb[3]);
+}
+
+/** В очередь уходит только сводка: переписка и контекст — в карточке обращения. */
+function toQueueItem(ticket: Ticket): TicketQueueItem {
+  return {
+    id: ticket.id,
+    number: ticket.number,
+    subject: ticket.subject,
+    status: ticket.status,
+    blocking: ticket.blocking,
+    createdAt: ticket.createdAt,
+    type: ticket.type,
+    companyId: ticket.companyId,
+    companyName: ticket.companyName,
+    authorName: ticket.authorName,
+    arrivedAfterHours: ticket.arrivedAfterHours,
+    firstResponse: ticket.firstResponse,
+  };
+}
+
+/** Очередь обращений компаний из портфеля оператора; фильтр по статусу — на сервере. */
+export function getTicketQueue(query: TicketQueueQuery): TicketQueueItem[] {
+  return TICKETS.filter(
+    (ticket) =>
+      isVisible(ticket.companyId) && (query.status === undefined || ticket.status === query.status),
+  )
+    .sort(compareQueue)
+    .map(toQueueItem);
+}
+
+/** Обращение компании из портфеля оператора; чужое или несуществующее — null (404). */
+export function getTicket(id: string): Ticket | null {
+  const ticket = TICKETS.find((row) => row.id === id);
+  return ticket && isVisible(ticket.companyId) ? ticket : null;
 }
