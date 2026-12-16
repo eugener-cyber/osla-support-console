@@ -1,0 +1,214 @@
+/* Копия tokens/osla-tokens.css дизайн-системы OSLA (выгрузка Figma 16.12.2026) без правок. Обновлять заменой файла целиком. */
+/* OSLA · токены дизайн-системы. Источник: Figma «LLM-макеты», выгрузка 2026-12-16.
+   Имена переменных — из codeSyntax.WEB библиотеки OSLA DS, где он задан. Не правьте вручную: пересоберите выгрузку. */
+:root{
+  /* Base Colors */
+  --color-blue-100: #F1F9FD; /* Blue/100 */
+  --color-blue-200: #E5F3FC; /* Blue/200 */
+  --color-blue-500: #4FB1EB; /* Blue/500 */
+  --color-dark-text-primary: #E8EAEB; /* Graphite/100 */
+  --color-dark-text-secondary: #A3A9AD; /* Graphite/300 */
+  --color-dark-text-tertiary: #7D8589; /* Graphite/400 */
+  --color-dark-border: #454C51; /* Graphite/600 */
+  --color-dark-gray: #32383C; /* Graphite/700 */
+  --color-dark-tertiary: #272C30; /* Graphite/800 */
+  --color-dark-raised: #202528; /* Graphite/850 */
+  --color-dark-surface: #1B1F22; /* Graphite/900 */
+  --color-gray-000: #FFFFFF; /* Gray/000 */
+  --color-gray-100: #FAFAFA; /* Gray/100 */
+  --color-gray-200: #F4F4F4; /* Gray/200 */
+  --color-gray-300: #E8E9EA; /* Gray/300 */
+  --color-gray-400: #D1D3D5; /* Gray/400 */
+  --color-gray-500: #A3A8AA; /* Gray/500 */
+  --color-gray-600: #767C80; /* Gray/600 */
+  --color-gray-700: #485155; /* Gray/700 */
+  --color-gray-800: #1D2225; /* Gray/800 */
+  --color-green-300: #7FE0DD; /* Green/300 */
+  --color-green-500: #29CCC6; /* Green/500 */
+  --color-dark-accent-200: #16303F; /* Indigo/800 */
+  --color-dark-accent-100: #132733; /* Indigo/900 */
+  --color-orange-200: #FCEBD2; /* Orange/200 */
+  --color-orange-500: #EF9D1C; /* Orange/500 */
+  --color-dark-warning-200: #3D2C12; /* Orange/900 */
+  --color-red-200: #FBDCE1; /* Red/200 */
+  --color-red-500: #EB4F69; /* Red/500 */
+  --color-dark-danger-200: #42202A; /* Red/900 */
+  /* Semantic Colors */
+  --osla-semantic-border-primary: var(--color-gray-400); /* Semantic/Border/Primary */
+  --osla-semantic-border-secondary: var(--color-gray-300); /* Semantic/Border/Secondary */
+  --Semantic-Fill-Accent-100: var(--color-blue-100); /* Semantic/Fill/Accent-100 */
+  --osla-semantic-fill-accent-200: var(--color-blue-200); /* Semantic/Fill/Accent-200 */
+  --osla-semantic-fill-accent-500: var(--color-blue-500); /* Semantic/Fill/Accent-500 */
+  --osla-semantic-fill-contrastsecondary: var(--color-gray-700); /* Semantic/Fill/ContrastSecondary */
+  --osla-semantic-fill-danger-500: var(--color-red-500); /* Semantic/Fill/Danger-500 */
+  --osla-semantic-fill-gray: var(--color-gray-300); /* Semantic/Fill/Gray */
+  --osla-semantic-fill-primary: var(--color-gray-000); /* Semantic/Fill/Primary */
+  --osla-semantic-fill-secondary: var(--color-gray-100); /* Semantic/Fill/Secondary */
+  --osla-semantic-fill-tertiary: var(--color-gray-200); /* Semantic/Fill/Tertiary */
+  --osla-semantic-fill-warning-500: var(--color-orange-500); /* Semantic/Fill/Warning-500 */
+  --osla-semantic-icon-primary: var(--color-gray-800); /* Semantic/Icon/Primary */
+  --osla-semantic-icon-secondary: var(--color-gray-500); /* Semantic/Icon/Secondary */
+  --osla-semantic-link-primary: var(--color-gray-800); /* Semantic/Link/Primary */
+  --osla-semantic-status-danger: var(--color-red-500); /* Semantic/Status/Danger */
+  --osla-semantic-status-danger-ultralight: var(--color-red-200); /* Semantic/Status/Danger-UltraLight */
+  --osla-semantic-status-success: var(--color-green-500); /* Semantic/Status/Success */
+  --osla-semantic-status-success-light: var(--color-green-300); /* Semantic/Status/Success-Light */
+  --osla-semantic-status-warning: var(--color-orange-500); /* Semantic/Status/Warning */
+  --osla-semantic-status-warning-ultralight: var(--color-orange-200); /* Semantic/Status/Warning-UltraLight */
+  --osla-semantic-text-accent: var(--color-blue-500); /* Semantic/Text/Accent */
+  --osla-semantic-text-danger: var(--color-red-500); /* Semantic/Text/Danger */
+  --osla-semantic-text-error: var(--color-red-500); /* Semantic/Text/Error */
+  --osla-semantic-text-primary: var(--color-gray-800); /* Semantic/Text/Primary */
+  --osla-semantic-text-secondary: var(--color-gray-600); /* Semantic/Text/Secondary */
+  --osla-semantic-text-warning: var(--color-orange-500); /* Semantic/Text/Warning */
+  --osla-semantic-text-white: var(--color-gray-000); /* Semantic/Text/White */
+  /* Spacing */
+  --osla-radius-12-px: 12px; /* Radius/12 px */
+  --osla-radius-16-px: 16px; /* Radius/16 px */
+  --osla-radius-20-px: 20px; /* Radius/20 px */
+  --osla-radius-30-px: 30px; /* Radius/30 px */
+  --osla-radius-4-px: 4px; /* Radius/4 px */
+  --osla-radius-6-px: 6px; /* Radius/6 px */
+  --osla-radius-8-px: 8px; /* Radius/8 px */
+  --osla-spacing-12-px: 12px; /* Spacing/12 px */
+  --osla-spacing-16-px: 16px; /* Spacing/16 px */
+  --osla-spacing-2-px: 2px; /* Spacing/2 px */
+  --osla-spacing-20-px: 20px; /* Spacing/20 px */
+  --osla-spacing-24-px: 24px; /* Spacing/24 px */
+  --osla-spacing-32-px: 32px; /* Spacing/32 px */
+  --osla-spacing-4-px: 4px; /* Spacing/4 px */
+  --osla-spacing-8-px: 8px; /* Spacing/8 px */
+  /* OSLA Mobile / Foundations v1.0 */
+  --osla-color-avatar-green-background: #E5F3EE; /* Color/Avatar/Green background */
+  --osla-color-avatar-green-foreground: #367A63; /* Color/Avatar/Green foreground */
+  --osla-color-avatar-purple-background: #EEEBF8; /* Color/Avatar/Purple background */
+  --osla-color-media-camera-background: #20282C; /* Color/Media/Camera background */
+  --osla-color-media-placeholder: #E5EAEC; /* Color/Media/Placeholder */
+  --osla-color-media-viewfinder: #29353B; /* Color/Media/Viewfinder */
+  --osla-color-message-background: #F4F6F7; /* Color/Message/Background */
+  --osla-color-message-outgoing: #E6F3FB; /* Color/Message/Outgoing */
+  --osla-color-status-admitted-text: #21BFBF; /* Color/Status/Admitted text */
+  --osla-color-status-error-background: #FDECEF; /* Color/Status/Error background */
+  --osla-color-status-error-text: #B93450; /* Color/Status/Error text */
+  --osla-color-status-review-text: #7746B2; /* Color/Status/Review text */
+  --osla-color-status-success-background: #E5F3EE; /* Color/Status/Success background */
+  --osla-color-status-success-text: #287C6E; /* Color/Status/Success text */
+  --osla-color-status-warning-background: #FFF3DF; /* Color/Status/Warning background */
+  --osla-color-status-warning-legacy-background: #FFF5E7; /* Color/Status/Warning legacy background */
+  --osla-color-status-warning-legacy-text: #C17B1A; /* Color/Status/Warning legacy text */
+  --osla-color-status-warning-text: #946015; /* Color/Status/Warning text */
+  --osla-color-surface-control: #F0F2F3; /* Color/Surface/Control */
+  --osla-color-surface-quiet: #F6F7F8; /* Color/Surface/Quiet */
+  --osla-color-surface-selection: #E3F2FA; /* Color/Surface/Selection */
+  --osla-color-text-accent-contrast: #176D99; /* Color/Text/Accent contrast */
+  --osla-color-text-secondary-contrast: #626B70; /* Color/Text/Secondary contrast */
+  --osla-radius-10: 10px; /* Radius/10 */
+  --osla-radius-13: 13px; /* Radius/13 */
+  --osla-radius-18: 18px; /* Radius/18 */
+  --osla-radius-2: 2px; /* Radius/2 */
+  --osla-radius-22: 22px; /* Radius/22 */
+  --osla-radius-23: 23px; /* Radius/23 */
+  --osla-radius-3: 3px; /* Radius/3 */
+  --osla-radius-9: 9px; /* Radius/9 */
+  --osla-spacing-10: 10px; /* Spacing/10 */
+  --osla-spacing-11: 11px; /* Spacing/11 */
+  --osla-spacing-3: 3px; /* Spacing/3 */
+  --osla-spacing-5: 5px; /* Spacing/5 */
+  --osla-spacing-6: 6px; /* Spacing/6 */
+  --osla-spacing-7: 7px; /* Spacing/7 */
+  --osla-spacing-9: 9px; /* Spacing/9 */
+  --osla-stroke-1: 1px; /* Stroke/1 */
+  /* Web Dashboard · Local proposals */
+  --osla-web-dashboard-text-secondary-readable: var(--osla-semantic-fill-contrastsecondary); /* Web/Dashboard/Text/Secondary-readable */
+}
+
+/* Текстовые стили (классы-образцы). Шрифт Web/Dashboard — Inter; OSLA DS — Avenir Next Cyr (коммерческий, не входит в архив). */
+.t-body-demi-14pt{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:14px;line-height:18px;letter-spacing:0} /* Body/Demi 14pt · Demi */
+.t-body-demi-16pt{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:16px;line-height:22px;letter-spacing:0} /* Body/Demi 16pt · Demi */
+.t-body-medium-12pt{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:12px;line-height:14px;letter-spacing:0} /* Body/Medium 12pt · Medium */
+.t-body-medium-14pt{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:14px;line-height:18px;letter-spacing:0} /* Body/Medium 14pt · Medium */
+.t-body-medium-16pt{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:16px;line-height:22px;letter-spacing:0} /* Body/Medium 16pt · Medium */
+.t-header-h3-20pt{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:20px;line-height:26px;letter-spacing:0} /* Header/H3 20pt · Demi */
+.t-header-h4-18pt{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:18px;line-height:24px;letter-spacing:0} /* Header/H4 18pt · Demi */
+.t-mobile-typography-avenir-demi-12-16{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:12px;line-height:16px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 12-16 · Demi */
+.t-mobile-typography-avenir-demi-13-17{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:13px;line-height:17px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 13-17 · Demi */
+.t-mobile-typography-avenir-demi-13-18{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:13px;line-height:18px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 13-18 · Demi */
+.t-mobile-typography-avenir-demi-14-16{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:14px;line-height:16px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 14-16 · Demi */
+.t-mobile-typography-avenir-demi-14-18{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:14px;line-height:18px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 14-18 · Demi */
+.t-mobile-typography-avenir-demi-14-19{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:14px;line-height:19px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 14-19 · Demi */
+.t-mobile-typography-avenir-demi-14-auto{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:14px;line-height:normal;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 14-auto · Demi */
+.t-mobile-typography-avenir-demi-15-20{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:15px;line-height:20px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 15-20 · Demi */
+.t-mobile-typography-avenir-demi-16-21{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:16px;line-height:21px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 16-21 · Demi */
+.t-mobile-typography-avenir-demi-16-22{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:16px;line-height:22px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 16-22 · Demi */
+.t-mobile-typography-avenir-demi-17-22{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:17px;line-height:22px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 17-22 · Demi */
+.t-mobile-typography-avenir-demi-17-22-tracking-0-15{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:17px;line-height:22px;letter-spacing:-0.15000000596046448px} /* Mobile/Typography/Avenir/Demi 17-22 / tracking -0.15 · Demi */
+.t-mobile-typography-avenir-demi-18-24{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:18px;line-height:24px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 18-24 · Demi */
+.t-mobile-typography-avenir-demi-18-24-tracking-0-2{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:18px;line-height:24px;letter-spacing:-0.20000000298023224px} /* Mobile/Typography/Avenir/Demi 18-24 / tracking -0.2 · Demi */
+.t-mobile-typography-avenir-demi-19-25{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:19px;line-height:25px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 19-25 · Demi */
+.t-mobile-typography-avenir-demi-22-28{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:22px;line-height:28px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 22-28 · Demi */
+.t-mobile-typography-avenir-demi-24-30{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:24px;line-height:30px;letter-spacing:0} /* Mobile/Typography/Avenir/Demi 24-30 · Demi */
+.t-mobile-typography-avenir-demi-27-32-tracking-0-6{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:600;font-size:27px;line-height:32px;letter-spacing:-0.6000000238418579px} /* Mobile/Typography/Avenir/Demi 27-32 / tracking -0.6 · Demi */
+.t-mobile-typography-avenir-medium-11-14{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:11px;line-height:14px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 11-14 · Medium */
+.t-mobile-typography-avenir-medium-11-14-tracking-0-15{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:11px;line-height:14px;letter-spacing:0.15000000596046448px} /* Mobile/Typography/Avenir/Medium 11-14 / tracking 0.15 · Medium */
+.t-mobile-typography-avenir-medium-11-16{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:11px;line-height:16px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 11-16 · Medium */
+.t-mobile-typography-avenir-medium-12-15{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:12px;line-height:15px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 12-15 · Medium */
+.t-mobile-typography-avenir-medium-12-16{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:12px;line-height:16px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 12-16 · Medium */
+.t-mobile-typography-avenir-medium-12-auto{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:12px;line-height:normal;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 12-auto · Medium */
+.t-mobile-typography-avenir-medium-13-16{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:13px;line-height:16px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 13-16 · Medium */
+.t-mobile-typography-avenir-medium-13-17{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:13px;line-height:17px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 13-17 · Medium */
+.t-mobile-typography-avenir-medium-13-18{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:13px;line-height:18px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 13-18 · Medium */
+.t-mobile-typography-avenir-medium-14-19{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:14px;line-height:19px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 14-19 · Medium */
+.t-mobile-typography-avenir-medium-14-20{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:14px;line-height:20px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 14-20 · Medium */
+.t-mobile-typography-avenir-medium-15-20{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:15px;line-height:20px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 15-20 · Medium */
+.t-mobile-typography-avenir-medium-17-22{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:17px;line-height:22px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 17-22 · Medium */
+.t-mobile-typography-avenir-medium-17-23{font-family:'Avenir Next Cyr',Inter,Arial,sans-serif;font-weight:500;font-size:17px;line-height:23px;letter-spacing:0} /* Mobile/Typography/Avenir/Medium 17-23 · Medium */
+.t-mobile-typography-montserrat-medium-10-14-tracking-0-7{font-family:'Montserrat',Inter,Arial,sans-serif;font-weight:500;font-size:10px;line-height:14px;letter-spacing:0.699999988079071px} /* Mobile/Typography/Montserrat/Medium 10-14 / tracking 0.7 · Medium */
+.t-mobile-typography-montserrat-medium-12-12{font-family:'Montserrat',Inter,Arial,sans-serif;font-weight:500;font-size:12px;line-height:12px;letter-spacing:0} /* Mobile/Typography/Montserrat/Medium 12-12 · Medium */
+.t-mobile-typography-montserrat-semibold-14-18{font-family:'Montserrat',Inter,Arial,sans-serif;font-weight:600;font-size:14px;line-height:18px;letter-spacing:0} /* Mobile/Typography/Montserrat/SemiBold 14-18 · SemiBold */
+.t-mobile-typography-montserrat-semibold-18-18{font-family:'Montserrat',Inter,Arial,sans-serif;font-weight:600;font-size:18px;line-height:18px;letter-spacing:0} /* Mobile/Typography/Montserrat/SemiBold 18-18 · SemiBold */
+.t-mobile-typography-montserrat-semibold-19-24-tracking-0-3{font-family:'Montserrat',Inter,Arial,sans-serif;font-weight:600;font-size:19px;line-height:24px;letter-spacing:-0.30000001192092896px} /* Mobile/Typography/Montserrat/SemiBold 19-24 / tracking -0.3 · SemiBold */
+.t-mobile-typography-montserrat-semibold-27-32-tracking-0-8{font-family:'Montserrat',Inter,Arial,sans-serif;font-weight:600;font-size:27px;line-height:32px;letter-spacing:-0.800000011920929px} /* Mobile/Typography/Montserrat/SemiBold 27-32 / tracking -0.8 · SemiBold */
+.t-web-dashboard-body-link{font-family:'Inter',Inter,Arial,sans-serif;font-weight:500;font-size:14px;line-height:20px;letter-spacing:0} /* Web/Dashboard/Body/Link · Medium */
+.t-web-dashboard-body-medium{font-family:'Inter',Inter,Arial,sans-serif;font-weight:500;font-size:14px;line-height:20px;letter-spacing:0} /* Web/Dashboard/Body/Medium · Medium */
+.t-web-dashboard-body-regular{font-family:'Inter',Inter,Arial,sans-serif;font-weight:400;font-size:14px;line-height:20px;letter-spacing:0} /* Web/Dashboard/Body/Regular · Regular */
+.t-web-dashboard-caption-regular{font-family:'Inter',Inter,Arial,sans-serif;font-weight:400;font-size:12px;line-height:16px;letter-spacing:0} /* Web/Dashboard/Caption/Regular · Regular */
+.t-web-dashboard-data-compact{font-family:'Inter',Inter,Arial,sans-serif;font-weight:400;font-size:13px;line-height:18px;letter-spacing:0} /* Web/Dashboard/Data/Compact · Regular */
+.t-web-dashboard-data-compact-medium{font-family:'Inter',Inter,Arial,sans-serif;font-weight:500;font-size:13px;line-height:18px;letter-spacing:0} /* Web/Dashboard/Data/Compact medium · Medium */
+.t-web-dashboard-heading-block{font-family:'Inter',Inter,Arial,sans-serif;font-weight:600;font-size:16px;line-height:24px;letter-spacing:-0.10000000149011612px} /* Web/Dashboard/Heading/Block · Semi Bold */
+.t-web-dashboard-heading-page{font-family:'Inter',Inter,Arial,sans-serif;font-weight:600;font-size:28px;line-height:36px;letter-spacing:-0.5px} /* Web/Dashboard/Heading/Page · Semi Bold */
+.t-web-dashboard-heading-section{font-family:'Inter',Inter,Arial,sans-serif;font-weight:600;font-size:20px;line-height:28px;letter-spacing:-0.25px} /* Web/Dashboard/Heading/Section · Semi Bold */
+.t-web-dashboard-metadata-regular{font-family:'Inter',Inter,Arial,sans-serif;font-weight:400;font-size:13px;line-height:18px;letter-spacing:0} /* Web/Dashboard/Metadata/Regular · Regular */
+.t-web-dashboard-metric-large{font-family:'Inter',Inter,Arial,sans-serif;font-weight:600;font-size:32px;line-height:40px;letter-spacing:-0.5px} /* Web/Dashboard/Metric/Large · Semi Bold */
+.t-web-dashboard-metric-small{font-family:'Inter',Inter,Arial,sans-serif;font-weight:600;font-size:24px;line-height:32px;letter-spacing:-0.3499999940395355px} /* Web/Dashboard/Metric/Small · Semi Bold */
+
+/* Тёмная тема: режим Dark семантических токенов. Включается <html data-theme="dark">. */
+:root[data-theme=dark]{
+  --osla-semantic-border-primary: #454C51; /* Graphite/600 */
+  --osla-semantic-border-secondary: #32383C; /* Graphite/700 */
+  --Semantic-Fill-Accent-100: #132733; /* Indigo/900 */
+  --osla-semantic-fill-accent-200: #16303F; /* Indigo/800 */
+  --osla-semantic-fill-accent-500: #4FB1EB; /* Blue/500 */
+  --osla-semantic-fill-contrastsecondary: #454C51; /* Graphite/600 */
+  --osla-semantic-fill-danger-500: #EB4F69; /* Red/500 */
+  --osla-semantic-fill-gray: #32383C; /* Graphite/700 */
+  --osla-semantic-fill-primary: #1B1F22; /* Graphite/900 */
+  --osla-semantic-fill-secondary: #202528; /* Graphite/850 */
+  --osla-semantic-fill-tertiary: #272C30; /* Graphite/800 */
+  --osla-semantic-fill-warning-500: #EF9D1C; /* Orange/500 */
+  --osla-semantic-icon-primary: #E8EAEB; /* Graphite/100 */
+  --osla-semantic-icon-secondary: #7D8589; /* Graphite/400 */
+  --osla-semantic-link-primary: #E8EAEB; /* Graphite/100 */
+  --osla-semantic-status-danger: #EB4F69; /* Red/500 */
+  --osla-semantic-status-danger-ultralight: #42202A; /* Red/900 */
+  --osla-semantic-status-success: #29CCC6; /* Green/500 */
+  --osla-semantic-status-success-light: #7FE0DD; /* Green/300 */
+  --osla-semantic-status-warning: #EF9D1C; /* Orange/500 */
+  --osla-semantic-status-warning-ultralight: #3D2C12; /* Orange/900 */
+  --osla-semantic-text-accent: #4FB1EB; /* Blue/500 */
+  --osla-semantic-text-danger: #EB4F69; /* Red/500 */
+  --osla-semantic-text-error: #EB4F69; /* Red/500 */
+  --osla-semantic-text-primary: #E8EAEB; /* Graphite/100 */
+  --osla-semantic-text-secondary: #A3A9AD; /* Graphite/300 */
+  --osla-semantic-text-warning: #EF9D1C; /* Orange/500 */
+  --osla-semantic-text-white: #FFFFFF; /* Gray/000 */
+}

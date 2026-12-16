@@ -19,4 +19,17 @@ make install
 make check
 ```
 
+## Интерфейс
+
+Приложение в `frontend/`: React, Vite, TypeScript, Redux Toolkit, React Router, SCSS Modules, Vitest; структура — FSD, как во FRONT-CORE (ADR-0005). Node 22.
+
+```
+cd frontend
+npm ci
+npm run dev     # разработка
+npm run check   # типы, линтер, форматирование, тесты, сборка
+```
+
+Пакеты FRONT-CORE (`@repo/*`, `@turbo/eslint-config`) лежат в приватном реестре: пока используются открытые аналоги.
+
 Статус: подготовка, WP1 (каркас сервиса) ждёт токена на чтение пакета `asu-s-sdk`.
