@@ -1,0 +1,60 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.sub {
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}
+
+.funnel {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.stage {
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--osla-semantic-fill-tertiary);
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}
+
+.done {
+  background: var(--osla-semantic-fill-accent-200);
+  color: var(--osla-semantic-text-primary);
+}
+
+.current {
+  outline: 2px solid var(--osla-semantic-fill-accent-500);
+  color: var(--osla-semantic-text-primary);
+}
+
+.stuck {
+  outline-color: var(--osla-semantic-status-warning);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--osla-semantic-fill-primary);
+
+  th,
+  td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--osla-semantic-border-secondary);
+    vertical-align: top;
+  }
+
+  th {
+    color: var(--osla-semantic-text-secondary);
+    font-weight: 500;
+  }
+}

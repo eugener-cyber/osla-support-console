@@ -27,7 +27,7 @@ export function PortfolioPage() {
   const [signal, setSignal] = useState<Signal>();
   const [stage, setStage] = useState<StageIndex>();
   const [query, setQuery] = useState('');
-  const { data, isFetching, isError } = useGetPortfolioQuery({ signal, stage, query });
+  const { data, isFetching, isLoading, isError } = useGetPortfolioQuery({ signal, stage, query });
 
   return (
     <>
@@ -77,6 +77,7 @@ export function PortfolioPage() {
           />
         </label>
       </div>
+      {isLoading && <p role="status">Загрузка…</p>}
       {isError && <p role="alert">Не удалось загрузить портфель.</p>}
       {data && (
         <table className={styles.table} aria-busy={isFetching}>

@@ -24,10 +24,10 @@ describe('оболочка консоли', () => {
     ['/tickets', 'Обращения'],
     ['/dashboard', 'Дашборд'],
     ['/admin', 'Администрирование'],
-    ['/companies/c-1', 'Карточка компании'],
-  ])('маршрут %s показывает страницу «%s»', (path, title) => {
+    ['/companies/c1', 'СтройМонтаж-Север'],
+  ])('маршрут %s показывает страницу «%s»', async (path, title) => {
     renderAt(path);
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
   });
 
   it('неизвестный маршрут — «не найдено»', () => {

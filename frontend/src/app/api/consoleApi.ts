@@ -1,6 +1,6 @@
 import { createApi, fakeBaseQuery } from '@reduxjs/toolkit/query/react';
 
-import type { PortfolioQuery, PortfolioRow } from '../../entities/company/model';
+import type { CompanyCard, PortfolioQuery, PortfolioRow } from '../../entities/company/model';
 
 export interface ApiError {
   status: number;
@@ -30,7 +30,18 @@ export const consoleApi = createApi({
         }
       },
     }),
+    getCompany: build.query<CompanyCard, string>({
+      async queryFn(id) {
+        try {
+          const backend = await fixtureBackend();
+          const card = backend.getCompany(id);
+          return card ? { data: card } : { error: { status: 404, message: 'Не найдено' } };
+        } catch (error) {
+          return { error: { status: 503, message: (error as Error).message } };
+        }
+      },
+    }),
   }),
 });
 
-export const { useGetPortfolioQuery } = consoleApi;
+export const { useGetCompanyQuery, useGetPortfolioQuery } = consoleApi;

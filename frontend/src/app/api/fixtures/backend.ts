@@ -1,5 +1,12 @@
-import { type PortfolioQuery, type PortfolioRow, SIGNALS } from '../../../entities/company/model';
+import {
+  type CompanyCard,
+  type PortfolioQuery,
+  type PortfolioRow,
+  SIGNALS,
+  STAGES,
+} from '../../../entities/company/model';
 import { COMPANIES } from './companies';
+import { DETAILS } from './companyDetails';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.
@@ -29,4 +36,23 @@ export function getPortfolio(params: PortfolioQuery): PortfolioRow[] {
       (params.stage === undefined || row.stage === params.stage) &&
       (!params.query || matches(row, params.query)),
   ).sort(compare);
+}
+
+const EMPTY_DETAILS: Pick<CompanyCard, 'stageDates' | 'threshold' | 'users' | 'activity'> = {
+  stageDates: Array<null>(STAGES.length).fill(null),
+  threshold: { kind: 'none' },
+  users: [],
+  activity: [],
+};
+
+/**
+ * Карточка компании из портфеля оператора. Чужая компания (не закреплена за оператором) и
+ * несуществующая неразличимы: обе — null, сервер отвечает 404 «не найдено».
+ */
+export function getCompany(id: string): CompanyCard | null {
+  const row = COMPANIES.find((company) => company.id === id);
+  if (!row) {
+    return null;
+  }
+  return { ...row, ...(DETAILS[id] ?? EMPTY_DETAILS) };
 }
