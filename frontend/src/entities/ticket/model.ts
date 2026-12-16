@@ -90,3 +90,22 @@ export interface Ticket extends TicketQueueItem {
 export interface TicketQueueQuery {
   status?: TicketStatus | undefined;
 }
+
+/** Статусы, которые завершают работу с обращением: для них причина обязательна. */
+export const FINAL_STATUSES: ReadonlySet<TicketStatus> = new Set(['resolved', 'closed']);
+
+export const CLOSE_REASONS = [
+  'Дана инструкция',
+  'Исправлено',
+  'Дефект передан в разработку',
+  'Не воспроизводится',
+  'Пользователь не ответил',
+  'Дубликат',
+] as const;
+
+export interface TicketUpdate {
+  id: string;
+  status?: TicketStatus | undefined;
+  type?: TicketType | undefined;
+  closeReason?: string | undefined;
+}

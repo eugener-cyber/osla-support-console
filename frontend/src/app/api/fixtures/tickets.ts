@@ -1,7 +1,7 @@
 import type { Ticket } from '../../../entities/ticket/model';
 
 // Синтетические обращения: вымышленные люди и тексты.
-export const TICKETS: Ticket[] = [
+const INITIAL: readonly Ticket[] = [
   {
     id: 't1',
     number: 1042,
@@ -167,3 +167,11 @@ export const TICKETS: Ticket[] = [
     closeReason: null,
   },
 ];
+
+/** Рабочая копия: имитация сервера меняет её при ответах и смене статуса. */
+export const TICKETS: Ticket[] = structuredClone([...INITIAL]);
+
+/** Вернуть обращения к исходному состоянию — для изоляции тестов. */
+export function resetTickets(): void {
+  TICKETS.splice(0, TICKETS.length, ...structuredClone([...INITIAL]));
+}

@@ -18,6 +18,7 @@ import { dateTime } from '../../shared/lib/format';
 import { describe } from '../../widgets/feed-sessions/describe';
 import { FeedSessions } from '../../widgets/feed-sessions/FeedSessions';
 import { NotFoundPage } from '../not-found/NotFoundPage';
+import { ReplyForm, StatusForm } from './TicketActions';
 import styles from './TicketPage.module.scss';
 
 function Conversation({ ticket }: { ticket: Ticket }) {
@@ -130,7 +131,8 @@ export function TicketPage() {
       <h1>
         № {ticket.number} · {ticket.subject}
       </h1>
-      <p>
+      {/* Живая область: после сохранения экранный диктор зачитает новый тип и статус. */}
+      <p aria-live="polite">
         {TICKET_TYPE_LABELS[ticket.type]} · {TICKET_STATUS_LABELS[ticket.status]} · норматив{' '}
         {FIRST_RESPONSE_NORM[ticket.type]}: <NormTimer firstResponse={ticket.firstResponse} />
       </p>
@@ -141,6 +143,8 @@ export function TicketPage() {
       <div className={styles.layout}>
         <div>
           <Conversation ticket={ticket} />
+          <ReplyForm ticketId={ticket.id} />
+          <StatusForm key={`${ticket.status}-${ticket.type}`} ticket={ticket} />
           <Context ticket={ticket} />
         </div>
         <div>
