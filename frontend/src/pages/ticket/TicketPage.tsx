@@ -99,7 +99,7 @@ function AuthorFeed({ companyId, userId }: { companyId: string; userId: string }
           {feed.sessions.length === 0 ? (
             <p>Событий нет.</p>
           ) : (
-            <FeedSessions sessions={feed.sessions.slice(0, 2)} />
+            <FeedSessions sessions={feed.sessions.slice(0, 2)} headingLevel={3} />
           )}
         </>
       )}

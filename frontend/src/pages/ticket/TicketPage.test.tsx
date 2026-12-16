@@ -44,6 +44,7 @@ describe('карточка обращения', () => {
       await within(feed).findByRole('link', { name: 'Открыть ленту целиком' }),
     ).toHaveAttribute('href', '/companies/c1/users/u1');
     expect(within(feed).getAllByRole('region')).toHaveLength(2);
+    expect(within(feed).getAllByRole('heading', { level: 3 })).toHaveLength(2);
   });
 
   it('решённое: оценка пользователя и причина закрытия, только просмотр', async () => {

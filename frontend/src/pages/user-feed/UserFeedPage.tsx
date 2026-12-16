@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useGetUserFeedQuery } from '../../app/api/consoleApi';
 import { NotFoundPage } from '../not-found/NotFoundPage';
 import { FeedSessions } from '../../widgets/feed-sessions/FeedSessions';
-import styles from '../../widgets/feed-sessions/FeedSessions.module.scss';
+import styles from './UserFeedPage.module.scss';
 
 export function UserFeedPage() {
   const { companyId = '', userId = '' } = useParams();
