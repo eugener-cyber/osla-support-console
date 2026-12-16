@@ -109,3 +109,22 @@ describe('контакт по инициативе оператора', () => {
     expect(backend.addNote('x1', 'x')).toBeNull();
   });
 });
+
+describe('написать пользователю: сбой отправки', () => {
+  it('сообщение об ошибке, текст не стирается', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'contactUser').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderContacts('c1');
+    await userEvent.selectOptions(await screen.findByLabelText('Кому'), 'Пётр Иванов');
+    const field = screen.getByLabelText('Сообщение');
+    await userEvent.type(field, 'Исправили загрузку');
+    await userEvent.click(screen.getByRole('button', { name: 'Отправить пользователю' }));
+    expect(await screen.findByText('Не удалось отправить сообщение.')).toHaveAttribute(
+      'role',
+      'alert',
+    );
+    expect(field).toHaveValue('Исправили загрузку');
+  });
+});

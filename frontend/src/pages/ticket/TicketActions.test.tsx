@@ -107,3 +107,29 @@ describe('проверки сервера', () => {
     expect(backend.updateTicket({ id: 'tx', status: 'in_progress' })).toBeNull();
   });
 });
+
+describe('сбои и неполные данные', () => {
+  it('ответ не отправился — сообщение, текст остаётся', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'replyTicket').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderTicket('t3');
+    const field = await screen.findByLabelText('Ответ пользователю');
+    await userEvent.type(field, 'Проверяем');
+    await userEvent.click(screen.getByRole('button', { name: 'Отправить ответ' }));
+    expect(await screen.findByText('Не удалось отправить ответ.')).toHaveAttribute('role', 'alert');
+    expect(field).toHaveValue('Проверяем');
+  });
+
+  it('решённое без причины (старые данные): сохранить можно только с причиной', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    const real = backend.getTicket('t2');
+    if (!real) throw new Error('нет данных t2');
+    vi.spyOn(backend, 'getTicket').mockReturnValue({ ...real, closeReason: null });
+    renderTicket('t2');
+    const save = await screen.findByRole('button', { name: 'Сохранить' });
+    expect(screen.getByLabelText('Причина закрытия')).toHaveValue('');
+    expect(save).toBeDisabled();
+  });
+});

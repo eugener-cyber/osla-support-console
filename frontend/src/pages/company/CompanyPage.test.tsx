@@ -94,3 +94,20 @@ describe('карточка компании', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('карточка компании: сбои', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('сервер недоступен — сообщение, а не вечная загрузка', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'getCompany').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderCompany('c1');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не удалось загрузить карточку компании.',
+    );
+  });
+});

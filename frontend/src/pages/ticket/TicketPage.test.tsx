@@ -83,3 +83,28 @@ describe('карточка обращения', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('карточка обращения: особые случаи', () => {
+  it('обращение не загрузилось — сообщение', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'getTicket').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    renderTicket('t1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить обращение.');
+  });
+
+  it('этап компании не определён, у автора нет событий', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    const card = backend.getCompany('c1');
+    const feed = backend.getUserFeed({ companyId: 'c1', userId: 'u1' });
+    if (!card || !feed) throw new Error('нет данных c1/u1');
+    vi.spyOn(backend, 'getCompany').mockReturnValue({ ...card, stage: null });
+    vi.spyOn(backend, 'getUserFeed').mockReturnValue({ ...feed, sessions: [] });
+    renderTicket('t1');
+    const company = await screen.findByRole('region', { name: card.name });
+    expect(await within(company).findByText('Этап: не определён')).toBeInTheDocument();
+    const author = screen.getByRole('region', { name: 'Лента автора' });
+    expect(await within(author).findByText('Событий нет.')).toBeInTheDocument();
+  });
+});
