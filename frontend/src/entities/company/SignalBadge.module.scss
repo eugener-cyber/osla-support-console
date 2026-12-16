@@ -1,0 +1,28 @@
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.failed,
+.permission {
+  background: var(--osla-semantic-status-danger-ultralight);
+  color: var(--osla-semantic-text-danger);
+}
+
+.stuck {
+  background: var(--osla-semantic-status-warning-ultralight);
+  color: var(--osla-semantic-text-warning);
+}
+
+.ok {
+  background: var(--osla-semantic-status-success-light);
+  color: var(--osla-semantic-text-primary);
+}
+
+.none {
+  background: var(--osla-semantic-fill-tertiary);
+  color: var(--osla-semantic-text-secondary);
+}
