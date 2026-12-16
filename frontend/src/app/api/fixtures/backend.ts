@@ -11,11 +11,14 @@ import {
 import { COMPANIES } from './companies';
 import { DETAILS } from './companyDetails';
 import { FAILURE_KINDS, type UserFeed, type UserFeedQuery } from '../../../entities/feed/model';
-import type {
-  Ticket,
-  TicketQueueItem,
-  TicketQueueQuery,
-  TicketStatus,
+import {
+  CLOSE_REASONS,
+  FINAL_STATUSES,
+  type Ticket,
+  type TicketQueueItem,
+  type TicketQueueQuery,
+  type TicketStatus,
+  type TicketUpdate,
 } from '../../../entities/ticket/model';
 import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
 import { FEEDS } from './feeds';
@@ -181,7 +184,7 @@ function toQueueItem(ticket: Ticket): TicketQueueItem {
     companyName: ticket.companyName,
     authorName: ticket.authorName,
     arrivedAfterHours: ticket.arrivedAfterHours,
-    firstResponse: ticket.firstResponse,
+    firstResponse: { ...ticket.firstResponse },
   };
 }
 
@@ -197,6 +200,71 @@ export function getTicketQueue(query: TicketQueueQuery): TicketQueueItem[] {
 
 /** Обращение компании из портфеля оператора; чужое или несуществующее — null (404). */
 export function getTicket(id: string): Ticket | null {
+  const ticket = findTicket(id);
+  // Копия: хранилище RTK замораживает ответы, а имитация сервера дальше меняет свои данные.
+  return ticket ? structuredClone(ticket) : null;
+}
+
+function findTicket(id: string): Ticket | null {
   const ticket = TICKETS.find((row) => row.id === id);
   return ticket && isVisible(ticket.companyId) ? ticket : null;
+}
+
+/** Ошибка проверки данных: настоящий сервер отвечает 400. */
+export class ValidationError extends Error {}
+
+/** Ответ оператора. Первый ответ закрывает норматив: срок соблюдён или нет, решает сервер. */
+export function replyTicket(id: string, text: string, at: Date = new Date()): Ticket | null {
+  const ticket = findTicket(id);
+  if (!ticket) {
+    return null;
+  }
+  const trimmed = text.trim();
+  if (trimmed === '') {
+    throw new ValidationError('Пустой ответ');
+  }
+  ticket.messages = [
+    ...ticket.messages,
+    {
+      id: `reply-${String(ticket.messages.length + 1)}`,
+      at: at.toISOString(),
+      from: 'operator',
+      author: 'Вы',
+      text: trimmed,
+    },
+  ];
+  if (ticket.firstResponse.state !== 'met') {
+    ticket.firstResponse = {
+      state: 'met',
+      dueAt: ticket.firstResponse.dueAt,
+      respondedAt: at.toISOString(),
+    };
+  }
+  if (ticket.status === 'new') {
+    ticket.status = 'in_progress';
+  }
+  return structuredClone(ticket);
+}
+
+/**
+ * Смена статуса и типа. Перевод в «Решено» или «Закрыто» — только с причиной из списка.
+ * Срок норматива при смене типа настоящий сервер пересчитает по business_time; имитация его не меняет.
+ */
+export function updateTicket(update: TicketUpdate): Ticket | null {
+  const ticket = findTicket(update.id);
+  if (!ticket) {
+    return null;
+  }
+  if (update.status && FINAL_STATUSES.has(update.status)) {
+    const reason = CLOSE_REASONS.find((value) => value === update.closeReason);
+    if (!reason) {
+      throw new ValidationError('Нужна причина закрытия');
+    }
+    ticket.closeReason = reason;
+  } else if (update.status) {
+    ticket.closeReason = null;
+  }
+  ticket.status = update.status ?? ticket.status;
+  ticket.type = update.type ?? ticket.type;
+  return structuredClone(ticket);
 }
