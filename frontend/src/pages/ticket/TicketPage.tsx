@@ -20,8 +20,6 @@ import { FeedSessions } from '../../widgets/feed-sessions/FeedSessions';
 import { NotFoundPage } from '../not-found/NotFoundPage';
 import styles from './TicketPage.module.scss';
 
-const RATING_LABEL = 'Оценка пользователя';
-
 function Conversation({ ticket }: { ticket: Ticket }) {
   return (
     <section aria-labelledby="conversation">
@@ -133,7 +131,7 @@ export function TicketPage() {
         {FIRST_RESPONSE_NORM[ticket.type]}: <NormTimer firstResponse={ticket.firstResponse} />
       </p>
       <p className={styles.sub}>
-        {RATING_LABEL}: {ticket.rating === null ? 'ещё нет' : `${String(ticket.rating)} из 5`}
+        Оценка пользователя: {ticket.rating === null ? 'ещё нет' : `${String(ticket.rating)} из 5`}
         {ticket.closeReason && ` · причина закрытия: ${ticket.closeReason}`}
       </p>
       <div className={styles.layout}>
