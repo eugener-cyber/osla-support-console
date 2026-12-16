@@ -8,6 +8,7 @@ import type {
   PortfolioQuery,
   PortfolioRow,
 } from '../../entities/company/model';
+import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
 
 export interface ApiError {
   status: number;
@@ -55,6 +56,9 @@ export const consoleApi = createApi({
       queryFn: (id) => call((backend) => backend.getCompanyContacts(id)),
       providesTags: (_result, _error, id) => [{ type: 'Contacts', id }],
     }),
+    getUserFeed: build.query<UserFeed, UserFeedQuery>({
+      queryFn: (query) => call((backend) => backend.getUserFeed(query)),
+    }),
     addNote: build.mutation<ContactEntry, { companyId: string; text: string }>({
       queryFn: ({ companyId, text }) => call((backend) => backend.addNote(companyId, text)),
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
@@ -68,4 +72,5 @@ export const {
   useGetCompanyPermissionsQuery,
   useGetCompanyQuery,
   useGetPortfolioQuery,
+  useGetUserFeedQuery,
 } = consoleApi;
