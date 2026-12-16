@@ -3,6 +3,7 @@ import {
   type CompanyContacts,
   type CompanyPermissions,
   type ContactEntry,
+  type OperatorContact,
   type PortfolioQuery,
   type PortfolioRow,
   SIGNALS,
@@ -105,12 +106,15 @@ export function getCompanyContacts(id: string): CompanyContacts | null {
 
 let nextNoteId = 1;
 
-/** Заметка оператора: текст обязателен, автор — текущий оператор. */
+/** Заметка оператора: пустая — ошибка проверки (400), автор — текущий оператор. */
 export function addNote(id: string, text: string, at: Date = new Date()): ContactEntry | null {
   const contacts = getCompanyContacts(id);
   const trimmed = text.trim();
-  if (!contacts || trimmed === '') {
+  if (!contacts) {
     return null;
+  }
+  if (trimmed === '') {
+    throw new ValidationError('Пустая заметка');
   }
   const entry: ContactEntry = {
     id: `note-${String(nextNoteId++)}`,
@@ -267,4 +271,43 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
   ticket.status = update.status ?? ticket.status;
   ticket.type = update.type ?? ticket.type;
   return structuredClone(ticket);
+}
+
+let nextContactId = 1;
+
+/**
+ * Контакт по инициативе оператора: уведомление в приложении OSLA и письмо на почту.
+ * Отправку делает ASU-S-NOTIFICATION (#10); имитация только записывает контакт в ленту компании.
+ */
+export function contactUser(contact: OperatorContact, at: Date = new Date()): ContactEntry | null {
+  const user = DETAILS[contact.companyId]?.users.find((row) => row.id === contact.userId);
+  const contacts = getCompanyContacts(contact.companyId);
+  if (!user || !contacts) {
+    return null;
+  }
+  const text = contact.text.trim();
+  if (text === '') {
+    throw new ValidationError('Пустое сообщение');
+  }
+  // Подпись шага для ленты сервер берёт из прогресса пользователя; чужой шаг — ошибка проверки.
+  const progress = user.progress;
+  const expected = contact.followUp;
+  if (
+    expected &&
+    (progress?.ref.scenario !== expected.scenario || progress.ref.step !== expected.step)
+  ) {
+    throw new ValidationError('Шаг не из прогресса пользователя');
+  }
+  const step = expected && progress ? `${progress.scenario}: ${progress.step}` : null;
+  const entry: ContactEntry = {
+    id: `contact-${String(nextContactId++)}`,
+    at: at.toISOString(),
+    author: 'Вы',
+    channel: 'operator_message',
+    recipient: user.name,
+    text,
+    followUp: step ? { step, doneAt: null } : null,
+  };
+  CONTACTS[contact.companyId]?.entries.unshift(entry);
+  return entry;
 }

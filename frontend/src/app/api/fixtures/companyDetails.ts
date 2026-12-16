@@ -36,6 +36,7 @@ export const DETAILS: Record<string, Details> = {
         lastLoginAt: '2026-12-16T10:09:00+03:00',
         platform: 'web',
         progress: {
+          ref: { scenario: 'disk', step: 'file_upload' },
           scenario: 'Диск',
           step: 'Загрузка файла',
           lastCompletedStep: 'Создание папки',
@@ -52,6 +53,7 @@ export const DETAILS: Record<string, Details> = {
         lastLoginAt: '2026-12-15T16:40:00+03:00',
         platform: 'web',
         progress: {
+          ref: { scenario: 'cde', step: 'approval_start' },
           scenario: 'CDE',
           step: 'Запуск согласования',
           lastCompletedStep: 'Загрузка документа',
@@ -68,6 +70,7 @@ export const DETAILS: Record<string, Details> = {
         lastLoginAt: '2026-12-13T09:12:00+03:00',
         platform: 'mobile',
         progress: {
+          ref: { scenario: 'tasks', step: 'assignment_sent' },
           scenario: 'Задачник',
           step: 'Поручение отправлено',
           lastCompletedStep: 'Поручение отправлено',
@@ -84,6 +87,7 @@ export const DETAILS: Record<string, Details> = {
         lastLoginAt: '2026-12-15T11:02:00+03:00',
         platform: 'web',
         progress: {
+          ref: { scenario: 'messenger', step: 'work_chat' },
           scenario: 'Мессенджер',
           step: 'Рабочий чат',
           lastCompletedStep: null,

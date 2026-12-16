@@ -5,6 +5,7 @@ import type {
   CompanyContacts,
   CompanyPermissions,
   ContactEntry,
+  OperatorContact,
   PortfolioQuery,
   PortfolioRow,
 } from '../../entities/company/model';
@@ -89,6 +90,10 @@ export const consoleApi = createApi({
       queryFn: (update) => call((backend) => backend.updateTicket(update)),
       invalidatesTags: (_result, _error, { id }) => [{ type: 'Ticket', id }, 'TicketQueue'],
     }),
+    contactUser: build.mutation<ContactEntry, OperatorContact>({
+      queryFn: (contact) => call((backend) => backend.contactUser(contact)),
+      invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
+    }),
     addNote: build.mutation<ContactEntry, { companyId: string; text: string }>({
       queryFn: ({ companyId, text }) => call((backend) => backend.addNote(companyId, text)),
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
@@ -98,6 +103,7 @@ export const consoleApi = createApi({
 
 export const {
   useAddNoteMutation,
+  useContactUserMutation,
   useGetCompanyContactsQuery,
   useGetCompanyPermissionsQuery,
   useGetCompanyQuery,

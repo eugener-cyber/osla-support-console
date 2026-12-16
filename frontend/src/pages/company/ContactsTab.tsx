@@ -4,6 +4,7 @@ import { useAddNoteMutation, useGetCompanyContactsQuery } from '../../app/api/co
 import { CONTACT_CHANNEL_LABELS, type ContactEntry } from '../../entities/company/model';
 import { TICKET_STATUS_LABELS } from '../../entities/ticket/model';
 import styles from './CompanyPage.module.scss';
+import { ContactUserForm } from './ContactUserForm';
 import { dateTime } from '../../shared/lib/format';
 
 function FollowUp({ followUp }: { followUp: NonNullable<ContactEntry['followUp']> }) {
@@ -91,6 +92,7 @@ export function ContactsTab({ companyId }: { companyId: string }) {
       </section>
       <section aria-labelledby="contacts">
         <h2 id="contacts">Заметки и контакты</h2>
+        <ContactUserForm companyId={companyId} />
         <NoteForm companyId={companyId} />
         {currentData.entries.length === 0 ? (
           <p>Заметок и контактов пока нет.</p>
@@ -101,6 +103,7 @@ export function ContactsTab({ companyId }: { companyId: string }) {
                 <strong>{CONTACT_CHANNEL_LABELS[entry.channel]}</strong>{' '}
                 <span className={styles.sub}>
                   {dateTime.format(new Date(entry.at))} · {entry.author}
+                  {entry.recipient && ` → ${entry.recipient}`}
                 </span>
                 <div>{entry.text}</div>
                 {entry.followUp && <FollowUp followUp={entry.followUp} />}

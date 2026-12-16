@@ -1,5 +1,5 @@
 import type { TicketSummary } from '../ticket/model';
-import type { UserProgress } from '../user-progress/model';
+import type { StepRef, UserProgress } from '../user-progress/model';
 
 // Значения совпадают с бэкендом: support.services.funnel (Stage, Signal).
 export const STAGES = [
@@ -123,13 +123,14 @@ export interface CompanyPermissions {
   denials: Denial[];
 }
 
-export type ContactChannel = 'note' | 'call' | 'email' | 'in_app';
+export type ContactChannel = 'note' | 'call' | 'email' | 'in_app' | 'operator_message';
 
 export const CONTACT_CHANNEL_LABELS: Record<ContactChannel, string> = {
   note: 'Заметка',
   call: 'Звонок',
   email: 'Письмо',
   in_app: 'Уведомление в приложении',
+  operator_message: 'Сообщение оператора: уведомление в приложении и письмо',
 };
 
 export interface ContactEntry {
@@ -137,6 +138,8 @@ export interface ContactEntry {
   at: string;
   author: string;
   channel: ContactChannel;
+  /** Кому адресован контакт; у заметки — нет. */
+  recipient?: string;
   text: string;
   /** Контакт был о шаге; консоль сама отмечает, когда пользователь его сделал. */
   followUp: { step: string; doneAt: string | null } | null;
@@ -145,4 +148,13 @@ export interface ContactEntry {
 export interface CompanyContacts {
   tickets: TicketSummary[];
   entries: ContactEntry[];
+}
+
+/** Контакт по инициативе оператора: ответить пользователь может через обращение. */
+export interface OperatorContact {
+  companyId: string;
+  userId: string;
+  text: string;
+  /** Шаг, ради которого контакт: сервер сам отметит, когда придёт событие этого шага. */
+  followUp?: StepRef | undefined;
 }
