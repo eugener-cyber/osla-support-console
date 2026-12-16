@@ -1,3 +1,4 @@
+import type { TicketSummary } from '../ticket/model';
 import type { UserProgress } from '../user-progress/model';
 
 // Значения совпадают с бэкендом: support.services.funnel (Stage, Signal).
@@ -63,6 +64,8 @@ export interface CompanyUser {
   lastLoginAt: string | null;
   platform: Platform | null;
   progress: UserProgress | null;
+  /** Есть только в ответе для L3. */
+  technical?: UserTechnical;
 }
 
 export interface ActivityCounter {
@@ -86,4 +89,60 @@ export interface PortfolioQuery {
   signal?: Signal | undefined;
   stage?: StageIndex | undefined;
   query?: string | undefined;
+}
+
+/** Технические поля пользователя: сервер отдаёт их только специалисту L3. */
+export interface UserTechnical {
+  lastError: string | null;
+  appVersion: string;
+  device: string;
+}
+
+export interface UserPermissions {
+  userId: string;
+  name: string;
+  roles: string[];
+  /** Права из ASU-S-CORE: модуль → включённые действия. */
+  granted: { module: string; actions: string[] }[];
+}
+
+/** «Почему отказано»: право, которого не хватило, и последняя смена прав пользователя. */
+export interface Denial {
+  userId: string;
+  userName: string;
+  at: string;
+  action: string;
+  missingPermission: string;
+  lastChange: { at: string; by: string } | null;
+  /** Права сменили меньше чем за 2 минуты до отказа: новые могли ещё не примениться. */
+  mayNotBeApplied: boolean;
+}
+
+export interface CompanyPermissions {
+  users: UserPermissions[];
+  denials: Denial[];
+}
+
+export type ContactChannel = 'note' | 'call' | 'email' | 'in_app';
+
+export const CONTACT_CHANNEL_LABELS: Record<ContactChannel, string> = {
+  note: 'Заметка',
+  call: 'Звонок',
+  email: 'Письмо',
+  in_app: 'Уведомление в приложении',
+};
+
+export interface ContactEntry {
+  id: string;
+  at: string;
+  author: string;
+  channel: ContactChannel;
+  text: string;
+  /** Контакт был о шаге; консоль сама отмечает, когда пользователь его сделал. */
+  followUp: { step: string; doneAt: string | null } | null;
+}
+
+export interface CompanyContacts {
+  tickets: TicketSummary[];
+  entries: ContactEntry[];
 }
