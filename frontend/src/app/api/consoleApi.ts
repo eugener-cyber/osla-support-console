@@ -9,6 +9,7 @@ import type {
   PortfolioQuery,
   PortfolioRow,
 } from '../../entities/company/model';
+import type { Dashboard } from '../../entities/dashboard/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
 import type {
   Ticket,
@@ -94,6 +95,9 @@ export const consoleApi = createApi({
       queryFn: (contact) => call((backend) => backend.contactUser(contact)),
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
     }),
+    getDashboard: build.query<Dashboard, undefined>({
+      queryFn: () => call((backend) => backend.getDashboard()),
+    }),
     addNote: build.mutation<ContactEntry, { companyId: string; text: string }>({
       queryFn: ({ companyId, text }) => call((backend) => backend.addNote(companyId, text)),
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
@@ -107,6 +111,7 @@ export const {
   useGetCompanyContactsQuery,
   useGetCompanyPermissionsQuery,
   useGetCompanyQuery,
+  useGetDashboardQuery,
   useGetPortfolioQuery,
   useGetTicketQuery,
   useGetTicketQueueQuery,
