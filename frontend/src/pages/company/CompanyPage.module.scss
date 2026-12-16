@@ -97,3 +97,12 @@
 .followDone {
   font-weight: 500;
 }
+
+.form {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--osla-semantic-fill-primary);
+}
