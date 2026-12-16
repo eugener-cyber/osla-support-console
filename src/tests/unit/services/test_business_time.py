@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from support.services.business_time import (
+    MAX_DAYS_WITHOUT_WORK,
     CalendarDay,
     CalendarGapError,
     WorkingDays,
@@ -17,6 +18,7 @@ from support.services.business_time import (
     deadline,
     elapsed_working_minutes,
 )
+from tests.unit.services.helpers import NoOffset, exactly
 
 MSK = ZoneInfo("Europe/Moscow")
 SCHEDULE = WorkSchedule(timezone=MSK, day_start=time(10), day_end=time(19))
@@ -160,6 +162,7 @@ def test_calendar_gap_is_an_error() -> None:
     with pytest.raises(CalendarGapError) as error:
         due(at(2, 26, 12, year=2027), WorkingDays(5))
     assert error.value.day == date(2027, 3, 1)
+    assert str(error.value) == "производственный календарь не содержит 2027-03-01"
 
 
 def test_elapsed_calendar_gap_is_an_error() -> None:
@@ -170,14 +173,48 @@ def test_elapsed_calendar_gap_is_an_error() -> None:
 
 
 def test_calendar_without_working_days_is_an_error() -> None:
-    with pytest.raises(ValueError, match="рабочих дней"):
+    with pytest.raises(
+        ValueError, match=exactly("в календаре нет рабочих дней больше года подряд")
+    ):
         deadline(at(12, 14, 12), WorkingMinutes(1), SCHEDULE, NoWorkCalendar())
+
+
+def _gaps_calendar(*gaps: tuple[date, int]) -> object:
+    """Все дни рабочие, кроме перерывов ``(первый день, длина)``."""
+    off = {first + timedelta(days=i) for first, length in gaps for i in range(length)}
+
+    class Gaps:
+        def day(self, value: date) -> CalendarDay | None:
+            return CalendarDay(is_working=value not in off)
+
+    return Gaps()
+
+
+def test_longest_allowed_gap_between_working_days() -> None:
+    # Перерыв ровно в MAX_DAYS_WITHOUT_WORK дней допустим, и счётчик сбрасывается
+    # на рабочем дне: два таких перерыва подряд — тоже не ошибка.
+    first_gap = date(2026, 12, 15)
+    second_gap = first_gap + timedelta(days=MAX_DAYS_WITHOUT_WORK + 1)
+    calendar = _gaps_calendar(
+        (first_gap, MAX_DAYS_WITHOUT_WORK), (second_gap, MAX_DAYS_WITHOUT_WORK)
+    )
+    result = deadline(at(12, 14, 12), WorkingDays(2), SCHEDULE, calendar)  # type: ignore[arg-type]
+    expected_day = second_gap + timedelta(days=MAX_DAYS_WITHOUT_WORK)
+    assert result == datetime.combine(expected_day, time(12), MSK)
+
+
+def test_gap_one_day_longer_is_an_error() -> None:
+    calendar = _gaps_calendar((date(2026, 12, 15), MAX_DAYS_WITHOUT_WORK + 1))
+    with pytest.raises(ValueError, match="рабочих дней"):
+        deadline(at(12, 14, 12), WorkingDays(1), SCHEDULE, calendar)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("call", ["deadline", "elapsed-start", "elapsed-end"])
 def test_naive_datetime_is_rejected(call: str) -> None:
     naive, aware = datetime(2026, 12, 14, 12), at(12, 14, 12)
-    with pytest.raises(ValueError, match="часовым поясом"):
+    name = "end" if call == "elapsed-end" else "start"
+    message = exactly(f"{name}: ожидается дата со временем и часовым поясом")
+    with pytest.raises(ValueError, match=message):
         if call == "deadline":
             deadline(naive, WorkingMinutes(1), SCHEDULE, CALENDAR)
         elif call == "elapsed-start":
@@ -186,26 +223,36 @@ def test_naive_datetime_is_rejected(call: str) -> None:
             elapsed_working_minutes(aware, naive, SCHEDULE, CALENDAR)
 
 
+def test_timezone_without_offset_is_rejected() -> None:
+    broken = datetime(2026, 12, 14, 12, tzinfo=NoOffset())
+    with pytest.raises(ValueError, match="start: ожидается"):
+        deadline(broken, WorkingMinutes(1), SCHEDULE, CALENDAR)
+
+
 @pytest.mark.parametrize("value", [0, -1, True])
 def test_norm_must_be_positive_int(value: int) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=exactly("minutes: ожидается целое число > 0")):
         WorkingMinutes(value)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=exactly("days: ожидается целое число > 0")):
         WorkingDays(value)
 
 
 def test_schedule_end_must_follow_start() -> None:
-    with pytest.raises(ValueError, match="позже начала"):
+    message = exactly("day_end: конец рабочего дня должен быть позже начала")
+    with pytest.raises(ValueError, match=message):
         WorkSchedule(timezone=MSK, day_start=time(19), day_end=time(10))
+    with pytest.raises(ValueError, match=message):
+        WorkSchedule(timezone=MSK, day_start=time(10), day_end=time(10))
 
 
 def test_schedule_times_have_no_timezone() -> None:
-    with pytest.raises(ValueError, match="без часового пояса"):
+    message = "day_start, day_end: время без часового пояса, пояс задаёт timezone"
+    with pytest.raises(ValueError, match=exactly(message)):
         WorkSchedule(timezone=MSK, day_start=time(10, tzinfo=UTC), day_end=time(19))
 
 
 def test_negative_shortening_is_rejected() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=exactly("shortened_minutes: ожидается число ≥ 0")):
         CalendarDay(is_working=True, shortened_minutes=-5)
 
 
@@ -217,3 +264,20 @@ def test_fully_shortened_day_is_not_working() -> None:
             return super().day(value)
 
     assert deadline(at(12, 14, 18), WorkingMinutes(120), SCHEDULE, Short()) == at(12, 16, 11)
+
+
+@pytest.mark.parametrize("shortened", [9 * 60, 9 * 60 + 30])
+def test_fully_shortened_day_is_not_a_working_day(shortened: int) -> None:
+    # «Тот же час через день» перескакивает день, сокращённый до нуля и больше.
+    class Short(FakeCalendar):
+        def day(self, value: date) -> CalendarDay | None:
+            if value == date(2026, 12, 15):
+                return CalendarDay(is_working=True, shortened_minutes=shortened)
+            return super().day(value)
+
+    assert deadline(at(12, 14, 12), WorkingDays(1), SCHEDULE, Short()) == at(12, 16, 12)
+
+
+def test_days_from_exactly_closing_time_start_next_morning() -> None:
+    # Обращение в 19:00 ровно — уже нерабочее время: отсчёт с 10:00 следующего дня.
+    assert due(at(12, 14, 19), WorkingDays(1)) == at(12, 16, 10)

@@ -60,7 +60,7 @@ def check(schema_dir: Path) -> list[str]:
             continue
         for error in _validator(schema_dir, event_type).iter_errors(data):
             problems.append(f"{event_type}: корректный пример не прошёл схему: {error.message}")
-    for name, event_type, data, _field in examples.INVALID:
+    for name, event_type, data, _field, _reason in examples.INVALID:
         if event_type in schema_types and _validator(schema_dir, event_type).is_valid(data):
             problems.append(f"{event_type}: схема пропускает некорректный пример «{name}»")
     return problems

@@ -18,6 +18,7 @@ from support.services.audit_chain import (
     chain_hash,
     verify_chain,
 )
+from tests.unit.services.helpers import exactly
 
 FIRST_RECORD: dict[str, JsonValue] = {
     "action": "view",
@@ -59,27 +60,45 @@ def test_canonical_bytes_keep_unicode() -> None:
 
 
 @pytest.mark.parametrize(
-    "value",
-    [1.5, float("nan"), True, datetime(2026, 12, 16, tzinfo=UTC), {1, 2}, b"bytes"],
+    ("value", "type_name"),
+    [
+        (1.5, "float"),
+        (float("nan"), "float"),
+        (True, "bool"),
+        (datetime(2026, 12, 16, tzinfo=UTC), "datetime"),
+        ({1, 2}, "set"),
+        (b"bytes", "bytes"),
+    ],
     ids=["float", "nan", "bool", "datetime", "set", "bytes"],
 )
-def test_non_json_values_are_rejected(value: object) -> None:
-    with pytest.raises(TypeError):
+def test_non_json_values_are_rejected(value: object, type_name: str) -> None:
+    # Ошибка называет путь до значения: в журнале запись большая, иначе не найти.
+    message = f"record.nested[0].value: {type_name} не допускается в записи журнала"
+    with pytest.raises(TypeError, match=exactly(message)):
         canonical_bytes({"nested": [{"value": value}]})  # type: ignore[dict-item]  # нарочно не-JSON тип: проверяем отказ
 
 
 def test_non_string_key_is_rejected() -> None:
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=exactly("record.nested: ключ 1 не строка")):
         canonical_bytes({"nested": {1: "x"}})  # type: ignore[dict-item]  # нарочно не-JSON тип: проверяем отказ
 
 
+_BAD_HASH = "prev_hash: ожидается sha256 в нижнем регистре (64 hex-символа)"
+_BAD_SEQ = "seq: ожидается целое число ≥ 1"
+
+
 @pytest.mark.parametrize(
-    ("prev_hash", "seq"),
-    [("0" * 63, 1), ("A" * 64, 1), (GENESIS_HASH, 0), (GENESIS_HASH, True)],
+    ("prev_hash", "seq", "message"),
+    [
+        ("0" * 63, 1, _BAD_HASH),
+        ("A" * 64, 1, _BAD_HASH),
+        (GENESIS_HASH, 0, _BAD_SEQ),
+        (GENESIS_HASH, True, _BAD_SEQ),
+    ],
     ids=["short-hash", "upper-hash", "seq-zero", "seq-bool"],
 )
-def test_chain_hash_rejects_bad_arguments(prev_hash: str, seq: int) -> None:
-    with pytest.raises(ValueError):
+def test_chain_hash_rejects_bad_arguments(prev_hash: str, seq: int, message: str) -> None:
+    with pytest.raises(ValueError, match=exactly(message)):
         chain_hash(prev_hash, seq, FIRST_RECORD)
 
 
