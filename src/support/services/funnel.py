@@ -110,7 +110,12 @@ class Position:
 
 @dataclass(frozen=True, slots=True)
 class StuckCheck:
-    """Порог текущего этапа: когда истекает (``None`` — порога нет или не из чего считать)."""
+    """Порог текущего этапа и признак «застрял».
+
+    ``threshold is None`` — у этапа порога нет («Регулярная работа»). ``threshold`` задан, а
+    ``due_at is None`` — порог не рассчитан: нет даты опорного этапа. Интерфейс показывает
+    «порог не рассчитан», а не «в норме».
+    """
 
     threshold: Threshold | None
     due_at: datetime | None
@@ -119,9 +124,13 @@ class StuckCheck:
 
 @dataclass(frozen=True, slots=True)
 class CompanySignal:
-    """Сигнал и обоснование для подсказки в интерфейсе."""
+    """Сигнал и обоснование для подсказки в интерфейсе.
 
-    signal: Signal
+    ``signal is None`` — у компании нет ни одной даты этапа и нет проблемных пользователей:
+    оценить нечего, интерфейс показывает «нет данных», а не «в норме».
+    """
+
+    signal: Signal | None
     position: Position | None
     stuck: StuckCheck | None
 
@@ -204,14 +213,17 @@ def company_signal(
     schedule: WorkSchedule,
     calendar: ProductionCalendar,
 ) -> CompanySignal:
-    """Сигнал компании по приоритету: FAILED, PERMISSION, STUCK, OK."""
+    """Сигнал компании по приоритету: FAILED, PERMISSION, STUCK, OK; ``None`` — нет данных."""
     position = funnel_position(inputs.stage_dates, now)
     stuck = stuck_check(inputs.stage_dates, now, thresholds, schedule, calendar)
+    signal: Signal | None
     if inputs.has_failed_user:
         signal = Signal.FAILED
     elif inputs.has_permission_user:
         signal = Signal.PERMISSION
-    elif stuck is not None and stuck.is_stuck:
+    elif stuck is None:
+        signal = None
+    elif stuck.is_stuck:
         signal = Signal.STUCK
     else:
         signal = Signal.OK
@@ -219,13 +231,15 @@ def company_signal(
 
 
 def portfolio_sort_key(
-    signal: Signal, has_blocking_ticket: bool, time_on_stage: timedelta | None
+    signal: Signal | None, has_blocking_ticket: bool, time_on_stage: timedelta | None
 ) -> tuple[int, int, float]:
     """Ключ сортировки портфеля по возрастанию.
 
     Наверху на равных: «пытался и не смог», «нет прав», «застрял» и компании с открытым
-    блокирующим обращением. Внутри группы — по приоритету сигнала, затем дольше на этапе — выше.
+    блокирующим обращением. Внутри группы — по приоритету сигнала (без сигнала — последними),
+    затем дольше на этапе — выше.
     """
     group = 0 if signal in _URGENT or has_blocking_ticket else 1
     seconds = time_on_stage.total_seconds() if time_on_stage is not None else 0.0
-    return (group, _SIGNAL_RANK[signal], -seconds)
+    rank = len(_SIGNAL_RANK) if signal is None else _SIGNAL_RANK[signal]
+    return (group, rank, -seconds)

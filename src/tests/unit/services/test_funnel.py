@@ -55,7 +55,7 @@ def check(
 
 def signal(
     dates: dict[Stage, datetime], now: datetime, failed: bool = False, perm: bool = False
-) -> Signal:
+) -> Signal | None:
     inputs = CompanyInputs(stage_dates=dates, has_failed_user=failed, has_permission_user=perm)
     return company_signal(inputs, now, DEFAULT_THRESHOLDS, SCHEDULE, CALENDAR).signal
 
@@ -83,7 +83,12 @@ def test_skipped_stage_is_allowed() -> None:
 def test_no_dates_no_position() -> None:
     assert funnel_position({}, at(1, 10)) is None
     assert stuck_check({}, at(1, 10), DEFAULT_THRESHOLDS, SCHEDULE, CALENDAR) is None
-    assert signal({}, at(1, 10)) == Signal.OK
+    assert signal({}, at(1, 10)) is None
+
+
+def test_user_problems_are_signalled_without_stage_dates() -> None:
+    assert signal({}, at(1, 10), failed=True) == Signal.FAILED
+    assert signal({}, at(1, 10), perm=True) == Signal.PERMISSION
 
 
 def test_small_clock_skew_is_tolerated() -> None:
@@ -197,6 +202,7 @@ def test_portfolio_order_follows_spec() -> None:
         "stuck-short": portfolio_sort_key(Signal.STUCK, False, timedelta(days=2)),
         "failed": portfolio_sort_key(Signal.FAILED, False, timedelta(hours=1)),
         "permission": portfolio_sort_key(Signal.PERMISSION, False, None),
+        "no-data": portfolio_sort_key(None, False, None),
     }
     assert sorted(rows, key=rows.__getitem__) == [
         "failed",
@@ -205,6 +211,7 @@ def test_portfolio_order_follows_spec() -> None:
         "stuck-short",
         "ok-blocking",
         "ok",
+        "no-data",
     ]
 
 
