@@ -1,9 +1,7 @@
 import { FAILURE_KINDS, type FeedSession } from '../../entities/feed/model';
-import { dateTime } from '../../shared/lib/format';
+import { dateTime, time } from '../../shared/lib/format';
 import { describe } from './describe';
 import styles from './FeedSessions.module.scss';
-
-const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
 /** Сессии ленты действий: неудачи выделены цветом и скрытым текстом для экранного диктора. */
 export function FeedSessions({ sessions }: { sessions: FeedSession[] }) {
