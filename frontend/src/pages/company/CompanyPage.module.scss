@@ -58,3 +58,42 @@
     font-weight: 500;
   }
 }
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 16px 0;
+  border-bottom: 1px solid var(--osla-semantic-border-secondary);
+}
+
+.tab {
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--osla-semantic-text-secondary);
+  font: inherit;
+  cursor: pointer;
+
+  &[aria-selected='true'] {
+    border-bottom-color: var(--osla-semantic-fill-accent-500);
+    color: var(--osla-semantic-text-primary);
+  }
+}
+
+.list {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 12px;
+    border-radius: 6px;
+    background: var(--osla-semantic-fill-primary);
+  }
+}
+
+.followDone {
+  font-weight: 500;
+}

@@ -1,6 +1,13 @@
 import { createApi, fakeBaseQuery } from '@reduxjs/toolkit/query/react';
 
-import type { CompanyCard, PortfolioQuery, PortfolioRow } from '../../entities/company/model';
+import type {
+  CompanyCard,
+  CompanyContacts,
+  CompanyPermissions,
+  ContactEntry,
+  PortfolioQuery,
+  PortfolioRow,
+} from '../../entities/company/model';
 
 export interface ApiError {
   status: number;
@@ -16,32 +23,49 @@ async function fixtureBackend() {
   return import('./fixtures/backend');
 }
 
+type Backend = Awaited<ReturnType<typeof fixtureBackend>>;
+
+/** Вызов имитации сервера: null — 404 «не найдено», исключение — 503. */
+async function call<T>(
+  run: (backend: Backend) => T | null,
+): Promise<{ data: T } | { error: ApiError }> {
+  try {
+    const result = run(await fixtureBackend());
+    return result === null ? { error: { status: 404, message: 'Не найдено' } } : { data: result };
+  } catch (error) {
+    return { error: { status: 503, message: (error as Error).message } };
+  }
+}
+
 export const consoleApi = createApi({
   reducerPath: 'consoleApi',
   baseQuery: fakeBaseQuery<ApiError>(),
+  tagTypes: ['Contacts'],
   endpoints: (build) => ({
     getPortfolio: build.query<PortfolioRow[], PortfolioQuery>({
-      async queryFn(params) {
-        try {
-          const backend = await fixtureBackend();
-          return { data: backend.getPortfolio(params) };
-        } catch (error) {
-          return { error: { status: 503, message: (error as Error).message } };
-        }
-      },
+      queryFn: (params) => call((backend) => backend.getPortfolio(params)),
     }),
     getCompany: build.query<CompanyCard, string>({
-      async queryFn(id) {
-        try {
-          const backend = await fixtureBackend();
-          const card = backend.getCompany(id);
-          return card ? { data: card } : { error: { status: 404, message: 'Не найдено' } };
-        } catch (error) {
-          return { error: { status: 503, message: (error as Error).message } };
-        }
-      },
+      queryFn: (id) => call((backend) => backend.getCompany(id)),
+    }),
+    getCompanyPermissions: build.query<CompanyPermissions, string>({
+      queryFn: (id) => call((backend) => backend.getCompanyPermissions(id)),
+    }),
+    getCompanyContacts: build.query<CompanyContacts, string>({
+      queryFn: (id) => call((backend) => backend.getCompanyContacts(id)),
+      providesTags: (_result, _error, id) => [{ type: 'Contacts', id }],
+    }),
+    addNote: build.mutation<ContactEntry, { companyId: string; text: string }>({
+      queryFn: ({ companyId, text }) => call((backend) => backend.addNote(companyId, text)),
+      invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
     }),
   }),
 });
 
-export const { useGetCompanyQuery, useGetPortfolioQuery } = consoleApi;
+export const {
+  useAddNoteMutation,
+  useGetCompanyContactsQuery,
+  useGetCompanyPermissionsQuery,
+  useGetCompanyQuery,
+  useGetPortfolioQuery,
+} = consoleApi;

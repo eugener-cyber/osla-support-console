@@ -1,5 +1,8 @@
 import {
   type CompanyCard,
+  type CompanyContacts,
+  type CompanyPermissions,
+  type ContactEntry,
   type PortfolioQuery,
   type PortfolioRow,
   SIGNALS,
@@ -7,6 +10,8 @@ import {
 } from '../../../entities/company/model';
 import { COMPANIES } from './companies';
 import { DETAILS } from './companyDetails';
+import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
+import { operatorLevel } from './session';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.
@@ -54,5 +59,55 @@ export function getCompany(id: string): CompanyCard | null {
   if (!row) {
     return null;
   }
-  return { ...row, ...(DETAILS[id] ?? EMPTY_DETAILS) };
+  const details = DETAILS[id] ?? EMPTY_DETAILS;
+  const users =
+    operatorLevel() === 'L3'
+      ? details.users.map((user) => {
+          const technical = TECHNICAL[user.id];
+          return technical ? { ...user, technical } : user;
+        })
+      : details.users;
+  return { ...row, ...details, users };
+}
+
+function isVisible(id: string): boolean {
+  return COMPANIES.some((company) => company.id === id);
+}
+
+const EMPTY_PERMISSIONS: CompanyPermissions = { users: [], denials: [] };
+
+/** Права и отказы компании — только из портфеля оператора, иначе null (404). */
+export function getCompanyPermissions(id: string): CompanyPermissions | null {
+  return isVisible(id) ? (PERMISSIONS[id] ?? EMPTY_PERMISSIONS) : null;
+}
+
+/** Обращения, заметки и контакты компании — только из портфеля оператора, иначе null (404). */
+export function getCompanyContacts(id: string): CompanyContacts | null {
+  if (!isVisible(id)) {
+    return null;
+  }
+  const contacts = CONTACTS[id] ?? { tickets: [], entries: [] };
+  CONTACTS[id] = contacts;
+  return { tickets: [...contacts.tickets], entries: [...contacts.entries] };
+}
+
+let nextNoteId = 1;
+
+/** Заметка оператора: текст обязателен, автор — текущий оператор. */
+export function addNote(id: string, text: string, at: Date = new Date()): ContactEntry | null {
+  const contacts = getCompanyContacts(id);
+  const trimmed = text.trim();
+  if (!contacts || trimmed === '') {
+    return null;
+  }
+  const entry: ContactEntry = {
+    id: `note-${String(nextNoteId++)}`,
+    at: at.toISOString(),
+    author: 'Вы',
+    channel: 'note',
+    text: trimmed,
+    followUp: null,
+  };
+  CONTACTS[id]?.entries.unshift(entry);
+  return entry;
 }
