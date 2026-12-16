@@ -143,6 +143,18 @@ INVALID: Final[list[tuple[str, str, dict[str, object], str]]] = [
         _with("user_logout", occurred_at="2026-02-30T10:00:00Z"),
         "occurred_at",
     ),
+    (
+        "не-ASCII цифры в дате",
+        "user_logout",
+        _with("user_logout", occurred_at="٢٠٢٦-12-16T10:00:00Z"),
+        "occurred_at",
+    ),
+    (
+        "7 знаков дробной части секунды",
+        "user_logout",
+        _with("user_logout", occurred_at="2026-12-16T10:00:00.1234567Z"),
+        "occurred_at",
+    ),
     # Перечисления.
     ("неизвестная платформа", "user_logout", _with("user_logout", platform="desktop"), "platform"),
     (
@@ -182,6 +194,12 @@ INVALID: Final[list[tuple[str, str, dict[str, object], str]]] = [
         "версия приложения не semver",
         "user_login",
         _with("user_login", app_version="1.4 beta"),
+        "app_version",
+    ),
+    (
+        "не-ASCII цифры в версии приложения",
+        "user_login",
+        _with("user_login", app_version="١.٢.٣"),
         "app_version",
     ),
     # Числа и null.

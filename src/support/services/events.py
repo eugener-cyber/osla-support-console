@@ -21,13 +21,13 @@ SCHEMA_VERSION: Final = "1"
 
 UUID_RE: Final = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 DATETIME_RE: Final = re.compile(
-    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})?$"
+    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})?$"
 )
 SLUG_RE: Final = re.compile(r"^[a-z0-9_.-]{1,64}$")
 MODULE_RE: Final = re.compile(r"^[A-Z][A-Z_]{1,31}$")
 ROUTE_RE: Final = re.compile(r"^/[a-z0-9_/{}.-]{0,199}$")
 PERMISSION_ALIAS_RE: Final = re.compile(r"^[a-z0-9_.:-]{1,128}$")
-APP_VERSION_RE: Final = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,6}$")
+APP_VERSION_RE: Final = re.compile(r"^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}$")
 HTTP_ERROR_MIN: Final = 400
 HTTP_ERROR_MAX: Final = 599
 
