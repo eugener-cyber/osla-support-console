@@ -125,7 +125,15 @@ def test_entity_changed_fields() -> None:
         object_id=UUID(ex.OBJECT_ID),
         company_id=UUID(ex.COMPANY_ID),
         actor_user_id=None,
+        user_id=None,
     )
+
+
+def test_membership_change_carries_the_user() -> None:
+    data = {**ex.VALID["entity_changed"], "model": "CompanyUser", "user_id": ex.USER_ID}
+    event = parse_event("entity_changed", data)
+    assert isinstance(event, EntityChanged)
+    assert event.user_id == UUID(ex.USER_ID)
 
 
 def test_entity_changed_with_actor() -> None:

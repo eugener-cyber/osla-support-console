@@ -162,6 +162,7 @@ class EntityChanged:
     object_id: UUID
     company_id: UUID
     actor_user_id: UUID | None
+    user_id: UUID | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -347,16 +348,26 @@ def _scenario_step(r: _Reader) -> ScenarioStep:
     )
 
 
+# Членство и роль меняются у конкретного пользователя: без его id событие не связать
+# с пользователем, а внутреннего company_user/{id}/ у Core нет.
+_MODELS_OF_USER = frozenset({EntityModel.COMPANY_USER, EntityModel.COMPANY_USER_ROLE})
+
+
 def _entity_changed(r: _Reader) -> EntityChanged:
+    model = r.enum("model", EntityModel)
+    user_id = r.nullable_uuid("user_id")
+    if model in _MODELS_OF_USER and user_id is None:
+        raise EventValidationError("user_id", f"обязателен для {model}")
     return EntityChanged(
         event_id=r.uuid("event_id"),
         occurred_at=r.timestamp("occurred_at"),
         source=r.enum("source", EntitySource),
-        model=r.enum("model", EntityModel),
+        model=model,
         action=r.enum("action", EntityAction),
         object_id=r.uuid("object_id"),
         company_id=r.uuid("company_id"),
         actor_user_id=r.nullable_uuid("actor_user_id"),
+        user_id=user_id,
     )
 
 
