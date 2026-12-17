@@ -50,7 +50,15 @@ DEBUG = _flag("DEBUG")
 if DEBUG and not IS_DEV:
     raise ImproperlyConfigured("DEBUG допустим только в local/test")
 
-ALLOWED_HOSTS = [host.strip() for host in _require("ALLOWED_HOSTS").split(",") if host.strip()]
+def _hosts(name: str) -> list[str]:
+    value = _require(name)
+    # В CORE эта переменная — JSON-список; молча принять его здесь значило бы отклонять все запросы.
+    if value.startswith("[") or '"' in value:
+        raise ImproperlyConfigured(f"{name}: ожидается список через запятую, а не JSON")
+    return [host.strip() for host in value.split(",") if host.strip()]
+
+
+ALLOWED_HOSTS = _hosts("ALLOWED_HOSTS")
 
 ASU_MODULE_NAME = "SUPPORT"
 with (REPO_DIR / "pyproject.toml").open("rb") as pyproject:

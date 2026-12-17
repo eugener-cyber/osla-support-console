@@ -78,6 +78,12 @@ def test_missing_required_variable_stops_startup(
         load(monkeypatch, **{name: None})
 
 
+@pytest.mark.parametrize("value", ['["*"]', '"support.example"'])
+def test_allowed_hosts_in_json_stops_startup(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    with pytest.raises(ImproperlyConfigured, match="не JSON"):
+        load(monkeypatch, ALLOWED_HOSTS=value)
+
+
 def test_blank_required_variable_stops_startup(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ImproperlyConfigured, match="DJANGO_SECRET_KEY"):
         load(monkeypatch, DJANGO_SECRET_KEY="   ")
