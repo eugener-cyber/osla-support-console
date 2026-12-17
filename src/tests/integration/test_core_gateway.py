@@ -105,6 +105,8 @@ def test_production_gateway_uses_settings_and_real_transport() -> None:
 
     assert connector.client_options["base_url"] == "http://core.test"
     assert "transport" not in connector.client_options
+    # Обход опирается на это: транспорт SDK создаёт клиента из того же словаря (ADR-0007).
+    assert connector.transport.client_options is connector.client_options
     assert connector.max_retries == 0
 
 
