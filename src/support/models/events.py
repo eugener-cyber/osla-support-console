@@ -19,3 +19,30 @@ class ProcessedEvent(models.Model):
     class Meta:
         verbose_name = "обработанное событие"
         verbose_name_plural = "обработанные события"
+
+
+class ProductEvent(models.Model):
+    """Событие продукта по контракту (ADR-0011): только поля контракта, без содержимого.
+
+    ``data`` — поля события, кроме вынесенных в колонки. ``request_id`` — колонкой: по нему
+    склеиваются отказ по правам, сбой действия и ошибка клиента об одном запросе.
+    """
+
+    event_id = models.UUIDField(primary_key=True)
+    type = models.CharField(max_length=32)
+    occurred_at = models.DateTimeField(db_index=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+    company_id = models.UUIDField(null=True, blank=True)
+    user_id = models.UUIDField(null=True, blank=True)
+    platform = models.CharField(max_length=16, null=True, blank=True)
+    request_id = models.UUIDField(null=True, blank=True, db_index=True)
+    data = models.JSONField(default=dict)
+
+    class Meta:
+        verbose_name = "событие продукта"
+        verbose_name_plural = "события продукта"
+        indexes = [
+            models.Index(
+                fields=["company_id", "user_id", "occurred_at"], name="product_event_feed_idx"
+            )
+        ]

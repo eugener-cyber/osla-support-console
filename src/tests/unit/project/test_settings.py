@@ -140,3 +140,15 @@ def test_plain_http_yandex_host_is_allowed_on_the_stand(monkeypatch: pytest.Monk
 
     assert settings["YANDEX_OAUTH_HOST"] == "http://127.0.0.1:8090/ya"
     assert settings["YANDEX_360_HOST"] == "https://cloud-api.yandex.net"
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc", "1.5"])
+def test_bad_event_retention_stops_startup(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    with pytest.raises(ImproperlyConfigured, match="PRODUCT_EVENT_RETENTION_DAYS"):
+        load(monkeypatch, PRODUCT_EVENT_RETENTION_DAYS=value)
+
+
+def test_event_retention_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert (
+        load(monkeypatch, PRODUCT_EVENT_RETENTION_DAYS=" 30 ")["PRODUCT_EVENT_RETENTION_DAYS"] == 30
+    )
