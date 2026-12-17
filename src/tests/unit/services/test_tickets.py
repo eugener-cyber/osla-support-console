@@ -15,6 +15,7 @@ from support.services.tickets import (
     TicketStatus,
     TicketType,
     UserReplyOutcome,
+    after_hours_reply,
     check_operator_transition,
     check_rating,
     due_after_type_change,
@@ -225,3 +226,10 @@ def test_done_tickets_go_after_open_ones() -> None:
     )  # fmt: skip
 
     assert queue_key(entry(due=None), NOW) < queue_key(done, NOW)
+
+
+def test_after_hours_reply_names_the_start_of_work() -> None:
+    text = after_hours_reply(datetime(2027, 1, 11, 10, tzinfo=MSK))
+
+    assert text.endswith("ответим 11.01.2027 с 10:00 (MSK).")
+    assert after_hours_reply(None).endswith("ответим в ближайшее рабочее время.")

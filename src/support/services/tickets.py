@@ -201,3 +201,16 @@ def queue_key(entry: QueueEntry, now: datetime) -> tuple[int, int, int, int, dat
         entry.due_at or entry.created_at,
         entry.created_at,
     )
+
+
+def after_hours_reply(answer_from: datetime | None) -> str:
+    """Автоответ на обращение вне рабочего времени (пилот без бота, решение О1)."""
+    if answer_from is None:
+        return (
+            "Мы получили ваше обращение. Сейчас нерабочее время службы поддержки: "
+            "ответим в ближайшее рабочее время."
+        )
+    return (
+        "Мы получили ваше обращение. Сейчас нерабочее время службы поддержки: "
+        f"ответим {answer_from:%d.%m.%Y} с {answer_from:%H:%M} ({answer_from.tzname()})."
+    )

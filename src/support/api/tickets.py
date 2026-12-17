@@ -81,9 +81,14 @@ class QueueItemSerializer(serializers.Serializer[Ticket]):
 class MessageSerializer(serializers.Serializer[TicketMessage]):
     id = serializers.UUIDField()
     at = serializers.DateTimeField(source="created_at")
-    sender = serializers.ChoiceField(choices=TicketMessage.Sender.values)  # станет «from»
+    sender = serializers.ChoiceField(choices=TicketMessage.Sender.values, source="sender")
     author = serializers.SerializerMethodField()
     text = serializers.CharField()
+
+    def get_fields(self) -> dict[str, serializers.Field[Any, Any, Any, Any]]:
+        fields = dict(super().get_fields())
+        fields["from"] = fields.pop("sender")  # «from» — ключевое слово Python
+        return fields
 
     def get_author(self, message: TicketMessage) -> str:
         if message.user is not None:
@@ -91,13 +96,6 @@ class MessageSerializer(serializers.Serializer[TicketMessage]):
         if message.staff is not None:
             return message.staff.full_name
         return SYSTEM_AUTHOR
-
-
-# Поле фронта называется «from» — ключевое слово Python, поэтому объявляется так.
-del MessageSerializer._declared_fields["sender"]
-MessageSerializer._declared_fields["from"] = serializers.ChoiceField(
-    choices=TicketMessage.Sender.values, source="sender"
-)
 
 
 class ContextSerializer(serializers.Serializer[Any]):
@@ -113,6 +111,11 @@ class TicketSerializer(QueueItemSerializer):
     rating = serializers.IntegerField(allow_null=True)
     closeReason = serializers.CharField(source="close_reason", allow_null=True)
 
+    def get_fields(self) -> dict[str, serializers.Field[Any, Any, Any, Any]]:
+        fields = dict(super().get_fields())
+        fields["context"] = fields.pop("ticket_context")  # «context» — атрибут сериализатора
+        return fields
+
     @extend_schema_field(ContextSerializer)
     def get_ticket_context(self, ticket: Ticket) -> dict[str, Any]:
         stored = ticket.context or {}
@@ -121,12 +124,6 @@ class TicketSerializer(QueueItemSerializer):
             "device": stored.get("device", ""),
             "events": stored.get("events", []),
         }
-
-
-# «context» — атрибут сериализатора DRF, поэтому поле объявляется под другим именем.
-TicketSerializer._declared_fields["context"] = TicketSerializer._declared_fields.pop(
-    "ticket_context"
-)
 
 
 class QueueQuery(serializers.Serializer[Any]):

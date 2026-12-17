@@ -40,3 +40,41 @@ class IsAuditor(IsActiveStaff):
             super().has_permission(request, view)
             and getattr(request.user, "role", None) == "auditor"
         )
+
+
+class IsClientMember(BasePermission):
+    """Пользователь OSLA с JWT ASU, который состоит в компании из токена (запрет по умолчанию).
+
+    Проверяется по копии Core (ADR-0007): пользователь есть, не удалён, активен и не заблокирован,
+    а его членство в компании из токена не удалено. Найденные пользователь и компания кладутся в
+    ``request.client_user`` и ``request.client_company_id``.
+    """
+
+    message = "Обращения доступны только пользователям компаний-клиентов OSLA"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        from uuid import UUID
+
+        from support.models import ClientUser, CompanyMembership, StaffMember
+
+        user = request.user
+        if isinstance(user, StaffMember) or not getattr(user, "is_authenticated", False):
+            return False
+        try:
+            user_id = UUID(str(getattr(user, "id", None)))
+            company_id = UUID(str(getattr(user, "company_id", None)))
+        except ValueError:
+            return False
+        client = ClientUser.objects.filter(
+            id=user_id, removed_at__isnull=True, is_active=True, is_blocked=False
+        ).first()
+        if client is None:
+            return False
+        membership = CompanyMembership.objects.filter(
+            user=client, company_id=company_id, removed_at__isnull=True
+        ).first()
+        if membership is None:
+            return False
+        request.client_user = client  # type: ignore[attr-defined]
+        request.client_membership = membership  # type: ignore[attr-defined]
+        return True

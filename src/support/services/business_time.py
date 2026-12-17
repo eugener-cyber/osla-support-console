@@ -189,6 +189,14 @@ def _days_deadline(clock: _Clock, start: datetime, days: int) -> datetime:
     return min(max(same_hour, target.start), target.end)
 
 
+def next_working_moment(
+    value: datetime, schedule: WorkSchedule, calendar: ProductionCalendar
+) -> datetime:
+    """Ближайший момент рабочего времени не раньше ``value`` (в поясе графика)."""
+    _check_aware(value, "value")
+    return _Clock(schedule, calendar).next_work_moment(value)[0]
+
+
 def is_working_moment(
     value: datetime, schedule: WorkSchedule, calendar: ProductionCalendar
 ) -> bool:
