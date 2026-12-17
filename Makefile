@@ -2,14 +2,14 @@ POETRY ?= poetry
 # Переменные из cfg/test.env для тестов и локального запуска (заглушки, не секреты).
 WITH_TEST_ENV = set -a && . cfg/test.env && set +a &&
 
-.PHONY: install lint typecheck test docs check services run migrate worker
+.PHONY: install lint typecheck test docs check services run migrate worker stand-env stand-up stand-down stand-logs
 
 install:
 	$(POETRY) install --no-root
 
 lint:
-	$(POETRY) run black --check src scripts
-	$(POETRY) run isort --check-only src scripts
+	$(POETRY) run black --check src scripts stand
+	$(POETRY) run isort --check-only src scripts stand
 
 typecheck:
 	$(WITH_TEST_ENV) $(POETRY) run mypy
@@ -36,3 +36,16 @@ migrate:
 
 worker:
 	$(WITH_TEST_ENV) $(POETRY) run celery --workdir src -A project worker -l info
+
+# Внутренний тестовый стенд на заглушках ASU (docs/stand.md).
+stand-env:
+	POETRY=$(POETRY) stand/run.sh env
+
+stand-up:
+	POETRY=$(POETRY) stand/run.sh up
+
+stand-down:
+	POETRY=$(POETRY) stand/run.sh down
+
+stand-logs:
+	stand/run.sh logs

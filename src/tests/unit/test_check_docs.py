@@ -29,9 +29,11 @@ def _copy_docs(tmp_path: Path) -> Path:
         target = root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPO_ROOT / rel, target)
-    (root / "docs" / "adr").mkdir(parents=True, exist_ok=True)
-    for adr in (REPO_ROOT / "docs" / "adr").glob("*.md"):
-        shutil.copy(adr, root / "docs" / "adr" / adr.name)
+    # Все документы из docs/: на них ссылается README.
+    for doc in (REPO_ROOT / "docs").rglob("*.md"):
+        target = root / doc.relative_to(REPO_ROOT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(doc, target)
     return root
 
 
