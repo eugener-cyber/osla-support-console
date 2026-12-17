@@ -120,14 +120,20 @@ def _operator_companies(
 def _engineer_companies(
     engineer_id: UUID, now: datetime, escalations: Iterable[Escalation]
 ) -> frozenset[UUID]:
-    open_until = {
+    return frozenset(
         e.company_id
         for e in escalations
         if e.engineer_id == engineer_id
         and _active(e.opened_at, e.due_at, now)
-        and (e.closed_at is None or now < e.closed_at)
-    }
-    return frozenset(open_until)
+        and _not_closed(e.closed_at, now)
+    )
+
+
+def _not_closed(closed_at: datetime | None, now: datetime) -> bool:
+    if closed_at is None:
+        return True
+    _check_aware(closed_at, "closed_at")
+    return now < closed_at
 
 
 def visible_companies(

@@ -12,7 +12,7 @@ lint:
 	$(POETRY) run isort --check-only src scripts
 
 typecheck:
-	$(POETRY) run mypy
+	$(WITH_TEST_ENV) $(POETRY) run mypy
 
 test:
 	$(WITH_TEST_ENV) $(POETRY) run pytest --cov --cov-report=term-missing

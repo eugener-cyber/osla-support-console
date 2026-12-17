@@ -306,6 +306,14 @@ def test_naive_record_time_is_rejected(record: object, request: pytest.FixtureRe
         visible_companies(me, NOW, [record(me)])  # type: ignore[operator]
 
 
+def test_naive_closing_time_is_rejected() -> None:
+    me = staff(StaffRole.ENGINEER)
+    record = Escalation(A, me.id, NOW - HOUR, NOW + HOUR, (NOW + SECOND).replace(tzinfo=None))
+
+    with pytest.raises(ValueError, match="^closed_at: "):
+        visible_companies(me, NOW, escalations=[record])
+
+
 def test_all_companies_marker_is_not_a_set() -> None:
     assert not isinstance(ALL_COMPANIES, frozenset)
     assert repr(ALL_COMPANIES) == "ALL_COMPANIES"
