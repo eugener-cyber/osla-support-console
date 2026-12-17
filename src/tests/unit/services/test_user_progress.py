@@ -232,6 +232,25 @@ def test_denial_one_second_before_step_start_is_ignored() -> None:
     assert progress(events, at(1, 12)) == (None, ())
 
 
+def test_denial_earlier_within_the_same_second_counts() -> None:
+    # Шаг в 10:00:00.500, отказ в 10:00:00.200: та же секунда — причина.
+    denial = denied(at(1, 10) + timedelta(milliseconds=200))
+    events: list[UserEvent] = [
+        step(at(1, 10) + timedelta(milliseconds=500), "accept_order"),
+        denial,
+    ]
+    assert progress(events, at(1, 12)) == (Reason.NO_PERMISSION, (denial.event_id,))
+
+
+def test_denial_in_the_previous_second_is_ignored_despite_fractions() -> None:
+    # Шаг в 10:00:00.500, отказ в 09:59:59.900: меньше секунды разницы, но секунда другая.
+    events: list[UserEvent] = [
+        denied(at(1, 10) - timedelta(milliseconds=100)),
+        step(at(1, 10) + timedelta(milliseconds=500), "accept_order"),
+    ]
+    assert progress(events, at(1, 12)) == (None, ())
+
+
 def test_views_at_the_same_second_count_and_step_itself_is_not_a_cause() -> None:
     start = step(at(1, 10), "accept_order")
     views = [screen(at(1, 10)) for _ in range(3)]
