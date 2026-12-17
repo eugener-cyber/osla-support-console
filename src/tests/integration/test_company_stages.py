@@ -1,0 +1,163 @@
+"""Отметка руководителя об этапах 1–2 (#84, ADR-0012)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from support.models import AuditAction, AuditEntry, ClientCompany, CompanyStage, StaffMember
+from support.services.funnel import Stage
+from support.services.visibility import StaffRole
+
+pytestmark = pytest.mark.django_db
+
+T0 = datetime(2026, 12, 1, tzinfo=UTC)
+DAY = "2026-11-20T10:00:00+03:00"
+
+
+def staff(role: StaffRole) -> StaffMember:
+    return StaffMember.objects.create(
+        full_name=f"Сотрудник {role}", yandex_login=f"{role}@osla.example", role=role
+    )
+
+
+def client_for(member: StaffMember) -> APIClient:
+    api = APIClient()
+    api.force_authenticate(user=member)  # type: ignore[arg-type]
+    return api
+
+
+@pytest.fixture
+def lead() -> APIClient:
+    return client_for(staff(StaffRole.LEAD))
+
+
+@pytest.fixture
+def company() -> ClientCompany:
+    return ClientCompany.objects.create(
+        id=uuid4(), name="СК Монолит", type="CUSTOMER", core_created_at=T0, core_updated_at=T0
+    )
+
+
+def url(company_id: Any, number: int) -> str:
+    return f"/api/v1/companies/{company_id}/stages/{number}/"
+
+
+def journal() -> list[dict[str, Any]]:
+    entries = AuditEntry.objects.filter(action=AuditAction.COMPANY_STAGE_CHANGED).order_by("seq")
+    return [
+        {"company_id": e.company_id, "object_id": e.object_id, "details": e.details}
+        for e in entries
+    ]
+
+
+def test_lead_marks_application_submitted(lead: APIClient, company: ClientCompany) -> None:
+    response = lead.put(url(company.id, 1), {"reachedAt": DAY}, format="json")
+
+    assert response.status_code == 200
+    assert response.json() == {"stage": 1, "reachedAt": "2026-11-20T07:00:00Z"}
+    mark = CompanyStage.objects.get(company_id=company.id)
+    assert (mark.stage, mark.source, mark.set_by.role) == (  # type: ignore[union-attr]
+        Stage.APPLICATION_SUBMITTED, "manual", "lead")  # fmt: skip
+    assert journal() == [{
+        "company_id": company.id, "object_id": "1",
+        "details": {"stage": 1, "from": None, "to": "2026-11-20T07:00:00+00:00"},
+    }]  # fmt: skip
+
+
+def test_correction_journals_old_and_new_dates(lead: APIClient, company: ClientCompany) -> None:
+    lead.put(url(company.id, 2), {"reachedAt": DAY}, format="json")
+
+    lead.put(url(company.id, 2), {"reachedAt": "2026-11-21T10:00:00+03:00"}, format="json")
+
+    assert CompanyStage.objects.get().stage == Stage.ORGANIZATION_VERIFIED
+    assert journal()[-1]["details"] == {
+        "stage": 2, "from": "2026-11-20T07:00:00+00:00", "to": "2026-11-21T07:00:00+00:00"}  # fmt: skip
+
+
+def test_date_before_the_company_was_created_is_allowed(
+    lead: APIClient, company: ClientCompany
+) -> None:
+    # Заявку подают раньше, чем компанию создают в Core.
+    response = lead.put(url(company.id, 1), {"reachedAt": "2026-01-01T00:00:00Z"}, format="json")
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "role", [StaffRole.OPERATOR, StaffRole.ENGINEER, StaffRole.ADMIN, StaffRole.AUDITOR]
+)
+def test_only_the_lead_marks_stages(role: StaffRole, company: ClientCompany) -> None:
+    api = client_for(staff(role))
+
+    assert api.put(url(company.id, 1), {"reachedAt": DAY}, format="json").status_code == 403
+    assert api.delete(url(company.id, 1)).status_code == 403
+    assert not CompanyStage.objects.exists() and not journal()
+
+
+def test_blocked_lead_is_refused(company: ClientCompany) -> None:
+    member = staff(StaffRole.LEAD)
+    member.is_blocked, member.blocked_at = True, timezone.now()
+    member.save()
+
+    response = client_for(member).put(url(company.id, 1), {"reachedAt": DAY}, format="json")
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("number", [0, 3, 4, 9, 10])
+def test_only_stages_one_and_two_are_marked(
+    lead: APIClient, company: ClientCompany, number: int
+) -> None:
+    assert lead.put(url(company.id, number), {"reachedAt": DAY}, format="json").status_code == 404
+    assert lead.delete(url(company.id, number)).status_code == 404
+
+
+def test_unknown_company_is_404(lead: APIClient) -> None:
+    assert lead.put(url(uuid4(), 1), {"reachedAt": DAY}, format="json").status_code == 404
+
+
+@pytest.mark.parametrize("body", [{}, {"reachedAt": "вчера"}, {"reachedAt": None}])
+def test_bad_date_is_400(lead: APIClient, company: ClientCompany, body: dict[str, Any]) -> None:
+    assert lead.put(url(company.id, 1), body, format="json").status_code == 400
+
+
+def test_future_date_is_400_beyond_clock_skew(lead: APIClient, company: ClientCompany) -> None:
+    # Ревью плана #84, п. 6: иначе дата из будущего уронила бы расчёт портфеля.
+    future = (timezone.now() + timedelta(minutes=10)).isoformat()
+    almost = (timezone.now() + timedelta(minutes=2)).isoformat()
+
+    response = lead.put(url(company.id, 1), {"reachedAt": future}, format="json")
+
+    assert response.status_code == 400
+    assert "reachedAt" in response.json()
+    assert lead.put(url(company.id, 1), {"reachedAt": almost}, format="json").status_code == 200
+
+
+def test_lead_removes_a_mark(lead: APIClient, company: ClientCompany) -> None:
+    lead.put(url(company.id, 1), {"reachedAt": DAY}, format="json")
+
+    assert lead.delete(url(company.id, 1)).status_code == 204
+
+    assert not CompanyStage.objects.exists()
+    assert journal()[-1]["details"] == {
+        "stage": 1, "from": "2026-11-20T07:00:00+00:00", "to": None}  # fmt: skip
+
+
+def test_removing_a_missing_mark_is_404(lead: APIClient, company: ClientCompany) -> None:
+    assert lead.delete(url(company.id, 1)).status_code == 404
+    assert not journal()
+
+
+def test_delete_never_touches_dates_from_events(lead: APIClient, company: ClientCompany) -> None:
+    CompanyStage.objects.create(
+        company_id=company.id, stage=Stage.APPLICATION_SUBMITTED, reached_at=T0, source="events"
+    )
+
+    assert lead.delete(url(company.id, 1)).status_code == 404
+    assert CompanyStage.objects.filter(source="events").exists()

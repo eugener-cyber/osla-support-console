@@ -1,0 +1,123 @@
+"""Отметка руководителя об этапах 1–2 воронки: заявка подана, организация проверена (ADR-0012).
+
+Данных о заявке и проверке организации в ASU нет; на пилоте их ставит руководитель (решение
+Архитектора 17.12.2026). Администратор к данным клиентов не допущен (ADR-0002). Каждое изменение —
+в журнал доступа с прежней и новой датой.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from django.db import transaction
+from django.http import Http404
+from django.utils import timezone
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status
+from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from support.api.permissions import IsLead
+from support.audit import acting_as, record
+from support.funnel.stages import MANUAL_STAGES, stage_by_number
+from support.models import AuditAction, ClientCompany, CompanyStage, StaffMember
+from support.scope import ensure_visible, scope_for
+from support.services.funnel import CLOCK_SKEW, Stage
+
+
+class MarkSerializer(serializers.Serializer[Any]):
+    reachedAt = serializers.DateTimeField()
+
+
+MarkSchema = inline_serializer(
+    "CompanyStageMark",
+    {"stage": serializers.IntegerField(), "reachedAt": serializers.DateTimeField()},
+)
+
+
+def _target(request: Request, company_id: UUID, number: int) -> tuple[ClientCompany, Stage]:
+    ensure_visible(scope_for(request.user, timezone.now()), company_id)
+    company = ClientCompany.objects.filter(pk=company_id).first()
+    stage = stage_by_number(number)
+    if company is None or stage is None or stage not in MANUAL_STAGES:
+        raise Http404
+    return company, stage
+
+
+def _journal(staff: StaffMember, company_id: UUID, number: int, old: Any, new: Any) -> None:
+    with acting_as(staff):
+        record(
+            AuditAction.COMPANY_STAGE_CHANGED,
+            company_id=company_id,
+            object_type="company_stage",
+            object_id=str(number),
+            details={
+                "stage": number,
+                "from": old.isoformat() if old else None,
+                "to": new.isoformat() if new else None,
+            },
+        )
+
+
+class CompanyStageView(APIView):
+    """Поставить, исправить или снять отметку руководителя об этапе 1 или 2."""
+
+    permission_classes = [IsLead]
+
+    @extend_schema(
+        operation_id="company_stage_mark",
+        summary="Отметить этап 1 или 2",
+        description="Только руководитель. Дата не позже текущего момента; этап — 1 или 2.",
+        tags=["funnel"],
+        request=MarkSerializer,
+        responses=MarkSchema,
+    )
+    def put(self, request: Request, company_id: UUID, number: int) -> Response:
+        _, stage = _target(request, company_id, number)
+        body = MarkSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        reached_at: datetime = body.validated_data["reachedAt"]
+        if reached_at > timezone.now() + CLOCK_SKEW:
+            raise ValidationError({"reachedAt": "Дата этапа не может быть в будущем"})
+        assert isinstance(request.user, StaffMember)  # IsLead
+        with transaction.atomic():
+            mark = (
+                CompanyStage.objects.select_for_update()
+                .filter(company_id=company_id, stage=stage)
+                .first()
+            )
+            old = mark.reached_at if mark else None
+            if mark is None:
+                mark = CompanyStage(
+                    company_id=company_id, stage=stage, source=CompanyStage.Source.MANUAL
+                )
+            mark.reached_at, mark.set_by = reached_at, request.user
+            mark.source = CompanyStage.Source.MANUAL
+            mark.save()
+            _journal(request.user, company_id, number, old, reached_at)
+        return Response({"stage": number, "reachedAt": reached_at})
+
+    @extend_schema(
+        operation_id="company_stage_unmark",
+        summary="Снять отметку об этапе 1 или 2",
+        tags=["funnel"],
+        responses={204: None},
+    )
+    def delete(self, request: Request, company_id: UUID, number: int) -> Response:
+        _, stage = _target(request, company_id, number)
+        assert isinstance(request.user, StaffMember)  # IsLead
+        with transaction.atomic():
+            mark = (
+                CompanyStage.objects.select_for_update()
+                .filter(company_id=company_id, stage=stage, source=CompanyStage.Source.MANUAL)
+                .first()
+            )
+            if mark is None:
+                raise Http404
+            mark.delete()
+            _journal(request.user, company_id, number, mark.reached_at, None)
+        return Response(status=status.HTTP_204_NO_CONTENT)
