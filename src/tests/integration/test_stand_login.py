@@ -24,6 +24,7 @@ from support.yandex.sync import sync_yandex360
 pytestmark = pytest.mark.django_db
 
 BASE = "http://fake"
+REDIRECT = "http://testserver/auth/yandex/callback/"  # cfg/test.env
 
 
 def account(login: str, note: str = "") -> Account:
@@ -32,7 +33,7 @@ def account(login: str, note: str = "") -> Account:
 
 @pytest.fixture
 def fake(settings: LazySettings, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch) -> FakeAsu:
-    app = FakeAsu(settings.SECRET_KEY, "stand-secret")
+    app = FakeAsu(settings.SECRET_KEY, "stand-secret", settings.YANDEX_REDIRECT_URI)
     settings.YANDEX_CLIENT_ID, settings.YANDEX_CLIENT_SECRET = "stand-client", "stand-secret"
     settings.YANDEX_360_ORG_ID, settings.YANDEX_360_TOKEN = "1", STAND_360_TOKEN
     for name in ("YANDEX_OAUTH_HOST", "YANDEX_LOGIN_HOST", "YANDEX_360_HOST"):
@@ -111,7 +112,7 @@ def test_refusal_accounts(fake: FakeAsu, login: str, note: str, reason: str) -> 
 
 
 def authorize(app: FakeAsu, verifier: str = "v" * 50, **extra: str) -> str:
-    params = {"client_id": "stand-client", "redirect_uri": "http://c/cb", "state": "s",
+    params = {"client_id": "stand-client", "redirect_uri": REDIRECT, "state": "s",
               "code_challenge": _challenge(verifier), "code_challenge_method": "S256",
               "as": account("operator1").uid} | extra  # fmt: skip
     location = yandex_client(app).get("/ya/authorize", params=params).headers["Location"]
@@ -133,11 +134,16 @@ def test_pkce_and_single_use_code(fake: FakeAsu) -> None:
 
 @pytest.mark.parametrize(
     "extra",
-    [{"client_id": "other"}, {"code_challenge_method": "plain"}, {"state": ""}],
-    ids=["client", "plain", "no-state"],
+    [
+        {"client_id": "other"},
+        {"code_challenge_method": "plain"},
+        {"state": ""},
+        {"redirect_uri": "https://evil.example/cb"},
+    ],
+    ids=["client", "plain", "no-state", "foreign-redirect"],
 )
 def test_authorize_checks_the_request(fake: FakeAsu, extra: dict[str, str]) -> None:
-    params = {"client_id": "stand-client", "redirect_uri": "http://c/cb", "state": "s",
+    params = {"client_id": "stand-client", "redirect_uri": REDIRECT, "state": "s",
               "code_challenge": "x", "code_challenge_method": "S256"} | extra  # fmt: skip
 
     assert yandex_client(fake).get("/ya/authorize", params=params).status_code == 400

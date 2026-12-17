@@ -52,10 +52,12 @@ class Reply(Exception):
 class FakeAsu:
     """Заглушка с общим ключом стенда; ``outbox`` — что консоль «отправила» пользователям."""
 
-    def __init__(self, secret_key: str, yandex_secret: str = "stand-secret") -> None:
+    def __init__(
+        self, secret_key: str, yandex_secret: str = "stand-secret", yandex_redirect: str = ""
+    ) -> None:
         self.secret_key = secret_key
         self.outbox: list[dict[str, Any]] = []
-        self.yandex = FakeYandex(yandex_secret)
+        self.yandex = FakeYandex(yandex_secret, yandex_redirect)
 
     def __call__(self, environ: dict[str, Any], start_response: StartResponse) -> Iterable[bytes]:
         path = environ.get("PATH_INFO", "")

@@ -70,8 +70,9 @@ def _challenge(verifier: str) -> str:
 class FakeYandex:
     """Состояние заглушки: выданные коды и токены живут в памяти процесса."""
 
-    def __init__(self, client_secret: str = "stand-secret") -> None:
+    def __init__(self, client_secret: str, redirect_uri: str) -> None:
         self.client_secret = client_secret
+        self.redirect_uri = redirect_uri
         self.codes: dict[str, tuple[Account, str]] = {}
         self.tokens: dict[str, Account] = {}
 
@@ -96,6 +97,8 @@ class FakeYandex:
         required = ("client_id", "redirect_uri", "state", "code_challenge")
         if query.get("client_id") != STAND_CLIENT_ID or not all(query.get(k) for k in required):
             return 400, {"error": "invalid_request"}, "json"
+        if query["redirect_uri"] != self.redirect_uri:  # как настоящий Яндекс (ревью #77)
+            return 400, {"error": "invalid_request", "error_description": "redirect_uri"}, "json"
         if query.get("code_challenge_method") != "S256":
             return 400, {"error": "invalid_request", "error_description": "нужен S256"}, "json"
         uid = query.get("as")

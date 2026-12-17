@@ -29,6 +29,15 @@
   margin-top: auto;
 }
 
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--osla-semantic-border-secondary);
+  color: var(--osla-semantic-text-secondary);
+}
+
 .main {
   padding: 24px 32px;
 }

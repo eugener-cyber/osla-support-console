@@ -7,6 +7,7 @@ import {
   type ServiceSummary,
 } from '../../entities/dashboard/model';
 import styles from './DashboardPage.module.scss';
+import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 
 const SUMMARY_LABELS: [keyof ServiceSummary, string][] = [
   ['openTickets', 'Открытые обращения'],
@@ -82,10 +83,13 @@ function OperatorsTable({ rows }: { rows: OperatorRow[] }) {
 }
 
 export function DashboardPage() {
-  const { data, isLoading, isError } = useGetDashboardQuery(undefined);
+  const { data, error, isLoading, isError } = useGetDashboardQuery(undefined);
 
   if (isLoading) {
     return <p role="status">Загрузка…</p>;
+  }
+  if (isNotConnected(error)) {
+    return <NotConnected section="Дашборд" />;
   }
   if (isError || !data) {
     return <p role="alert">Не удалось загрузить дашборд.</p>;

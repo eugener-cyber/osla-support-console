@@ -12,6 +12,7 @@ import {
 import { SignalBadge } from '../../entities/company/SignalBadge';
 import { date } from '../../shared/lib/format';
 import styles from './PortfolioPage.module.scss';
+import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 
 function parseSignal(value: string): Signal | undefined {
   return SIGNALS.find((signal) => signal === value);
@@ -26,7 +27,11 @@ export function PortfolioPage() {
   const [signal, setSignal] = useState<Signal>();
   const [stage, setStage] = useState<StageIndex>();
   const [query, setQuery] = useState('');
-  const { data, isFetching, isLoading, isError } = useGetPortfolioQuery({ signal, stage, query });
+  const { data, error, isFetching, isLoading, isError } = useGetPortfolioQuery({
+    signal,
+    stage,
+    query,
+  });
 
   return (
     <>
@@ -77,7 +82,11 @@ export function PortfolioPage() {
         </label>
       </div>
       {isLoading && <p role="status">Загрузка…</p>}
-      {isError && <p role="alert">Не удалось загрузить портфель.</p>}
+      {isNotConnected(error) ? (
+        <NotConnected section="Портфель" />
+      ) : (
+        isError && <p role="alert">Не удалось загрузить портфель.</p>
+      )}
       {data && (
         <table className={styles.table} aria-busy={isFetching}>
           <thead>
