@@ -17,8 +17,9 @@ make stand-down    # гасит только процессы стенда; ко
 
 | Что | Адрес |
 |---|---|
-| API консоли | http://127.0.0.1:8000/api/v1/ |
-| Готовность | http://127.0.0.1:8000/ready/ |
+| Консоль | http://localhost:8080 |
+| API консоли | http://localhost:8000/api/v1/ |
+| Готовность | http://localhost:8000/ready/ |
 | Заглушки ASU | http://127.0.0.1:8090 |
 | Что «отправлено» пользователям | http://127.0.0.1:8090/_stand/outbox/ |
 
@@ -46,14 +47,14 @@ set -a; . stand/stand.env; . stand/.env.local; set +a
 read U C < <(poetry run python -c "from stand.fake_asu.data import uid; \
   print(uid('user:smirnova'), uid('company:monolit'))")
 TOKEN=$(poetry run python -m stand.client_token "$U" "$C" --role engineer)
-curl -X POST http://127.0.0.1:8000/api/v1/client/tickets/ -H "Authorization: Bearer $TOKEN" \
+curl -X POST http://localhost:8000/api/v1/client/tickets/ -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"subject": "Не открывается файл", "type": "technical", "text": "Ошибка при загрузке"}'
 ```
 
 Если `ENVIRONMENT` не равно `stand`, `client_token` откажется работать. Это второй рубеж защиты после ключа.
 
-Страница `/api/docs/` и staff API требуют входа сотрудника. Он появится вместе с входом через Яндекс ID (#47).
+Страница `/api/docs/` и staff API требуют входа сотрудника — см. ниже.
 
 ## Войти сотрудником
 
@@ -62,8 +63,8 @@ curl -X POST http://127.0.0.1:8000/api/v1/client/tickets/ -H "Authorization: Bea
 сотрудников под её аккаунты (`stand/seed_staff.py`) и закрепляет за операторами
 компании заглушки Core. uid привязывается при первом входе.
 
-1. Откройте `http://localhost:8000/auth/yandex/login/` (с частью 2b-2 — кнопку «Войти
-   через Яндекс» на `http://localhost:8080/login`).
+1. Откройте консоль: `http://localhost:8080`, кнопка «Войти через Яндекс». Адрес — именно
+   `localhost`, не `127.0.0.1`: на нём redirect URI Яндекса и кука сессии.
 2. Заглушка покажет страницу «войти как…»: выберите аккаунт.
 3. Консоль вернёт на `/` с сессией или на `/login?error=<причина>`.
 
@@ -80,6 +81,14 @@ curl -X POST http://127.0.0.1:8000/api/v1/client/tickets/ -H "Authorization: Bea
 в `stand/stand.env`, перезапуск стенда, вход вечером → `outside_hours`.
 
 `seed_staff` и `client_token` отказываются работать вне `ENVIRONMENT=stand`.
+
+Консоль на стенде — production-сборка (`npm run build`) за `vite preview`: имитации сервера в
+ней нет. Очередь, обращение, ответы, статусы, контакты и заметки идут в настоящий API.
+Портфель, карточка компании, лента и дашборд пишут «раздел ещё не подключён к серверу» —
+их серверные API будут в части 3.
+
+Для разработки фронтенда против стенда: `VITE_CONSOLE_API=server npm run dev` (тот же адрес
+:8080, поэтому сначала остановите стенд или его процесс `console`).
 
 ## Ящик исходящих
 

@@ -9,7 +9,7 @@ RUN="$ROOT/stand/.run"
 POETRY="${POETRY:-poetry}"
 PG=osla-support-pg
 REDIS=osla-support-redis
-PROCESSES=(fake_asu api worker beat)
+PROCESSES=(fake_asu api worker beat console)
 PORTS=(8090 8000)
 
 ensure_env() {
@@ -88,7 +88,13 @@ up() {
   start beat "$ROOT/src" "$venv/bin/celery" -A project beat -l info \
     -s "$RUN/celerybeat-schedule"
   wait_port 8000
-  echo "Стенд работает: API http://127.0.0.1:8000/api/v1/, заглушки http://127.0.0.1:8090"
+  # Консоль: production-сборка (без имитации сервера) за vite preview, который проксирует
+  # /api и /auth на :8000. Один адрес http://localhost:8080 — для браузера, redirect URI
+  # Яндекса и ALLOWED_HOSTS (ревью #76, п. 1).
+  (cd "$ROOT/frontend" && npm run build --silent >"$RUN/console-build.log" 2>&1)
+  start console "$ROOT/frontend" "$ROOT/frontend/node_modules/.bin/vite" preview
+  wait_port 8080
+  echo "Стенд работает: консоль http://localhost:8080 (вход — «Войти через Яндекс»)"
 }
 
 down() {
