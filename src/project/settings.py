@@ -1,0 +1,152 @@
+"""Настройки Django-проекта консоли поддержки.
+
+Только связующий код по шаблону сервисов ASU. Все значения берутся из окружения
+(пример — `cfg/example.env`); секретов по умолчанию нет. Решения — ADR-0006.
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+SRC_DIR = Path(__file__).resolve().parent.parent
+REPO_DIR = SRC_DIR.parent
+
+# Окружения, где допустимы короткий ключ, DEBUG и HTTP без редиректа.
+DEV_ENVIRONMENTS = frozenset({"local", "test"})
+MIN_SECRET_KEY_LENGTH = 32
+
+
+def _require(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise ImproperlyConfigured(f"Не задана переменная окружения {name}")
+    return value
+
+
+def _flag(name: str) -> bool:
+    value = os.environ.get(name, "false").strip().lower()
+    if value not in {"true", "false"}:
+        raise ImproperlyConfigured(f"{name}: ожидается true или false")
+    return value == "true"
+
+
+ENVIRONMENT = _require("ENVIRONMENT").lower()
+IS_DEV = ENVIRONMENT in DEV_ENVIRONMENTS
+
+# Общий ключ ASU: им же подписаны JWT пользователей (ADR-0006).
+SECRET_KEY = _require("DJANGO_SECRET_KEY")
+if not IS_DEV and len(SECRET_KEY) < MIN_SECRET_KEY_LENGTH:
+    raise ImproperlyConfigured(
+        f"DJANGO_SECRET_KEY короче {MIN_SECRET_KEY_LENGTH} символов вне local/test"
+    )
+
+DEBUG = _flag("DEBUG")
+if DEBUG and not IS_DEV:
+    raise ImproperlyConfigured("DEBUG допустим только в local/test")
+
+ALLOWED_HOSTS = [host.strip() for host in _require("ALLOWED_HOSTS").split(",") if host.strip()]
+
+ASU_MODULE_NAME = "SUPPORT"
+with (REPO_DIR / "pyproject.toml").open("rb") as pyproject:
+    VERSION: str = tomllib.load(pyproject)["tool"]["poetry"]["version"]
+
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "rest_framework",
+    "django_filters",
+    "drf_spectacular",
+    "asu_s_sdk.django.health",
+    "support",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    # API на JWT защиты от CSRF не требует, но включаем её на случай кук в будущем.
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "project.urls"
+WSGI_APPLICATION = "project.wsgi.application"
+ASGI_APPLICATION = "project.asgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "CONN_HEALTH_CHECKS": True,
+        "NAME": _require("POSTGRES_NAME"),
+        "USER": _require("POSTGRES_USER"),
+        "PASSWORD": _require("POSTGRES_PASSWORD"),
+        "HOST": _require("POSTGRES_HOST"),
+        "PORT": _require("POSTGRES_PORT"),
+    }
+}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+REDIS_HOST = _require("REDIS_HOST")
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_HOST,
+        "KEY_PREFIX": ASU_MODULE_NAME,
+    }
+}
+
+LANGUAGE_CODE = "ru"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+REST_FRAMEWORK = {
+    "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.NamespaceVersioning",
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "asu_s_sdk.utils.rest_framework.auth.authentication.AsuJWTAuthentication",
+    ),
+    "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.LimitOffsetPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
+    "EXCEPTION_HANDLER": "asu_s_sdk.utils.rest_framework.exception_handler.api_exception_handler",
+    "DEFAULT_SCHEMA_CLASS": "asu_s_sdk.asu_rest.views.schema.AsuAutoSchema",
+    "UNAUTHENTICATED_USER": None,
+}
+
+# Подпись JWT — общий ключ ASU, алгоритм по умолчанию SimpleJWT (HS256).
+SIMPLE_JWT = {"SIGNING_KEY": SECRET_KEY}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "OSLA Support Console API",
+    "VERSION": VERSION,
+    "SERVE_INCLUDE_SCHEMA": False,
+    # Схема только с токеном (ADR-0006).
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
+    "SCHEMA_PATH_PREFIX": r"/api/v1",
+}
+SCALAR_REFERENCE = {"url": "/api/v1/schema/"}
+
+CELERY_BROKER_URL = REDIS_HOST
+CELERY_RESULT_BACKEND = REDIS_HOST
+CELERY_TIMEZONE = "UTC"
+CELERY_ACCEPT_CONTENT = ["application/json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_BROKER_TRANSPORT_OPTIONS = {"global_keyprefix": ASU_MODULE_NAME}
+
+# Безопасность. Сервис стоит за ingress ASU, который завершает TLS (ADR-0006).
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = not IS_DEV
+# Пробы Kubernetes ходят внутри кластера по HTTP.
+SECURE_REDIRECT_EXEMPT = [r"^health/$", r"^ready/$"]
+SECURE_HSTS_SECONDS = 0 if IS_DEV else 31_536_000
+SECURE_HSTS_INCLUDE_SUBDOMAINS = not IS_DEV
+SECURE_CONTENT_TYPE_NOSNIFF = True
+CSRF_COOKIE_SECURE = not IS_DEV
+X_FRAME_OPTIONS = "DENY"
+# HSTS preload — решение владельца домена, не сервиса (ADR-0006).
+SILENCED_SYSTEM_CHECKS = ["security.W021"]

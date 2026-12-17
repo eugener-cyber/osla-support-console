@@ -1,6 +1,8 @@
 POETRY ?= poetry
+# Переменные из cfg/test.env для тестов и локального запуска (заглушки, не секреты).
+WITH_TEST_ENV = set -a && . cfg/test.env && set +a &&
 
-.PHONY: install lint typecheck test docs check
+.PHONY: install lint typecheck test docs check services run migrate worker
 
 install:
 	$(POETRY) install --no-root
@@ -13,9 +15,24 @@ typecheck:
 	$(POETRY) run mypy
 
 test:
-	$(POETRY) run pytest --cov --cov-report=term-missing
+	$(WITH_TEST_ENV) $(POETRY) run pytest --cov --cov-report=term-missing
 
 docs:
 	$(POETRY) run python scripts/check_docs.py
 
 check: lint typecheck test docs
+
+# Postgres и Redis для тестов и локального запуска, только на localhost.
+services:
+	docker run -d --rm --name osla-support-pg -p 127.0.0.1:5432:5432 \
+		-e POSTGRES_USER=support -e POSTGRES_PASSWORD=support-local-only -e POSTGRES_DB=support postgres:17
+	docker run -d --rm --name osla-support-redis -p 127.0.0.1:6379:6379 redis:7
+
+run:
+	$(WITH_TEST_ENV) $(POETRY) run python src/manage.py runserver
+
+migrate:
+	$(WITH_TEST_ENV) $(POETRY) run python src/manage.py migrate
+
+worker:
+	$(WITH_TEST_ENV) $(POETRY) run celery --workdir src -A project worker -l info

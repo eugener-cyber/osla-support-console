@@ -19,6 +19,7 @@ uv python install 3.14.0
 poetry env use "$(uv python find 3.14.0)"
 poetry config http-basic.gitlab-pypi <имя_токена> <токен>   # токен на чтение реестра ASU
 make install
+make services   # Postgres 17 и Redis 7 в Docker на localhost
 make check
 ```
 
@@ -35,4 +36,4 @@ npm run check   # типы, линтер, форматирование, тест
 
 Пакеты FRONT-CORE (`@repo/*`, `@turbo/eslint-config`) лежат в приватном реестре: пока используются открытые аналоги.
 
-Статус: WP1 (каркас сервиса) — SDK подключён, Django-проект в работе (#10).
+Статус: WP1 (каркас сервиса) — SDK и Django-проект подключены (#10). Запуск: `make migrate`, `make run`; переменные — `cfg/example.env`.

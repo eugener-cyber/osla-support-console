@@ -1,0 +1,110 @@
+"""Настройки берутся из окружения и не пускают опасные значения вне local/test (ADR-0006)."""
+
+from __future__ import annotations
+
+import runpy
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.core.exceptions import ImproperlyConfigured
+
+SRC_DIR = Path(__file__).resolve().parents[3]
+SETTINGS_FILE = SRC_DIR / "project" / "settings.py"
+PROD_KEY = "k" * 32
+
+BASE_ENV = {
+    "ENVIRONMENT": "test",
+    "DJANGO_SECRET_KEY": "short",
+    "DEBUG": "false",
+    "ALLOWED_HOSTS": "support.example, ,localhost",
+    "POSTGRES_NAME": "n",
+    "POSTGRES_USER": "u",
+    "POSTGRES_PASSWORD": "p",
+    "POSTGRES_HOST": "h",
+    "POSTGRES_PORT": "5432",
+    "REDIS_HOST": "redis://r:6379/0",
+}
+
+
+def load(monkeypatch: pytest.MonkeyPatch, **overrides: str | None) -> dict[str, Any]:
+    env = {**BASE_ENV, **overrides}
+    for name, value in env.items():
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    return runpy.run_path(str(SETTINGS_FILE))
+
+
+def test_test_environment_loads_with_dev_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load(monkeypatch)
+
+    assert settings["IS_DEV"] is True
+    assert settings["ALLOWED_HOSTS"] == ["support.example", "localhost"]
+    assert settings["SECURE_SSL_REDIRECT"] is False
+    assert settings["SECURE_HSTS_SECONDS"] == 0
+    assert settings["SIMPLE_JWT"]["SIGNING_KEY"] == "short"
+
+
+def test_version_comes_from_pyproject(monkeypatch: pytest.MonkeyPatch) -> None:
+    with (SRC_DIR.parent / "pyproject.toml").open("rb") as pyproject:
+        expected = tomllib.load(pyproject)["tool"]["poetry"]["version"]
+
+    settings = load(monkeypatch)
+
+    assert settings["VERSION"] == expected
+    assert settings["SPECTACULAR_SETTINGS"]["VERSION"] == expected
+
+
+def test_production_turns_on_https_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load(monkeypatch, ENVIRONMENT="Prod", DJANGO_SECRET_KEY=PROD_KEY)
+
+    assert settings["ENVIRONMENT"] == "prod"
+    assert settings["IS_DEV"] is False
+    assert settings["SECURE_SSL_REDIRECT"] is True
+    assert settings["SECURE_HSTS_SECONDS"] == 31_536_000
+    assert settings["SECURE_HSTS_INCLUDE_SUBDOMAINS"] is True
+    assert settings["SECURE_PROXY_SSL_HEADER"] == ("HTTP_X_FORWARDED_PROTO", "https")
+    assert settings["CSRF_COOKIE_SECURE"] is True
+
+
+@pytest.mark.parametrize("name", sorted(BASE_ENV.keys() - {"DEBUG"}))
+def test_missing_required_variable_stops_startup(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    with pytest.raises(ImproperlyConfigured, match=name):
+        load(monkeypatch, **{name: None})
+
+
+def test_blank_required_variable_stops_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ImproperlyConfigured, match="DJANGO_SECRET_KEY"):
+        load(monkeypatch, DJANGO_SECRET_KEY="   ")
+
+
+def test_short_secret_key_outside_dev_stops_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ImproperlyConfigured, match="32"):
+        load(monkeypatch, ENVIRONMENT="stage", DJANGO_SECRET_KEY="k" * 31)
+
+
+def test_secret_key_of_exactly_32_chars_is_enough(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load(monkeypatch, ENVIRONMENT="stage", DJANGO_SECRET_KEY=PROD_KEY)["SECRET_KEY"]
+
+
+def test_debug_is_off_when_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load(monkeypatch, DEBUG=None)["DEBUG"] is False
+
+
+def test_debug_allowed_in_dev(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load(monkeypatch, DEBUG="True")["DEBUG"] is True
+
+
+def test_debug_outside_dev_stops_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ImproperlyConfigured, match="DEBUG"):
+        load(monkeypatch, ENVIRONMENT="prod", DJANGO_SECRET_KEY=PROD_KEY, DEBUG="true")
+
+
+def test_unclear_debug_value_stops_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ImproperlyConfigured, match="DEBUG"):
+        load(monkeypatch, DEBUG="1")
