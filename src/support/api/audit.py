@@ -1,0 +1,181 @@
+"""Выгрузка журнала доступа для аудитора ИБ (ТЗ «Безопасность», ADR-0003)."""
+
+from __future__ import annotations
+
+import csv
+import json
+from collections.abc import Iterator
+from datetime import datetime
+from typing import Any
+
+from django.db.models import QuerySet
+from django.http import HttpResponseBase, StreamingHttpResponse
+from rest_framework import serializers
+from rest_framework.pagination import LimitOffsetPagination
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from support.api.permissions import IsAuditor
+from support.audit import LogState, acting_as, record, verify_log
+from support.models import AuditAction, AuditEntry
+
+COLUMNS = (
+    "seq",
+    "prev_hash",
+    "hash",
+    "occurred_at",
+    "actor_id",
+    "actor_role",
+    "action",
+    "company_id",
+    "object_type",
+    "object_id",
+    "details",
+)
+# Табличные редакторы выполняют ячейку, начинающуюся с этих символов, как формулу.
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def csv_safe(value: str) -> str:
+    """Экранировать ячейку CSV, которую табличный редактор принял бы за формулу."""
+    return "'" + value if value.startswith(FORMULA_PREFIXES) else value
+
+
+def _aware(value: str, name: str) -> datetime:
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        raise serializers.ValidationError({name: "Ожидается дата и время ISO 8601"}) from None
+    if moment.tzinfo is None or moment.utcoffset() is None:
+        raise serializers.ValidationError({name: "Нужен часовой пояс, например +03:00 или Z"})
+    return moment
+
+
+class ExportQuery(serializers.Serializer[dict[str, Any]]):
+    """Период ``[from, to)``, оба конца необязательны; формат выгрузки."""
+
+    output = serializers.ChoiceField(choices=["json", "csv"], default="json")
+
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
+        result: dict[str, Any] = dict(super().to_internal_value(data))
+        for name in ("from", "to"):
+            raw = data.get(name)
+            result[name] = _aware(raw, name) if raw else None
+        if result["from"] and result["to"] and result["from"] >= result["to"]:
+            raise serializers.ValidationError({"to": "Конец периода должен быть позже начала"})
+        return result
+
+
+class EntrySerializer(serializers.ModelSerializer[AuditEntry]):
+    class Meta:
+        model = AuditEntry
+        fields = COLUMNS
+
+
+def _chain(state: LogState) -> dict[str, Any]:
+    return {
+        "ok": state.ok,
+        "entries": state.entries,
+        "last_seq": state.last_seq,
+        "last_hash": state.last_hash,
+        "broken_seq": state.broken_seq,
+        "reason": state.reason.value if state.reason else None,
+    }
+
+
+class AuditEntriesView(APIView):
+    """GET /api/v1/audit/entries/?from=&to=&output=json|csv — только аудитор ИБ."""
+
+    permission_classes = [IsAuditor]
+
+    def get(self, request: Request) -> HttpResponseBase:
+        query = ExportQuery(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        period = query.validated_data
+        entries = AuditEntry.objects.order_by("seq")
+        if period["from"]:
+            entries = entries.filter(occurred_at__gte=period["from"])
+        if period["to"]:
+            entries = entries.filter(occurred_at__lt=period["to"])
+        state = verify_log()
+
+        if period["output"] == "csv":
+            return self._csv(request, entries, period, state)
+        paginator = LimitOffsetPagination()
+        page = paginator.paginate_queryset(entries, request, view=self) or []
+        self._log(request, period, rows=len(page), limit=paginator.limit, offset=paginator.offset)
+        response = paginator.get_paginated_response(EntrySerializer(page, many=True).data)
+        response.data = {"chain": _chain(state), **response.data}
+        return response
+
+    def _csv(
+        self,
+        request: Request,
+        entries: QuerySet[AuditEntry],
+        period: dict[str, Any],
+        state: LogState,
+    ) -> StreamingHttpResponse:
+        self._log(request, period, rows=entries.count(), limit=None, offset=None)
+
+        def rows() -> Iterator[str]:
+            buffer = _Line()
+            writer = csv.writer(buffer)
+            writer.writerow(COLUMNS)
+            yield buffer.take()
+            for entry in entries.iterator(chunk_size=2000):
+                writer.writerow([csv_safe(_text(getattr(entry, c))) for c in COLUMNS])
+                yield buffer.take()
+
+        response = StreamingHttpResponse(rows(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="audit-log.csv"'
+        response["X-Audit-Chain-Ok"] = "true" if state.ok else "false"
+        response["X-Audit-Last-Hash"] = state.last_hash or ""
+        return response
+
+    @staticmethod
+    def _log(
+        request: Request,
+        period: dict[str, Any],
+        *,
+        rows: int,
+        limit: int | None,
+        offset: int | None,
+    ) -> None:
+        with acting_as(request.user):
+            record(
+                AuditAction.EXPORT,
+                object_type="support.auditentry",
+                details={
+                    "from": period["from"].isoformat() if period["from"] else None,
+                    "to": period["to"].isoformat() if period["to"] else None,
+                    "output": period["output"],
+                    "rows": rows,
+                    "limit": limit,
+                    "offset": offset,
+                },
+            )
+
+
+def _text(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
+    return str(value)
+
+
+class _Line:
+    """Приёмник для csv.writer: отдаёт написанное построчно для потоковой выгрузки."""
+
+    def __init__(self) -> None:
+        self._parts: list[str] = []
+
+    def write(self, text: str) -> None:
+        self._parts.append(text)
+
+    def take(self) -> str:
+        line, self._parts = "".join(self._parts), []
+        return line

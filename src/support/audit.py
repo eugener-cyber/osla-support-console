@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass, replace
 from typing import Final, final
 from uuid import UUID
 
@@ -16,7 +17,13 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from support.models.audit import AuditAction, AuditBypassError, AuditEntry, normalize
-from support.services.audit_chain import GENESIS_HASH, JsonValue, chain_hash
+from support.services.audit_chain import (
+    GENESIS_HASH,
+    BrokenReason,
+    JsonValue,
+    chain_hash,
+    verify_chain,
+)
 
 
 @final
@@ -93,3 +100,32 @@ def record(
         entry.hash = chain_hash(entry.prev_hash, entry.seq, entry.chain_record())
         entry.save()
     return entry
+
+
+@dataclass(frozen=True, slots=True)
+class LogState:
+    """Итог проверки всего журнала: цел ли он, где первый разрыв, чем заканчивается."""
+
+    ok: bool
+    entries: int
+    last_seq: int | None
+    last_hash: str | None
+    broken_seq: int | None = None
+    reason: BrokenReason | None = None
+
+
+def verify_log() -> LogState:
+    """Проверить цепочку журнала целиком, от первой записи."""
+    entries = AuditEntry.objects.order_by("seq")
+    result = verify_chain(e.chain_entry() for e in entries.iterator(chunk_size=2000))
+    last = entries.only("seq", "hash").last()
+    state = LogState(
+        ok=result.ok,
+        entries=AuditEntry.objects.count(),
+        last_seq=last.seq if last else None,
+        last_hash=last.hash if last else None,
+    )
+    if result.ok or result.index is None:
+        return state
+    broken = entries.values_list("seq", flat=True)[result.index]
+    return replace(state, ok=False, broken_seq=broken, reason=result.reason)

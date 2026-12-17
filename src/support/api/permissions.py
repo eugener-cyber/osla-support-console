@@ -28,3 +28,15 @@ class IsActiveStaff(BasePermission):
         if not isinstance(user, StaffMember):
             return False
         return StaffMember.objects.filter(pk=user.pk, is_blocked=False).exists()
+
+
+class IsAuditor(IsActiveStaff):
+    """Только аудитор ИБ: журнал доступа читает и выгружает он один (ТЗ «Кто работает»)."""
+
+    message = "Журнал доступа доступен только аудитору ИБ"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return (
+            super().has_permission(request, view)
+            and getattr(request.user, "role", None) == "auditor"
+        )
