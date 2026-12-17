@@ -33,6 +33,10 @@ class AuditAction(models.TextChoices):
     TICKET_REPLIED = "ticket_replied", "Ответ на обращение"
     CONTACTS_VIEWED = "contacts_viewed", "Просмотр контактов компании"
     CONTACT_ADDED = "contact_added", "Контакт или заметка"
+    STAFF_LOGIN = "staff_login", "Вход сотрудника"
+    STAFF_LOGIN_DENIED = "staff_login_denied", "Отказ во входе"
+    STAFF_LOGOUT = "staff_logout", "Выход сотрудника"
+    STAFF_BOUND = "staff_bound", "Привязка аккаунта Яндекса"
     STAFF_BLOCKED_BY_360 = "staff_blocked_by_360", "Блокировка по Яндекс 360"
 
 

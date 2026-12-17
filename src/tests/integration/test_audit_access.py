@@ -191,7 +191,7 @@ def test_asu_jwt_and_anonymous_cannot_export() -> None:
     token = AccessToken()
     token["user_id"] = str(uuid4())
 
-    assert APIClient().get(URL, headers={"Authorization": f"Bearer {token}"}).status_code == 403
+    assert APIClient().get(URL, headers={"Authorization": f"Bearer {token}"}).status_code == 401
     assert APIClient().get(URL).status_code == 401
 
 

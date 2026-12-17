@@ -73,6 +73,7 @@ with (REPO_DIR / "pyproject.toml").open("rb") as pyproject:
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
+    "django.contrib.sessions",
     "django.contrib.postgres",
     "rest_framework",
     "django_filters",
@@ -84,9 +85,12 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
-    # API на JWT защиты от CSRF не требует, но включаем её на случай кук в будущем.
+    # Staff API — на сессии с кукой: CSRF обязателен (ADR-0002).
     "django.middleware.csrf.CsrfViewMiddleware",
+    # Автор действий в журнале — сотрудник из сессии (ADR-0003).
+    "support.middleware.StaffActorMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -130,6 +134,15 @@ YANDEX_360_HOST = os.environ.get("YANDEX_360_HOST", "https://cloud-api.yandex.ne
 # Переключатель Архитектора 17.12.2026: вход вне рабочих часов (по умолчанию разрешён).
 STAFF_LOGIN_OUTSIDE_HOURS = _flag("STAFF_LOGIN_OUTSIDE_HOURS", default=True)
 
+# Сессия консоли: кука только для HTTP, по HTTPS, без отправки с чужих сайтов (ADR-0002).
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
+SESSION_COOKIE_NAME = "osla_console_session"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SECURE = True
+SESSION_COOKIE_SAMESITE = "Lax"
+# Куку CSRF читает фронтенд и шлёт значение в X-CSRFToken.
+CSRF_COOKIE_HTTPONLY = False
+
 
 def _schedule() -> WorkSchedule:
     """Рабочие часы службы. До экрана настроек (#21) — из окружения (ADR-0009)."""
@@ -161,9 +174,9 @@ USE_TZ = True
 
 REST_FRAMEWORK = {
     "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.NamespaceVersioning",
-    "DEFAULT_AUTHENTICATION_CLASSES": (
-        "asu_s_sdk.utils.rest_framework.auth.authentication.AsuJWTAuthentication",
-    ),
+    # Staff API — только сессия консоли; JWT ASU здесь даёт 401. Клиентские эндпоинты и
+    # вебхуки задают свою аутентификацию явно (ADR-0002).
+    "DEFAULT_AUTHENTICATION_CLASSES": ("support.api.authentication.StaffSessionAuthentication",),
     # Запрет по умолчанию: только действующий сотрудник консоли (ADR-0002). Эндпоинты для
     # сервисов ASU открывают себе доступ явно.
     "DEFAULT_PERMISSION_CLASSES": ("support.api.permissions.IsActiveStaff",),
@@ -184,6 +197,11 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     # Схема только с токеном (ADR-0006).
     "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
+    # Схему читают и сотрудники консоли, и разработчики ASU с JWT ASU (ADR-0006).
+    "SERVE_AUTHENTICATION": [
+        "support.api.authentication.StaffSessionAuthentication",
+        "asu_s_sdk.utils.rest_framework.auth.authentication.AsuJWTAuthentication",
+    ],
     "SCHEMA_PATH_PREFIX": r"/api/v1",
 }
 SCALAR_REFERENCE = {"url": "/api/v1/schema/"}
@@ -210,6 +228,11 @@ CELERY_BEAT_SCHEDULE = {
     "sync_yandex360_task": {
         "task": "support.tasks.sync_yandex360_task",
         "schedule": crontab(minute="*/5"),
+    },
+    # Просроченные сессии консоли. 02:00 UTC — 05:00 МСК.
+    "clear_sessions_task": {
+        "task": "support.tasks.clear_sessions_task",
+        "schedule": crontab(hour=2, minute=0),
     },
 }
 

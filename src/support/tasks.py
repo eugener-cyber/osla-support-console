@@ -6,6 +6,7 @@ import logging
 
 from celery import shared_task
 from django.conf import settings
+from django.core.management import call_command
 from django.utils import timezone
 
 from support.catalog.gateway import CatalogUnavailable
@@ -34,10 +35,17 @@ def sync_yandex360_task() -> None:
         logger.error("Сверка с Яндекс 360 не выполнена: %s", exc)
 
 
+@shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
+def clear_sessions_task() -> None:
+    """Удалить просроченные сессии консоли."""
+    call_command("clearsessions")
+
+
 # Задачи уведомлений живут в своём модуле; импорт здесь — чтобы их нашёл autodiscover_tasks.
 from support.notifications.tasks import send_email, send_in_app  # noqa: E402
 
 __all__ = [
+    "clear_sessions_task",
     "send_email",
     "send_in_app",
     "sync_calendar_task",
