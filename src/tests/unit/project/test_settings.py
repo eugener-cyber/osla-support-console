@@ -63,7 +63,7 @@ def test_production_turns_on_https_rules(monkeypatch: pytest.MonkeyPatch) -> Non
 
     assert settings["ENVIRONMENT"] == "prod"
     assert settings["IS_DEV"] is False
-    assert settings["SECURE_SSL_REDIRECT"] is True
+    assert settings["SECURE_SSL_REDIRECT"] is False
     assert settings["SECURE_HSTS_SECONDS"] == 31_536_000
     assert settings["SECURE_HSTS_INCLUDE_SUBDOMAINS"] is True
     assert settings["SECURE_PROXY_SSL_HEADER"] == ("HTTP_X_FORWARDED_PROTO", "https")

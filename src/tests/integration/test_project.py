@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -14,11 +15,19 @@ import jwt
 import pytest
 from django.conf import settings
 from django.core.management import call_command
+from django.test import override_settings
 from pytest_mock import MockerFixture
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
 SRC_DIR = Path(__file__).resolve().parents[2]
+
+
+def production_settings(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Настройки, которые сервис получил бы в prod (файл настроек исполняется заново)."""
+    monkeypatch.setenv("ENVIRONMENT", "prod")
+    monkeypatch.setenv("DJANGO_SECRET_KEY", "p" * 50)
+    return runpy.run_path(str(SRC_DIR / "project" / "settings.py"))
 
 
 @pytest.fixture
@@ -64,6 +73,19 @@ def test_ready_reports_unavailable_cache(client: APIClient, mocker: MockerFixtur
     mocker.patch("asu_s_sdk.django.health.views.caches", broken)
 
     assert client.get("/ready/").status_code == 503
+
+
+def test_internal_http_call_is_not_redirected_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prod = production_settings(monkeypatch)
+
+    with override_settings(
+        SECURE_SSL_REDIRECT=prod["SECURE_SSL_REDIRECT"], ALLOWED_HOSTS=["asu-support-main"]
+    ):
+        response = APIClient().get("/health/", HTTP_HOST="asu-support-main")
+
+    assert response.status_code == 200
 
 
 @pytest.mark.parametrize("path", ["/api/v1/schema/", "/api/docs/"])

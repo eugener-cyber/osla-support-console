@@ -140,13 +140,13 @@ CELERY_BROKER_TRANSPORT_OPTIONS = {"global_keyprefix": ASU_MODULE_NAME}
 
 # Безопасность. Сервис стоит за ingress ASU, который завершает TLS (ADR-0006).
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-SECURE_SSL_REDIRECT = not IS_DEV
-# Пробы Kubernetes ходят внутри кластера по HTTP.
-SECURE_REDIRECT_EXEMPT = [r"^health/$", r"^ready/$"]
+# HTTPS обеспечивает ingress; сервисы ASU и пробы Kubernetes ходят внутри кластера по HTTP,
+# поэтому редиректа нет (security.W008 заглушено, ADR-0006).
+SECURE_SSL_REDIRECT = False
 SECURE_HSTS_SECONDS = 0 if IS_DEV else 31_536_000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = not IS_DEV
 SECURE_CONTENT_TYPE_NOSNIFF = True
 CSRF_COOKIE_SECURE = not IS_DEV
 X_FRAME_OPTIONS = "DENY"
 # HSTS preload — решение владельца домена, не сервиса (ADR-0006).
-SILENCED_SYSTEM_CHECKS = ["security.W021"]
+SILENCED_SYSTEM_CHECKS = ["security.W008", "security.W021"]
