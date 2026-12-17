@@ -10,6 +10,7 @@ from support.models.staff import (
     StaffMember,
     Substitution,
 )
+from support.models.tickets import Ticket, TicketMessage
 
 __all__ = (
     "AuditAction",
@@ -23,4 +24,6 @@ __all__ = (
     "ProcessedEvent",
     "StaffMember",
     "Substitution",
+    "Ticket",
+    "TicketMessage",
 )

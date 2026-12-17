@@ -1,0 +1,108 @@
+"""Действия с обращением в базе (WP8, план #63).
+
+Каждое действие — одна транзакция: строка обращения блокируется (``select_for_update``), правило
+из ``support.services.tickets`` проверяется на заблокированном состоянии, затем пишется итог.
+Два одновременных действия не проверят правило на одном и том же устаревшем статусе.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime
+from uuid import UUID
+
+from django.db import transaction
+
+from support.models import ClientUser, StaffMember, Ticket, TicketMessage
+from support.services.tickets import (
+    TicketRuleError,
+    TicketStatus,
+    TicketType,
+    check_operator_transition,
+    check_rating,
+    due_after_type_change,
+    operator_reply_status,
+    user_reply_outcome,
+)
+
+type DueFor = Callable[[TicketType, datetime], datetime | None]
+
+
+def _locked(ticket_id: UUID) -> Ticket:
+    return Ticket.objects.select_for_update().get(id=ticket_id)
+
+
+def change_status(ticket_id: UUID, target: TicketStatus, reason: str | None) -> Ticket:
+    """Оператор меняет статус; в «Решено» и «Закрыто» — с причиной."""
+    with transaction.atomic():
+        ticket = _locked(ticket_id)
+        check_operator_transition(TicketStatus(ticket.status), target, reason)
+        ticket.status = target.value
+        ticket.close_reason = reason
+        ticket.save(update_fields=["status", "close_reason", "updated_at"])
+        return ticket
+
+
+def change_type(ticket_id: UUID, new_type: TicketType, due_for: DueFor) -> Ticket:
+    """Оператор меняет тип; до первого ответа срок пересчитывается от создания."""
+    with transaction.atomic():
+        ticket = _locked(ticket_id)
+        if TicketStatus(ticket.status) is TicketStatus.CLOSED:
+            raise TicketRuleError("Обращение закрыто: тип не меняется")
+        ticket.type = new_type.value
+        ticket.first_response_due_at = due_after_type_change(
+            new_type,
+            ticket.created_at,
+            ticket.first_responded_at,
+            ticket.first_response_due_at,
+            due_for,
+        )
+        ticket.save(update_fields=["type", "first_response_due_at", "updated_at"])
+        return ticket
+
+
+def operator_reply(ticket_id: UUID, staff: StaffMember, text: str) -> TicketMessage:
+    """Ответ оператора; первый ответ фиксирует время для норматива."""
+    with transaction.atomic():
+        ticket = _locked(ticket_id)
+        ticket.status = operator_reply_status(TicketStatus(ticket.status)).value
+        message = TicketMessage.objects.create(
+            ticket=ticket, sender=TicketMessage.Sender.OPERATOR, staff=staff, text=text
+        )
+        if ticket.first_responded_at is None:
+            ticket.first_responded_at = message.created_at
+        ticket.save(update_fields=["status", "first_responded_at", "updated_at"])
+        return message
+
+
+def user_reply(ticket_id: UUID, user: ClientUser, text: str) -> TicketMessage:
+    """Ответ автора: снимает ожидание, повторно открывает решённое; в закрытое — отказ."""
+    with transaction.atomic():
+        ticket = _locked(ticket_id)
+        _check_author(ticket, user)
+        outcome = user_reply_outcome(TicketStatus(ticket.status))
+        if outcome.reopened:
+            ticket.reopened += 1
+            ticket.close_reason = None
+            ticket.rating = None
+        ticket.status = outcome.status.value
+        ticket.save(update_fields=["status", "reopened", "close_reason", "rating", "updated_at"])
+        return TicketMessage.objects.create(
+            ticket=ticket, sender=TicketMessage.Sender.USER, user=user, text=text
+        )
+
+
+def rate(ticket_id: UUID, user: ClientUser, value: int) -> Ticket:
+    """Автор оценивает помощь 1–5 после решения или закрытия."""
+    with transaction.atomic():
+        ticket = _locked(ticket_id)
+        _check_author(ticket, user)
+        check_rating(TicketStatus(ticket.status), value)
+        ticket.rating = value
+        ticket.save(update_fields=["rating", "updated_at"])
+        return ticket
+
+
+def _check_author(ticket: Ticket, user: ClientUser) -> None:
+    if ticket.author_id != user.id:
+        raise TicketRuleError("Действие доступно только автору обращения")
