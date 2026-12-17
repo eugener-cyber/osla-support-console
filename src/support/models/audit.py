@@ -34,6 +34,7 @@ class AuditAction(models.TextChoices):
     CONTACTS_VIEWED = "contacts_viewed", "Просмотр контактов компании"
     FEED_VIEWED = "feed_viewed", "Просмотр ленты пользователя"
     CONTACT_ADDED = "contact_added", "Контакт или заметка"
+    COMPANY_STAGE_CHANGED = "company_stage_changed", "Отметка этапа компании"
     STAFF_LOGIN = "staff_login", "Вход сотрудника"
     STAFF_LOGIN_DENIED = "staff_login_denied", "Отказ во входе"
     STAFF_LOGOUT = "staff_logout", "Выход сотрудника"

@@ -42,6 +42,17 @@ class IsAuditor(IsActiveStaff):
         )
 
 
+class IsLead(IsActiveStaff):
+    """Только руководитель: отметки этапов 1–2 (решение Архитектора 17.12.2026)."""
+
+    message = "Отмечать этапы может только руководитель"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return (
+            super().has_permission(request, view) and getattr(request.user, "role", None) == "lead"
+        )
+
+
 class IsClientMember(BasePermission):
     """Пользователь OSLA с JWT ASU, который состоит в компании из токена (запрет по умолчанию).
 

@@ -352,8 +352,9 @@ def _staff_urls() -> list[str]:
 
     routes = [r for r in walk(get_resolver().url_patterns, "/") if r.startswith("/api/v1/")]
     staff_routes = [r for r in routes if not r.startswith(("/api/v1/client/", "/api/v1/schema/"))]
-    # Любой параметр <uuid:…> — случайным UUID: новый маршрут с новым параметром не выпадет.
-    return sorted({re.sub(r"<uuid:\w+>", lambda _: str(uuid4()), r) for r in staff_routes})
+    # Любой параметр <uuid:…> — случайным UUID, <int:…> — единицей: новый маршрут не выпадет.
+    filled = (re.sub(r"<uuid:\w+>", lambda _: str(uuid4()), r) for r in staff_routes)
+    return sorted({re.sub(r"<int:\w+>", "1", r) for r in filled})
 
 
 @pytest.mark.parametrize("url", _staff_urls())
