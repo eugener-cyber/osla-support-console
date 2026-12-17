@@ -4,17 +4,20 @@
 
 - Разработка по двухагентной схеме: план каждого пакета работ утверждается до кода, каждый PR проверяет независимый Проверяющий, merge делает Проверяющий.
 - Развёртывание на ASU выполняют разработчики ASU.
-- Правила работы: [CONTRIBUTING.md](CONTRIBUTING.md). Решения: [ADR-0001](docs/adr/0001-repo-and-service-structure.md), [ADR-0005](docs/adr/0005-frontend-location.md).
+- Правила работы: [CONTRIBUTING.md](CONTRIBUTING.md). Решения: [ADR-0001](docs/adr/0001-repo-and-service-structure.md), [ADR-0005](docs/adr/0005-frontend-location.md), [ADR-0006](docs/adr/0006-asu-sdk-dependency.md).
 
 ## Зависимости сервиса
 
-- Python 3.14, Poetry 2.
-- Инструменты разработки: pytest, pytest-cov, pytest-mock, Black, isort, mypy, pre-commit.
-- Сервисы и пакеты ASU (asu-s-sdk, Django, DRF, Celery, Constance) подключаются в задаче #10.
+- Python 3.14.0, Poetry 2 ([ADR-0006](docs/adr/0006-asu-sdk-dependency.md)).
+- asu-s-sdk 0.3.19 из реестра пакетов ASU; вместе с ним Django 6.0, DRF, SimpleJWT, drf-spectacular, django-filter, Celery.
+- Инструменты разработки: pytest, pytest-cov, pytest-mock, pytest-django, Black, isort, mypy, django-stubs, djangorestframework-stubs, pre-commit.
 
 ## Локальная проверка
 
 ```
+uv python install 3.14.0
+poetry env use "$(uv python find 3.14.0)"
+poetry config http-basic.gitlab-pypi <имя_токена> <токен>   # токен на чтение реестра ASU
 make install
 make check
 ```
@@ -32,4 +35,4 @@ npm run check   # типы, линтер, форматирование, тест
 
 Пакеты FRONT-CORE (`@repo/*`, `@turbo/eslint-config`) лежат в приватном реестре: пока используются открытые аналоги.
 
-Статус: подготовка, WP1 (каркас сервиса) ждёт токена на чтение пакета `asu-s-sdk`.
+Статус: WP1 (каркас сервиса) — SDK подключён, Django-проект в работе (#10).
