@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
@@ -131,13 +132,17 @@ def update_stages() -> int | None:
     return len(companies)
 
 
+def stage_dates_for(companies: Iterable[ClientCompany]) -> dict[UUID, dict[Stage, datetime]]:
+    """Даты этапов нескольких компаний одним запросом: из таблицы и дата создания в Core."""
+    found = {company.pk: {Stage.SPACE_READY: company.core_created_at} for company in companies}
+    rows = CompanyStage.objects.filter(company_id__in=found).values_list(
+        "company_id", "stage", "reached_at"
+    )
+    for company_id, stage, reached_at in rows:
+        found[company_id][Stage(stage)] = reached_at
+    return found
+
+
 def company_stage_dates(company: ClientCompany) -> dict[Stage, datetime]:
     """Все известные даты этапов компании: из таблицы этапов и дата создания в Core."""
-    dates = {
-        Stage(stage): reached_at
-        for stage, reached_at in CompanyStage.objects.filter(company_id=company.pk).values_list(
-            "stage", "reached_at"
-        )
-    }
-    dates[Stage.SPACE_READY] = company.core_created_at
-    return dates
+    return stage_dates_for([company])[company.pk]
