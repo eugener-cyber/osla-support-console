@@ -9,7 +9,7 @@ import pytest
 from pytest_mock import MockerFixture
 
 from support.core.gateway import CoreContractError, CoreGateway, CoreUnavailable
-from tests.integration.fake_core import FakeCore, as_uuid, company, user
+from tests.integration.fake_core import FakeCore, as_uuid, company, organization, user
 
 
 @pytest.fixture
@@ -106,3 +106,36 @@ def test_production_gateway_uses_settings_and_real_transport() -> None:
     assert connector.client_options["base_url"] == "http://core.test"
     assert "transport" not in connector.client_options
     assert connector.max_retries == 0
+
+
+def test_companies_and_inn(core: FakeCore) -> None:
+    org = core.add("organizations", organization())
+    blank = core.add("organizations", organization(itn=""))
+    nulled = core.add("organizations", organization(itn=None))
+    core.add("companies", company(main_organization_id=org["id"]))
+    gateway = core.gateway()
+
+    [found] = gateway.companies()
+
+    assert found.main_organization_id == as_uuid(org)
+    assert gateway.inn(as_uuid(org)) == "7701234567"
+    assert gateway.inn(as_uuid(blank)) is None
+    assert gateway.inn(as_uuid(nulled)) is None
+    assert gateway.inn(uuid4()) is None
+
+
+def test_users_are_read_page_by_page(core: FakeCore) -> None:
+    for _ in range(5):
+        core.add("users", user(str(uuid4())))
+
+    found = list(core.gateway().users(page_size=2))
+
+    assert len(found) == 5
+    offsets = [r.url.params["offset"] for r in core.requests]
+    assert offsets == ["0", "2", "4"]
+    assert {r.url.params["limit"] for r in core.requests} == {"2"}
+
+
+def test_empty_user_list_stops(core: FakeCore) -> None:
+    assert list(core.gateway().users()) == []
+    assert core.requests[0].url.params["limit"] == "200"
