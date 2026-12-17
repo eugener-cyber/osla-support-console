@@ -208,6 +208,19 @@ def is_working_moment(
     return window is not None and window.start <= local < window.end
 
 
+def current_window_end(
+    value: datetime, schedule: WorkSchedule, calendar: ProductionCalendar
+) -> datetime | None:
+    """Конец рабочего окна, в котором лежит ``value``; ``None`` — сейчас нерабочее время."""
+    _check_aware(value, "value")
+    clock = _Clock(schedule, calendar)
+    local = clock.local(value)
+    window = clock.window(local.date())
+    if window is not None and window.start <= local < window.end:
+        return window.end
+    return None
+
+
 def elapsed_working_minutes(
     start: datetime, end: datetime, schedule: WorkSchedule, calendar: ProductionCalendar
 ) -> int:

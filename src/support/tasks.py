@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import logging
+
 from celery import shared_task
 from django.conf import settings
 from django.utils import timezone
 
 from support.catalog.gateway import CatalogUnavailable
 from support.catalog.sync import sync_calendar
+from support.yandex.gateway import YandexContractError, YandexUnavailable
+from support.yandex.sync import sync_yandex360
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task(  # type: ignore[untyped-decorator]  # у celery нет типов
@@ -19,7 +25,21 @@ def sync_calendar_task() -> dict[str, list[int]]:
     return {"saved": result.saved, "missing": result.missing}
 
 
+@shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
+def sync_yandex360_task() -> None:
+    """Сверка блокировок с Яндекс 360; сбой Яндекса — ошибка в журнал, никого не блокируем."""
+    try:
+        sync_yandex360()
+    except (YandexUnavailable, YandexContractError) as exc:
+        logger.error("Сверка с Яндекс 360 не выполнена: %s", exc)
+
+
 # Задачи уведомлений живут в своём модуле; импорт здесь — чтобы их нашёл autodiscover_tasks.
 from support.notifications.tasks import send_email, send_in_app  # noqa: E402
 
-__all__ = ["send_email", "send_in_app", "sync_calendar_task"]
+__all__ = [
+    "send_email",
+    "send_in_app",
+    "sync_calendar_task",
+    "sync_yandex360_task",
+]
