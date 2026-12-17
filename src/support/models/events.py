@@ -31,7 +31,7 @@ class ProductEvent(models.Model):
     event_id = models.UUIDField(primary_key=True)
     type = models.CharField(max_length=32)
     occurred_at = models.DateTimeField(db_index=True)
-    received_at = models.DateTimeField(auto_now_add=True)
+    received_at = models.DateTimeField(auto_now_add=True, db_index=True)
     company_id = models.UUIDField(null=True, blank=True)
     user_id = models.UUIDField(null=True, blank=True)
     platform = models.CharField(max_length=16, null=True, blank=True)

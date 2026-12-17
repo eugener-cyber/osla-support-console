@@ -5,6 +5,7 @@ from support.models.calendar import CalendarDayCopy, CalendarYear
 from support.models.contacts import ContactEntry
 from support.models.core import ClientCompany, ClientUser, CompanyMembership
 from support.models.events import ProcessedEvent, ProductEvent
+from support.models.funnel import CompanyStage, CompanyUserActivity, FunnelCursor
 from support.models.staff import (
     CompanyAssignment,
     Escalation,
@@ -23,8 +24,11 @@ __all__ = (
     "ClientUser",
     "CompanyAssignment",
     "CompanyMembership",
+    "CompanyStage",
+    "CompanyUserActivity",
     "ContactEntry",
     "Escalation",
+    "FunnelCursor",
     "JournaledModel",
     "ProcessedEvent",
     "ProductEvent",
