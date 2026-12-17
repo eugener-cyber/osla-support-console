@@ -10,6 +10,13 @@ from typing import Any
 
 from django.db.models import QuerySet
 from django.http import HttpResponseBase, StreamingHttpResponse
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    inline_serializer,
+)
 from rest_framework import serializers
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.request import Request
@@ -84,11 +91,79 @@ def _chain(state: LogState) -> dict[str, Any]:
     }
 
 
+ChainSchema = inline_serializer(
+    "AuditChainState",
+    {
+        "ok": serializers.BooleanField(),
+        "entries": serializers.IntegerField(),
+        "last_seq": serializers.IntegerField(allow_null=True),
+        "last_hash": serializers.CharField(allow_null=True),
+        "broken_seq": serializers.IntegerField(allow_null=True),
+        "reason": serializers.CharField(allow_null=True),
+    },
+)
+PageSchema = inline_serializer(
+    "AuditEntriesPage",
+    {
+        "chain": ChainSchema,
+        "count": serializers.IntegerField(),
+        "next": serializers.URLField(allow_null=True),
+        "previous": serializers.URLField(allow_null=True),
+        "results": EntrySerializer(many=True),
+    },
+)
+_PERIOD_HELP = "ISO 8601 с часовым поясом; «+» в адресе кодируется как %2B. Период [from, to)."
+
+
 class AuditEntriesView(APIView):
     """GET /api/v1/audit/entries/?from=&to=&output=json|csv — только аудитор ИБ."""
 
     permission_classes = [IsAuditor]
 
+    @extend_schema(
+        operation_id="audit_entries_export",
+        summary="Выгрузить журнал доступа",
+        description=(
+            "Только для аудитора ИБ. Отдаёт записи журнала за период с итогом проверки всей "
+            "цепочки и последним хешем. Сама выгрузка пишется в журнал."
+        ),
+        tags=["audit"],
+        parameters=[
+            OpenApiParameter(
+                "from", OpenApiTypes.DATETIME, description="Начало, включительно. " + _PERIOD_HELP
+            ),
+            OpenApiParameter(
+                "to", OpenApiTypes.DATETIME, description="Конец, не включая. " + _PERIOD_HELP
+            ),
+            OpenApiParameter("output", str, enum=["json", "csv"], default="json"),
+            OpenApiParameter("limit", int, description="Только для output=json"),
+            OpenApiParameter("offset", int, description="Только для output=json"),
+            OpenApiParameter(
+                "X-Audit-Chain-Ok",
+                str,
+                OpenApiParameter.HEADER,
+                response=[200],
+                description="Только для CSV: цела ли цепочка (true/false)",
+            ),
+            OpenApiParameter(
+                "X-Audit-Last-Hash",
+                str,
+                OpenApiParameter.HEADER,
+                response=[200],
+                description="Только для CSV: хеш последней записи журнала",
+            ),
+        ],
+        responses={
+            (200, "application/json"): PageSchema,
+            (200, "text/csv"): OpenApiResponse(
+                OpenApiTypes.STR,
+                description="CSV, колонки как у записи; ячейки-формулы экранированы «'»",
+            ),
+            400: OpenApiResponse(description="Неверный период или формат"),
+            401: OpenApiResponse(description="Нет аутентификации"),
+            403: OpenApiResponse(description="Не аудитор ИБ или заблокирован"),
+        },
+    )
     def get(self, request: Request) -> HttpResponseBase:
         query = ExportQuery(data=request.query_params)
         query.is_valid(raise_exception=True)

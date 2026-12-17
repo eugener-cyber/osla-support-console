@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import runpy
 import subprocess
@@ -155,3 +156,23 @@ def test_deploy_check_passes_in_production() -> None:
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_openapi_schema_builds_without_warnings(tmp_path: Path) -> None:
+    """Эндпоинт без описания (extend_schema) роняет сборку схемы, а не пропадает из неё молча."""
+    target = tmp_path / "schema.json"
+
+    call_command(
+        "spectacular",
+        "--api-version",
+        "v1",
+        "--validate",
+        "--fail-on-warn",
+        "--format",
+        "openapi-json",
+        "--file",
+        str(target),
+    )
+
+    paths = json.loads(target.read_text())["paths"]
+    assert "/api/v1/audit/entries/" in paths
