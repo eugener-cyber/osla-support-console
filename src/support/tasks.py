@@ -1,0 +1,19 @@
+"""Задачи Celery консоли."""
+
+from __future__ import annotations
+
+from celery import shared_task
+from django.conf import settings
+from django.utils import timezone
+
+from support.catalog.gateway import CatalogUnavailable
+from support.catalog.sync import sync_calendar
+
+
+@shared_task(  # type: ignore[untyped-decorator]  # у celery нет типов
+    autoretry_for=(CatalogUnavailable,), max_retries=3, retry_backoff=600
+)
+def sync_calendar_task() -> dict[str, list[int]]:
+    """Ежедневно копирует производственный календарь (расписание — CELERY_BEAT_SCHEDULE)."""
+    result = sync_calendar(timezone.localdate(timezone=settings.SUPPORT_SCHEDULE.timezone))
+    return {"saved": result.saved, "missing": result.missing}
