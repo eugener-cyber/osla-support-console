@@ -2,6 +2,7 @@
 
 from support.models.audit import AuditAction, AuditEntry
 from support.models.core import ClientCompany, ClientUser, CompanyMembership
+from support.models.events import ProcessedEvent
 from support.models.staff import (
     CompanyAssignment,
     Escalation,
@@ -19,6 +20,7 @@ __all__ = (
     "CompanyMembership",
     "Escalation",
     "JournaledModel",
+    "ProcessedEvent",
     "StaffMember",
     "Substitution",
 )

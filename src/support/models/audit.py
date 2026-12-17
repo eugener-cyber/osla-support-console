@@ -26,6 +26,7 @@ class AuditAction(models.TextChoices):
     SUBSTITUTION_CHANGED = "substitution_changed", "Замещение"
     ESCALATION_CHANGED = "escalation_changed", "Эскалация"
     STAFF_CHANGED = "staff_changed", "Сотрудник"
+    EVENT_RETRIED = "event_retried", "Повторная обработка события"
 
 
 class AuditBypassError(RuntimeError):
