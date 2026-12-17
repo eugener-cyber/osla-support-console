@@ -39,7 +39,8 @@ class CoreModel(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Outcome:
-    """Что сделала синхронизация: ``saved``, ``removed``, ``unchanged`` или ``deferred``."""
+    """Что сделала синхронизация: ``saved``, ``removed``, ``unchanged``, ``deferred`` или
+    ``unresolved`` (событие нельзя связать с объектом Core)."""
 
     model: str
     object_id: UUID
@@ -165,7 +166,7 @@ def refresh(
     """Общий вход для событий: перечитать то, что изменилось.
 
     ``CompanyUser`` сводится к пользователю: состав его компаний приходит вместе с ним. Если
-    ``user_id`` в событии нет, членство ищется в копии; неизвестное членство — нечего обновлять.
+    ``user_id`` в событии нет, членство ищется в копии; неизвестное членство — ``unresolved``.
     """
     if model is CoreModel.COMPANY:
         return refresh_company(object_id, gateway)
@@ -177,7 +178,12 @@ def refresh(
             .first()
         )
         if owner is None:
-            return Outcome(model, object_id, "unchanged")
+            # Новое членство: в копии его ещё нет, а внутреннего company_user/{id}/ у Core нет.
+            # До ответа ASU такое событие закроет только ручной core_sync (ADR-0007).
+            log.warning(
+                "Членство %s неизвестно и в событии нет user_id: нужен core_sync", object_id
+            )
+            return Outcome(model, object_id, "unresolved")
         return refresh_user(owner, gateway)
     # CompanyUserRole, RolePermission, UserInvite: источника данных ещё нет (WP4b: C2, C3).
     log.info("Событие %s %s отложено до WP4b: источника данных нет", model, object_id)
