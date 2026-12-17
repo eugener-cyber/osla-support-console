@@ -179,16 +179,25 @@ class QueueEntry:
     created_at: datetime
     due_at: datetime | None
     responded_at: datetime | None
+    done: bool = False
 
 
-def queue_key(entry: QueueEntry, now: datetime) -> tuple[int, int, int, datetime, datetime]:
+def queue_key(entry: QueueEntry, now: datetime) -> tuple[int, int, int, int, datetime, datetime]:
     """Ключ сортировки очереди.
 
-    Сначала ночные без первого ответа, затем просроченные, затем по сроку; срок «не рассчитан» —
+    Решённые и закрытые — после открытых (как в интерфейсе на фикстурах). Среди открытых
+    сначала ночные без первого ответа, затем просроченные, затем по сроку; срок «не рассчитан» —
     после обращений со сроком; при равенстве — по времени создания.
     """
     waiting = entry.responded_at is None
     night = 0 if entry.arrived_after_hours and waiting else 1
     overdue = 0 if waiting and entry.due_at is not None and entry.due_at <= now else 1
     no_due = 1 if entry.due_at is None else 0
-    return (night, overdue, no_due, entry.due_at or entry.created_at, entry.created_at)
+    return (
+        int(entry.done),
+        night,
+        overdue,
+        no_due,
+        entry.due_at or entry.created_at,
+        entry.created_at,
+    )

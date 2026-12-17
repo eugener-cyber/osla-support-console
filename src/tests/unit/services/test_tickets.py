@@ -215,4 +215,13 @@ def test_queue_ties_go_by_creation() -> None:
 
 
 def test_overdue_starts_exactly_at_due() -> None:
-    assert queue_key(entry(due=0), NOW)[1] == 0
+    assert queue_key(entry(due=0), NOW)[2] == 0
+
+
+def test_done_tickets_go_after_open_ones() -> None:
+    done = QueueEntry(
+        arrived_after_hours=True, created_at=NOW, due_at=NOW - timedelta(hours=1),
+        responded_at=None, done=True,
+    )  # fmt: skip
+
+    assert queue_key(entry(due=None), NOW) < queue_key(done, NOW)
