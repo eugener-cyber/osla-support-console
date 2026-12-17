@@ -211,10 +211,53 @@ def test_events_before_step_start_are_ignored() -> None:
     assert progress(events, at(1, 12)) == (None, ())
 
 
-def test_event_at_the_same_moment_as_step_start_is_ignored() -> None:
-    # Отсчёт причин — строго после начала шага (как и для событий до него).
-    events: list[UserEvent] = [step(at(1, 10), "accept_order"), denied(at(1, 10))]
+def test_denial_at_the_same_second_as_step_start_counts() -> None:
+    # Решение Архитектора 17.12.2026: время с точностью до секунды, такой отказ — причина.
+    denial = denied(at(1, 10))
+    events: list[UserEvent] = [step(at(1, 10), "accept_order"), denial]
+    assert progress(events, at(1, 12)) == (Reason.NO_PERMISSION, (denial.event_id,))
+
+
+def test_failure_at_the_same_second_as_step_start_counts() -> None:
+    failure = failed(at(1, 10))
+    events: list[UserEvent] = [step(at(1, 10), "accept_order"), failure]
+    assert progress(events, at(1, 12)) == (Reason.ATTEMPT_FAILED, (failure.event_id,))
+
+
+def test_denial_one_second_before_step_start_is_ignored() -> None:
+    events: list[UserEvent] = [
+        denied(at(1, 10) - timedelta(seconds=1)),
+        step(at(1, 10), "accept_order"),
+    ]
     assert progress(events, at(1, 12)) == (None, ())
+
+
+def test_denial_earlier_within_the_same_second_counts() -> None:
+    # Шаг в 10:00:00.500, отказ в 10:00:00.200: та же секунда — причина.
+    denial = denied(at(1, 10) + timedelta(milliseconds=200))
+    events: list[UserEvent] = [
+        step(at(1, 10) + timedelta(milliseconds=500), "accept_order"),
+        denial,
+    ]
+    assert progress(events, at(1, 12)) == (Reason.NO_PERMISSION, (denial.event_id,))
+
+
+def test_denial_in_the_previous_second_is_ignored_despite_fractions() -> None:
+    # Шаг в 10:00:00.500, отказ в 09:59:59.900: меньше секунды разницы, но секунда другая.
+    events: list[UserEvent] = [
+        denied(at(1, 10) - timedelta(milliseconds=100)),
+        step(at(1, 10) + timedelta(milliseconds=500), "accept_order"),
+    ]
+    assert progress(events, at(1, 12)) == (None, ())
+
+
+def test_views_at_the_same_second_count_and_step_itself_is_not_a_cause() -> None:
+    start = step(at(1, 10), "accept_order")
+    views = [screen(at(1, 10)) for _ in range(3)]
+    assert progress([start, *views], at(1, 12)) == (
+        Reason.SEARCHED,
+        tuple(v.event_id for v in views),
+    )
 
 
 def test_waiting_for_counterpart() -> None:

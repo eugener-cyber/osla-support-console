@@ -12,7 +12,9 @@
   Если данных о втором участнике нет, шаг считается открытым, но причина «ждёт» не ставится —
   проверка идёт дальше по правилам, вплоть до «не вернулся».
 
-Если таких шагов несколько, берётся самый поздний. Учитываются события после начала шага.
+Если таких шагов несколько, берётся самый поздний. Учитываются события начиная с секунды начала
+шага, доли секунды не важны (решение Архитектора 17.12.2026). Само событие шага в причины не
+попадает: ни одно правило не отбирает ``scenario_step``.
 """
 
 from __future__ import annotations
@@ -243,9 +245,11 @@ def user_progress(
     if found is None:
         return None
     step_event, last_completed = found
+    # Начало секунды шага: доли секунды не делят «ту же секунду» на до и после.
+    second_start = step_event.occurred_at.replace(microsecond=0)
     ctx = _Context(
         events=ordered,
-        after_start=[e for e in ordered if e.occurred_at > step_event.occurred_at],
+        after_start=[e for e in ordered if e.occurred_at >= second_start],
         scenario=step_event.scenario,
         step=step_event.step,
         step_event=step_event,
