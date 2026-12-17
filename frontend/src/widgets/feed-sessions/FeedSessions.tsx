@@ -3,6 +3,8 @@ import { dateTime, time } from '../../shared/lib/format';
 import { describe } from './describe';
 import styles from './FeedSessions.module.scss';
 
+const PLATFORM_LABELS = { web: 'Web', mobile: 'Mobile', unknown: 'Платформа не видна' } as const;
+
 /** Сессии ленты действий: неудачи выделены цветом и скрытым текстом для экранного диктора. */
 export function FeedSessions({
   sessions,
@@ -22,7 +24,7 @@ export function FeedSessions({
           aria-label={`Сессия ${dateTime.format(new Date(session.startedAt))}`}
         >
           <Heading className={styles.sub}>
-            {session.platform === 'web' ? 'Web' : 'Mobile'} ·{' '}
+            {PLATFORM_LABELS[session.platform ?? 'unknown']} ·{' '}
             {dateTime.format(new Date(session.startedAt))} —{' '}
             {session.endedAt ? time.format(new Date(session.endedAt)) : 'без выхода'}
           </Heading>

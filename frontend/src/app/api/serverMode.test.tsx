@@ -103,7 +103,43 @@ afterEach(() => {
   document.cookie = 'csrftoken=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
 });
 
+const FEED = {
+  companyId: 'c1',
+  userId: 'u1',
+  userName: 'Пётр Смирнов',
+  companyName: 'Монолит',
+  truncated: true,
+  sessions: [
+    {
+      id: 'e1',
+      platform: null,
+      startedAt: '2026-12-15T07:00:00Z',
+      endedAt: null,
+      events: [
+        {
+          kind: 'permission_denied',
+          id: 'e1',
+          at: '2026-12-15T07:00:00Z',
+          module: 'disk',
+          permission: 'disk.edit',
+          action: null,
+        },
+      ],
+    },
+  ],
+};
+
 describe('консоль на настоящем API', () => {
+  it('лента приходит с сервера: фильтр, обрезка, сессия без платформы', async () => {
+    serve({ 'GET /api/v1/companies/c1/users/u1/feed/': { body: FEED } });
+    renderAt('/companies/c1/users/u1?failures=1');
+    expect(await screen.findByText(/Показаны последние события/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Платформа не видна/ })).toBeInTheDocument();
+    expect(calls.map((call) => call.url)).toContain(
+      '/api/v1/companies/c1/users/u1/feed/?failuresOnly=true',
+    );
+  });
+
   it('читает токен CSRF из куки', () => {
     expect(csrfToken('a=1; csrftoken=x%2By; b=2')).toBe('x+y');
     expect(csrfToken('a=1')).toBeNull();
@@ -191,7 +227,6 @@ describe('консоль на настоящем API', () => {
   it.each([
     ['/dashboard', 'Дашборд'],
     ['/companies/c1', 'Карточка компании'],
-    ['/companies/c1/users/u1', 'Лента пользователя'],
   ])('%s без сервера — «%s: не подключён»', async (path, section) => {
     serve({});
     renderAt(path);

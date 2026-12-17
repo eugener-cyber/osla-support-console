@@ -143,7 +143,13 @@ export const consoleApi = createApi({
       providesTags: (_result, _error, id) => [{ type: 'Contacts', id }],
     }),
     getUserFeed: build.query<UserFeed, UserFeedQuery>({
-      queryFn: endpoint((backend, query) => backend.getUserFeed(query), null),
+      queryFn: endpoint(
+        (backend, query) => backend.getUserFeed(query),
+        ({ companyId, userId, failuresOnly }) => ({
+          url: `companies/${companyId}/users/${userId}/feed/`,
+          params: failuresOnly ? { failuresOnly: 'true' } : {},
+        }),
+      ),
     }),
     getTicketQueue: build.query<TicketQueueItem[], TicketQueueQuery>({
       queryFn: endpoint(

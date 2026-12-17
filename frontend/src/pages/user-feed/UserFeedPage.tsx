@@ -58,6 +58,9 @@ export function UserFeedPage() {
         ) : (
           sessions.length === 0 && !isFetching && <p>Событий нет.</p>
         )}
+        {feed.truncated && (
+          <p role="status">Показаны последние события: более ранние за 30 дней не поместились.</p>
+        )}
         <FeedSessions sessions={sessions} />
       </div>
     </>
