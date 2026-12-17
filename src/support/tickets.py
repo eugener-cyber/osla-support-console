@@ -103,7 +103,7 @@ def open_ticket(
             TicketMessage.objects.create(
                 ticket=ticket,
                 sender=TicketMessage.Sender.SYSTEM,
-                text=after_hours_reply(next_working_moment(ticket.created_at, schedule, calendar)),
+                text=after_hours_reply(_answer_from(ticket.created_at, schedule, calendar)),
             )
         if ticket.first_response_due_at is None:
             logger.error(
@@ -115,6 +115,16 @@ def open_ticket(
             update_fields=["first_response_due_at", "arrived_after_hours", "assignee", "updated_at"]
         )
         return ticket
+
+
+def _answer_from(
+    created_at: datetime, schedule: WorkSchedule, calendar: ProductionCalendar
+) -> datetime | None:
+    """Когда служба начнёт работать; ``None``, если календарь не знает следующих дней."""
+    try:
+        return next_working_moment(created_at, schedule, calendar)
+    except CalendarGapError:
+        return None
 
 
 def assignee_for(company_id: UUID, now: datetime) -> StaffMember | None:

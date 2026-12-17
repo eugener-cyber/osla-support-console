@@ -216,6 +216,19 @@ def test_create_at_night_gets_an_autoreply(api: APIClient, monkeypatch: pytest.M
     }
 
 
+def test_new_years_eve_without_next_year_still_creates_the_ticket(
+    api: APIClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2027, 12, 31, 22, tzinfo=MSK))
+
+    response = api.post(LIST, NEW, format="json")
+
+    assert response.status_code == 201
+    ticket = Ticket.objects.get(id=response.json()["id"])
+    assert ticket.arrived_after_hours is True and ticket.first_response_due_at is None
+    assert response.json()["messages"][-1]["text"].endswith("ответим в ближайшее рабочее время.")
+
+
 def test_role_falls_back_to_membership_and_device_is_cut(
     me: ClientUser, home: ClientCompany
 ) -> None:
