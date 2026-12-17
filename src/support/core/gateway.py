@@ -13,17 +13,18 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-import httpx
 from asu_s_sdk.connectors.asu_s.core.company import AsuCoreCompanyConnector
 from asu_s_sdk.connectors.asu_s.core.organization import AsuCoreOrganizationConnector
 from asu_s_sdk.connectors.asu_s.core.user import AsuCoreUserConnector
 from django.conf import settings
 
+from support.asu_gateway import AsuGateway, ServiceUnavailable
+
 # Размер страницы при полном проходе по пользователям (core_sync).
 USERS_PAGE_SIZE = 200
 
 
-class CoreUnavailable(RuntimeError):
+class CoreUnavailable(ServiceUnavailable):
     """Core не ответил или ответил ошибкой: копию менять нельзя, повторить позже."""
 
 
@@ -152,45 +153,12 @@ def _user(raw: object) -> CoreUser:
     )
 
 
-class CoreGateway:
-    """Чтение компаний, ИНН и пользователей из Core.
+class CoreGateway(AsuGateway):
+    """Чтение компаний, ИНН и пользователей из Core."""
 
-    ``transport`` подменяет сеть в тестах (``httpx.MockTransport``); заголовки и запрос
-    остаются настоящими — из SDK.
-    """
-
-    def __init__(self, *, transport: httpx.BaseTransport | None = None, timeout: int = 30) -> None:
-        self._transport, self._timeout = transport, timeout
-
-    def _connector(self, kind: Any, **headers: str) -> Any:
-        connector = kind(max_retries=0, timeout=self._timeout)
-        options = connector.client_options  # тот же словарь использует транспорт SDK
-        options["base_url"] = settings.ASU_S_CORE_HOST
-        # SDK не умеет передать свой заголовок в get(): headers уходит в запрос дважды.
-        options["headers"] = {**options["headers"], **headers}
-        if self._transport is not None:
-            options["transport"] = self._transport
-        return connector
-
-    @staticmethod
-    def _call(connector: Any, endpoint: str, params: dict[str, Any] | None = None) -> Any:
-        """Код ответа проверяется здесь: транспорт SDK 0.3.19 отдаёт 422 и 5xx как успешный
-        ответ, а 4xx повторяет. Повторы SDK отключены (``max_retries=0``) — повтор решает
-        вызывающий: задача Celery или команда."""
-        try:
-            response = connector.get(endpoint=endpoint, params=params)
-        except httpx.HTTPStatusError as exc:
-            response = exc.response
-        except httpx.RequestError as exc:
-            raise CoreUnavailable(f"Core недоступен: {endpoint}") from exc
-        if response.status_code == 404:
-            return None
-        if response.status_code >= 400:
-            raise CoreUnavailable(f"Core ответил {response.status_code}: {endpoint}")
-        try:
-            return response.json()
-        except ValueError as exc:
-            raise CoreUnavailable(f"Core ответил не JSON: {endpoint}") from exc
+    service = "Core"
+    host_setting = "ASU_S_CORE_HOST"
+    unavailable = CoreUnavailable
 
     def _companies(self) -> Any:
         # Core требует X-User-Id и для сервисных запросов: какой — задаёт ASU (письмо 15).
