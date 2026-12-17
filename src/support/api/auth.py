@@ -17,6 +17,7 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.db import transaction
 from django.http import HttpResponseRedirect
+from django.middleware.csrf import rotate_token
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -69,7 +70,8 @@ class YandexLoginView(APIView):
     def get(self, request: Request) -> HttpResponseRedirect:
         pkce, state = Pkce.new(), secrets.token_urlsafe(32)
         request.session[OAUTH_KEY] = {"state": state, "verifier": pkce.verifier}
-        return HttpResponseRedirect(YandexIdGateway().authorize_url(state, pkce))
+        with YandexIdGateway() as ids:
+            return HttpResponseRedirect(ids.authorize_url(state, pkce))
 
 
 class YandexCallbackView(APIView):
@@ -95,6 +97,8 @@ class YandexCallbackView(APIView):
             logger.warning("Вход через Яндекс не удался: %s", exc)
             return _deny("unavailable")
         request.session.cycle_key()
+        # Вход идёт не через auth.login: CSRF-токен, выданный до входа, меняем сами (ревью #76).
+        rotate_token(request._request)
         request.session[SESSION_STAFF_KEY] = str(staff.id)
         request.session.set_expiry(expiry)
         with acting_as(staff):
@@ -109,16 +113,17 @@ class YandexCallbackView(APIView):
 
 def _admit(code: str, verifier: str) -> tuple[StaffMember, Any]:
     """Проверки входа по порядку ADR-0002; отказ — ``Denied``."""
-    ids = YandexIdGateway()
-    try:
-        token = ids.exchange(code, verifier)
-    except YandexRefused:
-        raise Denied("yandex_error") from None
-    profile = ids.profile(token)
+    with YandexIdGateway() as ids:
+        try:
+            token = ids.exchange(code, verifier)
+        except YandexRefused:
+            raise Denied("yandex_error") from None
+        profile = ids.profile(token)
     # Порядок важен (ревью #74): членство в 360 проверяется по uid ДО привязки по логину.
     # Login.matches считает «ivanov» равным «ivanov@osla.ru», и личный аккаунт с тем же
     # логином без этой проверки привязался бы к сотруднику.
-    org_user = Yandex360Gateway().find(profile.uid)
+    with Yandex360Gateway() as directory:
+        org_user = directory.find(profile.uid)
     if org_user is None:
         raise Denied("not_in_org", profile.login)
     if not org_user.is_enabled:
@@ -159,10 +164,19 @@ def _find(profile: Profile) -> StaffMember:
 
 
 def _bind(staff: StaffMember, uid: str) -> None:
-    """Привязать uid при первом входе — только когда все проверки входа пройдены."""
+    """Привязать uid при первом входе — только когда все проверки входа пройдены.
+
+    Два одновременных первых входа (ревью #75): второй ждёт блокировку строки и видит uid,
+    привязанный первым. Тот же uid — вход продолжается, другой — ``uid_mismatch``.
+    """
     with transaction.atomic(), acting_as(staff):
-        staff.yandex_uid = uid
-        staff.save(update_fields=["yandex_uid"])
+        locked = StaffMember.objects.select_for_update().get(pk=staff.pk)
+        if locked.yandex_uid == uid:
+            return
+        if locked.yandex_uid is not None:
+            raise Denied("uid_mismatch", staff.yandex_login)
+        locked.yandex_uid = uid
+        locked.save(update_fields=["yandex_uid"])
         record(AuditAction.STAFF_BOUND, object_type="staff", object_id=str(staff.id))
 
 

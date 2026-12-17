@@ -128,9 +128,21 @@ YANDEX_CLIENT_SECRET = _require("YANDEX_CLIENT_SECRET")
 YANDEX_REDIRECT_URI = _require("YANDEX_REDIRECT_URI")
 YANDEX_360_ORG_ID = _require("YANDEX_360_ORG_ID")
 YANDEX_360_TOKEN = _require("YANDEX_360_TOKEN")
-YANDEX_OAUTH_HOST = os.environ.get("YANDEX_OAUTH_HOST", "https://oauth.yandex.ru").rstrip("/")
-YANDEX_LOGIN_HOST = os.environ.get("YANDEX_LOGIN_HOST", "https://login.yandex.ru").rstrip("/")
-YANDEX_360_HOST = os.environ.get("YANDEX_360_HOST", "https://cloud-api.yandex.net").rstrip("/")
+# Хосты по http допустимы только на стенде и в тестах (ревью #76): боевой вход нельзя
+# случайно направить на заглушку.
+PLAIN_HTTP_YANDEX_ENVIRONMENTS = DEV_ENVIRONMENTS | {"stand"}
+
+
+def _yandex_host(name: str, default: str) -> str:
+    value = os.environ.get(name, default).strip().rstrip("/")
+    if ENVIRONMENT not in PLAIN_HTTP_YANDEX_ENVIRONMENTS and not value.startswith("https://"):
+        raise ImproperlyConfigured(f"{name}: вне стенда и тестов — только https://")
+    return value
+
+
+YANDEX_OAUTH_HOST = _yandex_host("YANDEX_OAUTH_HOST", "https://oauth.yandex.ru")
+YANDEX_LOGIN_HOST = _yandex_host("YANDEX_LOGIN_HOST", "https://login.yandex.ru")
+YANDEX_360_HOST = _yandex_host("YANDEX_360_HOST", "https://cloud-api.yandex.net")
 # Переключатель Архитектора 17.12.2026: вход вне рабочих часов (по умолчанию разрешён).
 STAFF_LOGIN_OUTSIDE_HOURS = _flag("STAFF_LOGIN_OUTSIDE_HOURS", default=True)
 
