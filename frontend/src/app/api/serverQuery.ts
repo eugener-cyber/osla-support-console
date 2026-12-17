@@ -38,19 +38,21 @@ function absolute(args: string | FetchArgs): FetchArgs {
   return { ...request, url: `${window.location.origin}${path}` };
 }
 
-function message(error: FetchBaseQueryError, mutation: boolean): string {
+function message(error: FetchBaseQueryError): string {
   if (typeof error.status !== 'number') {
     return 'Сервер консоли недоступен';
   }
   const data = error.data as { detail?: unknown } | null | undefined;
-  if (data && typeof data.detail === 'string') {
-    return data.detail;
+  const detail = data && typeof data.detail === 'string' ? data.detail : null;
+  // Отказ CSRF сервер присылает как 403 {"detail": "CSRF: …"} (StaffSessionAuthentication):
+  // чаще всего это устаревший токен в долго открытой вкладке (ревью #78, #79).
+  if (error.status === 403 && detail?.startsWith('CSRF') === true) {
+    return 'Сессия устарела: обновите страницу и повторите';
   }
-  if (error.status === 403) {
-    // На изменении 403 без detail — чаще всего устаревший токен CSRF (ревью #78).
-    return mutation ? 'Сессия устарела: обновите страницу и повторите' : 'Недостаточно прав';
+  if (detail !== null) {
+    return detail;
   }
-  return `Ошибка сервера (${String(error.status)})`;
+  return error.status === 403 ? 'Недостаточно прав' : `Ошибка сервера (${String(error.status)})`;
 }
 
 /**
@@ -70,5 +72,5 @@ export const serverQuery: BaseQueryFn<string | FetchArgs, unknown, ApiError> = a
   if (status === 401 && window.location.pathname !== LOGIN_PATH) {
     goToLogin();
   }
-  return { error: { status, message: message(result.error, api.type === 'mutation') } };
+  return { error: { status, message: message(result.error) } };
 };
