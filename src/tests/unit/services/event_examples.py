@@ -58,6 +58,7 @@ VALID: Final[dict[str, dict[str, object]]] = {
         "object_id": OBJECT_ID,
         "company_id": COMPANY_ID,
         "actor_user_id": None,
+        "user_id": None,
     },
     "permission_denied": {
         **_COMMON,
@@ -254,6 +255,20 @@ INVALID: Final[list[tuple[str, str, dict[str, object], str, str]]] = [
         _with("scenario_step", scenario="billing"),
         "scenario",
         "недопустимое значение",
+    ),
+    (
+        "членство без пользователя",
+        "entity_changed",
+        _with("entity_changed", model="CompanyUser"),
+        "user_id",
+        "обязателен для CompanyUser",
+    ),
+    (
+        "роль без пользователя",
+        "entity_changed",
+        _with("entity_changed", model="CompanyUserRole"),
+        "user_id",
+        "обязателен для CompanyUserRole",
     ),
     (
         "модель вне перечня",

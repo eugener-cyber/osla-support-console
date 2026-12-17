@@ -10,6 +10,7 @@ import os
 import tomllib
 from pathlib import Path
 
+from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 
 SRC_DIR = Path(__file__).resolve().parent.parent
@@ -73,6 +74,7 @@ INSTALLED_APPS = [
     "django_filters",
     "drf_spectacular",
     "asu_s_sdk.django.health",
+    "asu_s_sdk.django.webhooks",
     "support",
 ]
 
@@ -155,6 +157,13 @@ CELERY_ACCEPT_CONTENT = ["application/json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_BROKER_TRANSPORT_OPTIONS = {"global_keyprefix": ASU_MODULE_NAME}
+CELERY_BEAT_SCHEDULE = {
+    # Очистка вебхуков старше 3 месяцев, как требует README SDK. 03:00 UTC — 06:00 МСК.
+    "clear_asu_webhook_task": {
+        "task": "asu_s_sdk.django.webhooks.tasks.clear_asu_webhook_task",
+        "schedule": crontab(hour=3, minute=0),
+    },
+}
 
 # Безопасность. Сервис стоит за ingress ASU, который завершает TLS (ADR-0006).
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

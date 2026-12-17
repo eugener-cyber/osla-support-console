@@ -159,11 +159,11 @@ class CoreGateway:
     остаются настоящими — из SDK.
     """
 
-    def __init__(self, *, transport: httpx.BaseTransport | None = None) -> None:
-        self._transport = transport
+    def __init__(self, *, transport: httpx.BaseTransport | None = None, timeout: int = 30) -> None:
+        self._transport, self._timeout = transport, timeout
 
     def _connector(self, kind: Any, **headers: str) -> Any:
-        connector = kind(max_retries=0)
+        connector = kind(max_retries=0, timeout=self._timeout)
         options = connector.client_options  # тот же словарь использует транспорт SDK
         options["base_url"] = settings.ASU_S_CORE_HOST
         # SDK не умеет передать свой заголовок в get(): headers уходит в запрос дважды.
