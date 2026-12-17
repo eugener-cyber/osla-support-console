@@ -17,10 +17,13 @@ describe('страница входа', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(text);
   });
 
-  it('неизвестная причина — общий текст', () => {
-    renderAt('/login?error=strange');
-    expect(screen.getByRole('alert')).toHaveTextContent('Войти не удалось');
-  });
+  it.each(['strange', '__proto__', 'constructor', 'toString'])(
+    'неизвестная причина %s — общий текст',
+    (reason) => {
+      renderAt(`/login?error=${reason}`);
+      expect(screen.getByRole('alert')).toHaveTextContent('Войти не удалось');
+    },
+  );
 
   it('без ошибки — только кнопка входа', () => {
     renderAt('/login');

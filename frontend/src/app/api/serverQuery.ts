@@ -38,7 +38,7 @@ function absolute(args: string | FetchArgs): FetchArgs {
   return { ...request, url: `${window.location.origin}${path}` };
 }
 
-function message(error: FetchBaseQueryError): string {
+function message(error: FetchBaseQueryError, mutation: boolean): string {
   if (typeof error.status !== 'number') {
     return 'Сервер консоли недоступен';
   }
@@ -46,7 +46,11 @@ function message(error: FetchBaseQueryError): string {
   if (data && typeof data.detail === 'string') {
     return data.detail;
   }
-  return error.status === 403 ? 'Недостаточно прав' : `Ошибка сервера (${String(error.status)})`;
+  if (error.status === 403) {
+    // На изменении 403 без detail — чаще всего устаревший токен CSRF (ревью #78).
+    return mutation ? 'Сессия устарела: обновите страницу и повторите' : 'Недостаточно прав';
+  }
+  return `Ошибка сервера (${String(error.status)})`;
 }
 
 /**
@@ -66,5 +70,5 @@ export const serverQuery: BaseQueryFn<string | FetchArgs, unknown, ApiError> = a
   if (status === 401 && window.location.pathname !== LOGIN_PATH) {
     goToLogin();
   }
-  return { error: { status, message: message(result.error) } };
+  return { error: { status, message: message(result.error, api.type === 'mutation') } };
 };
