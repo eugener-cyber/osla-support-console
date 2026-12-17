@@ -104,17 +104,30 @@ class AsuGateway:
 
     def _call(self, connector: Any, endpoint: str, params: dict[str, Any] | None = None) -> Any:
         """GET с проверкой кода ответа; 404 — ``None``. Повтор решает вызывающий."""
-        try:
-            response = connector.get(endpoint=endpoint, params=params)
-        except httpx.HTTPStatusError as exc:
-            response = exc.response
-        except httpx.RequestError as exc:
-            raise self.unavailable(f"{self.service} недоступен: {endpoint}") from exc
+        response = self._request(lambda: connector.get(endpoint=endpoint, params=params), endpoint)
         if response.status_code == 404:
             return None
-        if response.status_code >= 400:
-            raise self.unavailable(f"{self.service} ответил {response.status_code}: {endpoint}")
+        self._check(response, endpoint)
         try:
             return response.json()
         except ValueError as exc:
             raise self.unavailable(f"{self.service} ответил не JSON: {endpoint}") from exc
+
+    def _post(self, connector: Any, endpoint: str, body: dict[str, Any]) -> None:
+        """POST с проверкой кода ответа; любой код от 400, включая 404, — ошибка."""
+        self._check(
+            self._request(lambda: connector.post(endpoint=endpoint, json=body), endpoint), endpoint
+        )
+
+    def _request(self, send: Any, endpoint: str) -> httpx.Response:
+        try:
+            response: httpx.Response = send()
+        except httpx.HTTPStatusError as exc:
+            response = exc.response
+        except httpx.RequestError as exc:
+            raise self.unavailable(f"{self.service} недоступен: {endpoint}") from exc
+        return response
+
+    def _check(self, response: httpx.Response, endpoint: str) -> None:
+        if response.status_code >= 400:
+            raise self.unavailable(f"{self.service} ответил {response.status_code}: {endpoint}")

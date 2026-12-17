@@ -114,6 +114,8 @@ ASU_S_CORE_HOST = _require("ASU_S_CORE_HOST")
 CORE_SERVICE_USER_ID = _require("CORE_SERVICE_USER_ID")
 # Внутренний API CATALOG (WP8): производственный календарь для нормативов.
 ASU_S_CATALOG_HOST = _require("ASU_S_CATALOG_HOST")
+# Внутренний API NOTIFICATIONS (WP8e): уведомления и письма пользователям.
+ASU_S_NOTIFICATIONS_HOST = _require("ASU_S_NOTIFICATIONS_HOST")
 
 
 def _schedule() -> WorkSchedule:

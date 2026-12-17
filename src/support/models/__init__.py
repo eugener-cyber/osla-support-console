@@ -2,6 +2,7 @@
 
 from support.models.audit import AuditAction, AuditEntry
 from support.models.calendar import CalendarDayCopy, CalendarYear
+from support.models.contacts import ContactEntry
 from support.models.core import ClientCompany, ClientUser, CompanyMembership
 from support.models.events import ProcessedEvent
 from support.models.staff import (
@@ -22,6 +23,7 @@ __all__ = (
     "ClientUser",
     "CompanyAssignment",
     "CompanyMembership",
+    "ContactEntry",
     "Escalation",
     "JournaledModel",
     "ProcessedEvent",
