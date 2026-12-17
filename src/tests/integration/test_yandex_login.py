@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -351,8 +352,8 @@ def _staff_urls() -> list[str]:
 
     routes = [r for r in walk(get_resolver().url_patterns, "/") if r.startswith("/api/v1/")]
     staff_routes = [r for r in routes if not r.startswith(("/api/v1/client/", "/api/v1/schema/"))]
-    return sorted({r.replace("<uuid:ticket_id>", str(uuid4())).replace(
-        "<uuid:company_id>", str(uuid4())) for r in staff_routes})  # fmt: skip
+    # Любой параметр <uuid:…> — случайным UUID: новый маршрут с новым параметром не выпадет.
+    return sorted({re.sub(r"<uuid:\w+>", lambda _: str(uuid4()), r) for r in staff_routes})
 
 
 @pytest.mark.parametrize("url", _staff_urls())
