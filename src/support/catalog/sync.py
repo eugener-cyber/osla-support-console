@@ -8,7 +8,7 @@ from datetime import date
 
 from django.db import transaction
 
-from support.catalog.gateway import CatalogGateway
+from support.catalog.gateway import CatalogContractError, CatalogGateway
 from support.models import CalendarDayCopy, CalendarYear
 from support.services.production_calendar import pick_calendar, year_days
 
@@ -37,7 +37,10 @@ def sync_calendar(today: date, gateway: CatalogGateway | None = None) -> Calenda
         if calendar is None:
             result.missing.append(year)
             continue
-        days = year_days(year, gateway.exceptions(calendar))
+        try:
+            days = year_days(year, gateway.exceptions(calendar))
+        except ValueError as exc:
+            raise CatalogContractError(f"calendar_exception: {exc}") from exc
         with transaction.atomic():
             CalendarDayCopy.objects.filter(day__year=year).delete()
             CalendarDayCopy.objects.bulk_create(
