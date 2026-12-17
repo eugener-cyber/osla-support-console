@@ -18,6 +18,7 @@ from support.services.business_time import (
     deadline,
     elapsed_working_minutes,
     is_working_moment,
+    next_working_moment,
 )
 from tests.unit.services.helpers import NoOffset, exactly
 
@@ -306,3 +307,21 @@ def test_is_working_moment_needs_the_calendar_and_a_timezone() -> None:
         is_working_moment(datetime(2030, 1, 1, 12, tzinfo=MSK), SCHEDULE, FakeCalendar())
     with pytest.raises(ValueError, match="часовым поясом"):
         is_working_moment(datetime(2026, 12, 14, 12), SCHEDULE, FakeCalendar())
+
+
+@pytest.mark.parametrize(
+    ("moment", "expected"),
+    [
+        (datetime(2026, 12, 14, 12, tzinfo=MSK), datetime(2026, 12, 14, 12, tzinfo=MSK)),
+        (datetime(2026, 12, 14, 19, tzinfo=MSK), datetime(2026, 12, 15, 10, tzinfo=MSK)),
+        (datetime(2026, 12, 31, 18, 30, tzinfo=MSK), datetime(2027, 1, 11, 10, tzinfo=MSK)),
+    ],
+    ids=["working", "evening", "new-year-holidays"],
+)
+def test_next_working_moment(moment: datetime, expected: datetime) -> None:
+    assert next_working_moment(moment, SCHEDULE, FakeCalendar()) == expected
+
+
+def test_next_working_moment_needs_a_timezone() -> None:
+    with pytest.raises(ValueError, match="часовым поясом"):
+        next_working_moment(datetime(2026, 12, 14, 12), SCHEDULE, FakeCalendar())

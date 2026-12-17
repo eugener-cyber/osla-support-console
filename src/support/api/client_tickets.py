@@ -1,0 +1,205 @@
+"""Клиентский API обращений: пользователь OSLA создаёт обращение, переписывается, оценивает
+помощь (WP8d, план #63).
+
+Доступ — только ``IsClientMember``; пользователь видит только свои обращения, чужое — 404.
+Внутренние поля (исполнитель, контекст, срок, ночная отметка) клиенту не отдаются; операторы
+подписываются как служба поддержки, без имён сотрудников. Контекст обращения собирает сервер:
+устройство — из ``User-Agent``, роль — из подписанного JWT ASU или из членства в копии Core.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from django.db.models import QuerySet
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
+from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from support import tickets
+from support.api.permissions import IsClientMember
+from support.models import ClientCompany, Ticket, TicketMessage
+from support.services.tickets import TicketRuleError, TicketStatus, TicketType
+
+MAX_TEXT = 10_000
+MAX_DEVICE = 300
+MAX_ROLE = 100
+SUPPORT_AUTHOR = "Поддержка OSLA"
+
+
+class ClientMessageSerializer(serializers.Serializer[TicketMessage]):
+    id = serializers.UUIDField()
+    at = serializers.DateTimeField(source="created_at")
+    mine = serializers.SerializerMethodField()
+    author = serializers.SerializerMethodField()
+    text = serializers.CharField()
+
+    def get_mine(self, message: TicketMessage) -> bool:
+        return message.sender == TicketMessage.Sender.USER
+
+    def get_author(self, message: TicketMessage) -> str:
+        return message.user.full_name if message.user is not None else SUPPORT_AUTHOR
+
+
+class ClientTicketSerializer(serializers.Serializer[Ticket]):
+    id = serializers.UUIDField()
+    number = serializers.IntegerField()
+    subject = serializers.CharField()
+    type = serializers.ChoiceField(choices=[t.value for t in TicketType])
+    status = serializers.ChoiceField(choices=[s.value for s in TicketStatus])
+    createdAt = serializers.DateTimeField(source="created_at")
+    closeReason = serializers.CharField(source="close_reason", allow_null=True)
+    rating = serializers.IntegerField(allow_null=True)
+    messages = ClientMessageSerializer(many=True)
+
+
+class ClientTicketSummarySerializer(serializers.Serializer[Ticket]):
+    id = serializers.UUIDField()
+    number = serializers.IntegerField()
+    subject = serializers.CharField()
+    status = serializers.ChoiceField(choices=[s.value for s in TicketStatus])
+    createdAt = serializers.DateTimeField(source="created_at")
+
+
+class NewTicketSerializer(serializers.Serializer[Any]):
+    subject = serializers.CharField(max_length=200)
+    type = serializers.ChoiceField(choices=[t.value for t in TicketType])
+    text = serializers.CharField(max_length=MAX_TEXT)
+
+
+class TextSerializer(serializers.Serializer[Any]):
+    text = serializers.CharField(max_length=MAX_TEXT)
+
+
+class RatingSerializer(serializers.Serializer[Any]):
+    value = serializers.IntegerField(min_value=1, max_value=5)
+
+
+def _own(request: Request) -> QuerySet[Ticket]:
+    return Ticket.objects.filter(author=request.client_user)  # type: ignore[attr-defined]
+
+
+def _respond(ticket_id: UUID, code: int = status.HTTP_200_OK) -> Response:
+    ticket = Ticket.objects.prefetch_related("messages__user").get(id=ticket_id)
+    return Response(ClientTicketSerializer(ticket).data, status=code)
+
+
+def _context(request: Request) -> dict[str, Any]:
+    """Контекст из того, что клиент подделать не может: заголовок устройства и подписанный JWT."""
+    role = getattr(request.user, "role", None) or request.client_membership.type  # type: ignore[attr-defined]
+    return {
+        "role": str(role)[:MAX_ROLE],
+        "device": request.headers.get("User-Agent", "")[:MAX_DEVICE],
+        "events": [],  # действия за 30 минут — после хранилища событий (WP5)
+    }
+
+
+class ClientTicketsView(APIView):
+    """GET и POST /api/v1/client/tickets/ — свои обращения и новое обращение."""
+
+    permission_classes = [IsClientMember]
+
+    @extend_schema(
+        operation_id="client_tickets_list",
+        summary="Мои обращения",
+        tags=["client"],
+        responses=ClientTicketSummarySerializer(many=True),
+    )
+    def get(self, request: Request) -> Response:
+        own = _own(request).order_by("-created_at")
+        return Response(ClientTicketSummarySerializer(own, many=True).data)  # type: ignore[arg-type]
+
+    @extend_schema(
+        operation_id="client_tickets_create",
+        summary="Создать обращение",
+        description="Компания — из токена. Контекст (роль, устройство) собирает сервер.",
+        tags=["client"],
+        request=NewTicketSerializer,
+        responses={201: ClientTicketSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        new = NewTicketSerializer(data=request.data)
+        new.is_valid(raise_exception=True)
+        membership = request.client_membership  # type: ignore[attr-defined]
+        company = ClientCompany.objects.filter(
+            id=membership.company_id, removed_at__isnull=True
+        ).first()
+        if company is None:
+            raise ValidationError({"detail": "Компания ещё не загружена в консоль поддержки"})
+        ticket = tickets.open_ticket(
+            company=company,
+            author=request.client_user,  # type: ignore[attr-defined]
+            subject=new.validated_data["subject"],
+            ticket_type=TicketType(new.validated_data["type"]),
+            text=new.validated_data["text"],
+            context=_context(request),
+        )
+        return _respond(ticket.id, status.HTTP_201_CREATED)
+
+
+class ClientTicketView(APIView):
+    """GET /api/v1/client/tickets/{id}/ — своё обращение с перепиской."""
+
+    permission_classes = [IsClientMember]
+
+    @extend_schema(
+        operation_id="client_tickets_retrieve",
+        summary="Обращение",
+        tags=["client"],
+        responses=ClientTicketSerializer,
+    )
+    def get(self, request: Request, ticket_id: UUID) -> Response:
+        return _respond(get_object_or_404(_own(request), id=ticket_id).id)
+
+
+class ClientReplyView(APIView):
+    """POST /api/v1/client/tickets/{id}/reply/ — ответ в своё обращение."""
+
+    permission_classes = [IsClientMember]
+
+    @extend_schema(
+        operation_id="client_tickets_reply",
+        summary="Ответить в обращение",
+        description="Снимает «Ждёт пользователя», повторно открывает решённое; закрытое — 400.",
+        tags=["client"],
+        request=TextSerializer,
+        responses=ClientTicketSerializer,
+    )
+    def post(self, request: Request, ticket_id: UUID) -> Response:
+        ticket = get_object_or_404(_own(request), id=ticket_id)
+        body = TextSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            tickets.user_reply(ticket.id, request.client_user, body.validated_data["text"])  # type: ignore[attr-defined]
+        except TicketRuleError as error:
+            raise ValidationError({"detail": str(error)}) from None
+        return _respond(ticket.id)
+
+
+class ClientRatingView(APIView):
+    """POST /api/v1/client/tickets/{id}/rating/ — оценка помощи 1–5."""
+
+    permission_classes = [IsClientMember]
+
+    @extend_schema(
+        operation_id="client_tickets_rate",
+        summary="Оценить помощь",
+        description="Только после «Решено» или «Закрыто».",
+        tags=["client"],
+        request=RatingSerializer,
+        responses=ClientTicketSerializer,
+    )
+    def post(self, request: Request, ticket_id: UUID) -> Response:
+        ticket = get_object_or_404(_own(request), id=ticket_id)
+        body = RatingSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            tickets.rate(ticket.id, request.client_user, body.validated_data["value"])  # type: ignore[attr-defined]
+        except TicketRuleError as error:
+            raise ValidationError({"detail": str(error)}) from None
+        return _respond(ticket.id)

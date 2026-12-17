@@ -4,6 +4,12 @@ from django.urls import path
 from drf_spectacular.views import SpectacularAPIView
 
 from support.api.audit import AuditEntriesView
+from support.api.client_tickets import (
+    ClientRatingView,
+    ClientReplyView,
+    ClientTicketsView,
+    ClientTicketView,
+)
 from support.api.tickets import TicketDetailView, TicketQueueView, TicketReplyView
 
 urlpatterns = [
@@ -12,4 +18,16 @@ urlpatterns = [
     path("tickets/", TicketQueueView.as_view(), name="tickets"),
     path("tickets/<uuid:ticket_id>/", TicketDetailView.as_view(), name="ticket"),
     path("tickets/<uuid:ticket_id>/reply/", TicketReplyView.as_view(), name="ticket-reply"),
+    path("client/tickets/", ClientTicketsView.as_view(), name="client-tickets"),
+    path("client/tickets/<uuid:ticket_id>/", ClientTicketView.as_view(), name="client-ticket"),
+    path(
+        "client/tickets/<uuid:ticket_id>/reply/",
+        ClientReplyView.as_view(),
+        name="client-ticket-reply",
+    ),
+    path(
+        "client/tickets/<uuid:ticket_id>/rating/",
+        ClientRatingView.as_view(),
+        name="client-ticket-rating",
+    ),
 ]

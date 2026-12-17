@@ -15,19 +15,30 @@ from uuid import UUID
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 
 from support.catalog.calendar import StoredCalendar
-from support.models import ClientCompany, ClientUser, StaffMember, Ticket, TicketMessage
+from support.models import (
+    ClientCompany,
+    ClientUser,
+    CompanyAssignment,
+    StaffMember,
+    Substitution,
+    Ticket,
+    TicketMessage,
+)
 from support.services.business_time import (
     CalendarGapError,
     ProductionCalendar,
     WorkSchedule,
     is_working_moment,
+    next_working_moment,
 )
 from support.services.tickets import (
     TicketRuleError,
     TicketStatus,
     TicketType,
+    after_hours_reply,
     check_operator_transition,
     check_rating,
     due_after_type_change,
@@ -63,7 +74,8 @@ def open_ticket(
     schedule: WorkSchedule | None = None,
     calendar: ProductionCalendar | None = None,
 ) -> Ticket:
-    """Создать обращение с первым сообщением автора, сроком первого ответа и ночной отметкой.
+    """Создать обращение: первое сообщение автора, срок первого ответа, ночная отметка,
+    исполнитель (``assignee_for``) и автоответ вне рабочего времени.
 
     Нет календаря на нужные даты — обращение всё равно создаётся: срок пустой («не рассчитан»),
     в журнал приложения — номер обращения, без текста и персональных данных.
@@ -86,14 +98,45 @@ def open_ticket(
             )
         except CalendarGapError:
             ticket.arrived_after_hours = False
+        ticket.assignee = assignee_for(company.id, ticket.created_at)
+        if ticket.arrived_after_hours:
+            TicketMessage.objects.create(
+                ticket=ticket,
+                sender=TicketMessage.Sender.SYSTEM,
+                text=after_hours_reply(next_working_moment(ticket.created_at, schedule, calendar)),
+            )
         if ticket.first_response_due_at is None:
             logger.error(
                 "Срок первого ответа не рассчитан: нет производственного календаря "
                 "(обращение №%s)",
                 ticket.number,
             )
-        ticket.save(update_fields=["first_response_due_at", "arrived_after_hours", "updated_at"])
+        ticket.save(
+            update_fields=["first_response_due_at", "arrived_after_hours", "assignee", "updated_at"]
+        )
         return ticket
+
+
+def assignee_for(company_id: UUID, now: datetime) -> StaffMember | None:
+    """Исполнитель нового обращения: закреплённый оператор, а на время его отсутствия —
+    замещающий. Нет закрепления или исполнитель заблокирован — без исполнителя: такое
+    обращение видит руководитель (фильтр «без исполнителя»)."""
+    assignment = (
+        CompanyAssignment.objects.filter(company_id=company_id, starts_at__lte=now)
+        .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
+        .select_related("operator")
+        .first()
+    )
+    if assignment is None:
+        return None
+    operator = assignment.operator
+    substitution = (
+        Substitution.objects.filter(absent=operator, starts_at__lte=now, ends_at__gt=now)
+        .select_related("substitute")
+        .first()
+    )
+    chosen = substitution.substitute if substitution else operator
+    return None if chosen.is_blocked else chosen
 
 
 def _locked(ticket_id: UUID) -> Ticket:
