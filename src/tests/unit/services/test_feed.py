@@ -141,3 +141,29 @@ def test_failures_only_keeps_failed_events_and_the_session_identity() -> None:
     assert shown_events(session, failures_only=True) == [failed]
     assert shown_events(session, failures_only=False) == session.events
     assert session.id == login.event_id
+
+
+def test_server_event_prefers_a_live_platform_session_over_an_older_platformless_one() -> None:
+    # Ревью #83, случай A: отказ без сессии, потом вход web, потом сбой — сбой в web-сессии.
+    denied, login, failed = Ev("permission_denied", 0, None), Ev("user_login", 5), Ev(
+        "action_failed", 6, None)  # fmt: skip
+
+    found = sessions([denied, login, failed])
+
+    assert [s.events for s in found] == [[login, failed], [denied]]
+
+
+def test_stale_platformless_session_does_not_take_events_of_a_live_one() -> None:
+    # Случай B: сессия без платформы протухла, web живая — сбой в web, третьей сессии нет.
+    denied, login, failed = Ev("permission_denied", 0, None), Ev("user_login", 40), Ev(
+        "action_failed", 41, None)  # fmt: skip
+
+    found = sessions([denied, login, failed])
+
+    assert [s.events for s in found] == [[login, failed], [denied]]
+
+
+def test_platformless_session_keeps_taking_server_events_while_alive() -> None:
+    first, second = Ev("permission_denied", 0, None), Ev("action_failed", 10, None)
+
+    assert [s.events for s in sessions([first, second])] == [[first, second]]

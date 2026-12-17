@@ -89,9 +89,13 @@ def sessions[T: SessionEvent](events: Iterable[T]) -> list[Session[T]]:
     open_sessions: dict[str | None, Session[T]] = {}
     for event in ordered:
         key = event.platform
-        current = open_sessions.get(key)
-        if key is None and current is None:
-            current = _latest_open(open_sessions, event.occurred_at)
+        # Серверное событие — в последнюю живую сессию любой платформы, включая сессию без
+        # платформы (ревью #83); своя платформа — в свою сессию.
+        current = (
+            _latest_open(open_sessions, event.occurred_at)
+            if key is None
+            else open_sessions.get(key)
+        )
         stale = current is not None and event.occurred_at - current.last_at > IDLE_GAP
         if current is None or stale or event.type == USER_LOGIN:
             current = Session(platform=key)
