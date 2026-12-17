@@ -121,6 +121,7 @@ def test_command_refuses_unknown_role() -> None:
     "make_dangerous",
     [
         lambda r: sql(f'ALTER ROLE "{r}" SUPERUSER'),
+        lambda r: sql(f'ALTER ROLE "{r}" CREATEROLE'),
         lambda r: sql(f'GRANT "{sql("SELECT current_user")[0]}" TO "{r}"'),
         lambda r: sql(f'GRANT CREATE ON SCHEMA public TO "{r}"'),
         lambda r: (
@@ -128,7 +129,7 @@ def test_command_refuses_unknown_role() -> None:
             sql(f'ALTER TABLE support_owned OWNER TO "{r}"'),
         ),
     ],
-    ids=["superuser", "member-of-owner", "create-on-schema", "owns-a-table"],
+    ids=["superuser", "createrole", "member-of-owner", "create-on-schema", "owns-a-table"],
 )
 def test_command_refuses_role_that_could_lift_the_protection(
     app_role: str, make_dangerous: Callable[[str], Any]

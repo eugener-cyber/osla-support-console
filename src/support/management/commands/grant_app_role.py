@@ -68,14 +68,14 @@ class Command(BaseCommand):
 
     @staticmethod
     def _check_role(cursor: Any, role: str, schema: str, owner: str) -> None:
-        cursor.execute("SELECT rolsuper FROM pg_roles WHERE rolname = %s", [role])
+        cursor.execute("SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = %s", [role])
         found = cursor.fetchone()
         if found is None:
             raise CommandError(f"Роли {role} нет в БД")
         cursor.execute("SELECT pg_has_role(%s, %s, 'MEMBER')", [role, owner])
         if role == owner or found[0] or cursor.fetchone()[0]:
             raise CommandError(
-                f"Роль {role} — владелец таблиц, член его роли или суперпользователь: она может снять триггеры журнала"
+                f"Роль {role} — владелец таблиц, член его роли, суперпользователь или может создавать роли: она может снять триггеры журнала"
             )
         cursor.execute(
             "SELECT count(*) FROM pg_tables WHERE schemaname = %s AND tableowner = %s",
