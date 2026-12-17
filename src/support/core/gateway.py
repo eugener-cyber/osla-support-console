@@ -221,20 +221,21 @@ class CoreGateway:
         raw = self._call(c, f"{c.v1_user_url}{user_id}/")
         return None if raw is None else _user(raw)
 
-    def users(self, page_size: int = USERS_PAGE_SIZE) -> Iterator[CoreUser]:
+    def users(self, page_size: int | None = None) -> Iterator[CoreUser]:
         """Все пользователи Core постранично.
 
         Полный проход — пока у ``user/`` нет фильтра по компании (C2, задача WP4b). Когда фильтр
         появится, проход заменяется запросом по компаниям консоли.
         """
         c = self._connector(AsuCoreUserConnector)
+        limit = page_size or USERS_PAGE_SIZE
         offset = 0
         while True:
             page = _Fields(
                 self._call(
                     c,
                     c.v1_user_url,
-                    {"limit": page_size, "offset": offset, "ordering": "created_at"},
+                    {"limit": limit, "offset": offset, "ordering": "created_at"},
                 ),
                 "user/",
             )
