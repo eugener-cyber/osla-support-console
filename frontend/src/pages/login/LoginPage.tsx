@@ -28,7 +28,7 @@ export function LoginPage() {
       <h1>Консоль поддержки OSLA</h1>
       {reason !== null && (
         <p role="alert" className={styles.error}>
-          {DENIAL_TEXT[reason] ?? UNKNOWN}
+          {Object.hasOwn(DENIAL_TEXT, reason) ? DENIAL_TEXT[reason] : UNKNOWN}
         </p>
       )}
       <a className={styles.button} href="/auth/yandex/login/">

@@ -43,8 +43,14 @@ function message(error: FetchBaseQueryError): string {
     return 'Сервер консоли недоступен';
   }
   const data = error.data as { detail?: unknown } | null | undefined;
-  if (data && typeof data.detail === 'string') {
-    return data.detail;
+  const detail = data && typeof data.detail === 'string' ? data.detail : null;
+  // Отказ CSRF сервер присылает как 403 {"detail": "CSRF: …"} (StaffSessionAuthentication):
+  // чаще всего это устаревший токен в долго открытой вкладке (ревью #78, #79).
+  if (error.status === 403 && detail?.startsWith('CSRF') === true) {
+    return 'Сессия устарела: обновите страницу и повторите';
+  }
+  if (detail !== null) {
+    return detail;
   }
   return error.status === 403 ? 'Недостаточно прав' : `Ошибка сервера (${String(error.status)})`;
 }

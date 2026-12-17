@@ -4,6 +4,9 @@
 
 ## Запуск
 
+Один раз перед первым запуском поставьте зависимости фронтенда: `cd frontend && npm ci`. Без
+`frontend/node_modules` `make stand-up` не соберёт консоль.
+
 ```bash
 make stand-up      # Postgres и Redis (готовые контейнеры переиспользуются), база support_stand,
                    # заглушки ASU, загрузка компаний и календаря, API, worker и beat

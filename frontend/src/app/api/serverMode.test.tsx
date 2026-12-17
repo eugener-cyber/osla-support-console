@@ -216,5 +216,19 @@ describe('консоль на настоящем API', () => {
     const denied = await store.dispatch(consoleApi.endpoints.getTicket.initiate('t2'));
     expect(down.error).toEqual({ status: 503, message: 'Сервер консоли недоступен' });
     expect(denied.error).toEqual({ status: 403, message: 'Недостаточно прав' });
+    // Тело — как у сервера: support/api/authentication.py, PermissionDenied(f"CSRF: {reason}").
+    serve({
+      'POST /api/v1/companies/c/notes/': {
+        status: 403,
+        body: { detail: 'CSRF: CSRF token missing.' },
+      },
+    });
+    const stale = await store.dispatch(
+      consoleApi.endpoints.addNote.initiate({ companyId: 'c', text: 'N' }),
+    );
+    expect(stale.error).toEqual({
+      status: 403,
+      message: 'Сессия устарела: обновите страницу и повторите',
+    });
   });
 });
