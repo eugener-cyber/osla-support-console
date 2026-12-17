@@ -7,7 +7,8 @@ readme = "README.md"
 package-mode = false
 
 [tool.poetry.dependencies]
-python = "~3.14"
+python = "3.14"
+asu-s-sdk = {version = "0.3.19", source = "gitlab-pypi"}
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0"
@@ -17,6 +18,14 @@ black = "^25.12"
 isort = "^7.0"
 mypy = "^1.19"
 pre-commit = "^4.5"
+pytest-django = "^4.14.0"
+django-stubs = {version = "~6.0", extras = ["compatible-mypy"]}
+djangorestframework-stubs = "~3.18.0"
+
+[[tool.poetry.source]]
+name = "gitlab-pypi"
+url = "https://git.osla.ru/api/v4/projects/27/packages/pypi/simple"
+priority = "supplemental"
 
 [build-system]
 requires = ["poetry-core>=2.0"]
@@ -41,6 +50,11 @@ disallow_untyped_defs = true
 [[tool.mypy.overrides]]
 module = ["support.services.*"]
 strict = true
+
+# SDK ASU поставляется без аннотаций типов (ADR-0006).
+[[tool.mypy.overrides]]
+module = ["asu_s_sdk", "asu_s_sdk.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["src/tests"]

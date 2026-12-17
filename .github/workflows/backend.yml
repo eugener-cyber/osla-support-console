@@ -16,9 +16,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          # Ровно 3.14.0: так требует asu-s-sdk 0.3.19 и так работают сервисы ASU (ADR-0006).
+          python-version: "3.14.0"
       - name: Install Poetry
         run: pipx install "poetry==2.5.3"
+      - name: Configure ASU package registry
+        env:
+          ASU_PYPI_USERNAME: ${{ secrets.ASU_PYPI_USERNAME }}
+          ASU_PYPI_TOKEN: ${{ secrets.ASU_PYPI_TOKEN }}
+        run: poetry config http-basic.gitlab-pypi "$ASU_PYPI_USERNAME" "$ASU_PYPI_TOKEN"
       - name: Install dependencies
         run: poetry install --no-root
       - name: Check
