@@ -17,6 +17,7 @@ from support.services.business_time import (
     WorkSchedule,
     deadline,
     elapsed_working_minutes,
+    is_working_moment,
 )
 from tests.unit.services.helpers import NoOffset, exactly
 
@@ -281,3 +282,27 @@ def test_fully_shortened_day_is_not_a_working_day(shortened: int) -> None:
 def test_days_from_exactly_closing_time_start_next_morning() -> None:
     # Обращение в 19:00 ровно — уже нерабочее время: отсчёт с 10:00 следующего дня.
     assert due(at(12, 14, 19), WorkingDays(1)) == at(12, 16, 10)
+
+
+@pytest.mark.parametrize(
+    ("moment", "expected"),
+    [
+        (datetime(2026, 12, 14, 10, tzinfo=MSK), True),  # начало дня
+        (datetime(2026, 12, 14, 18, 59, tzinfo=MSK), True),
+        (datetime(2026, 12, 14, 19, tzinfo=MSK), False),  # конец дня — уже нерабочее
+        (datetime(2026, 12, 14, 9, 59, tzinfo=MSK), False),
+        (datetime(2026, 12, 13, 12, tzinfo=MSK), False),  # воскресенье
+        (datetime(2026, 12, 19, 12, tzinfo=MSK), True),  # рабочая суббота
+        (datetime(2026, 12, 31, 18, 30, tzinfo=MSK), False),  # сокращённый день
+        (datetime(2026, 12, 14, 7, tzinfo=UTC), True),  # 10:00 МСК
+    ],
+)
+def test_is_working_moment(moment: datetime, expected: bool) -> None:
+    assert is_working_moment(moment, SCHEDULE, FakeCalendar()) is expected
+
+
+def test_is_working_moment_needs_the_calendar_and_a_timezone() -> None:
+    with pytest.raises(CalendarGapError):
+        is_working_moment(datetime(2030, 1, 1, 12, tzinfo=MSK), SCHEDULE, FakeCalendar())
+    with pytest.raises(ValueError, match="часовым поясом"):
+        is_working_moment(datetime(2026, 12, 14, 12), SCHEDULE, FakeCalendar())

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -14,7 +14,15 @@ from django.db import IntegrityError, connection, transaction
 from django.test.utils import CaptureQueriesContext
 
 from support import tickets
-from support.models import ClientCompany, ClientUser, StaffMember, Ticket, TicketMessage
+from support.models import (
+    CalendarDayCopy,
+    CalendarYear,
+    ClientCompany,
+    ClientUser,
+    StaffMember,
+    Ticket,
+    TicketMessage,
+)
 from support.services.tickets import CLOSE_REASONS, TicketRuleError, TicketStatus, TicketType
 from support.services.visibility import StaffRole
 
@@ -206,12 +214,13 @@ def test_type_change_recomputes_due_until_first_response(
 @pytest.mark.parametrize(
     "action",
     [
-        lambda t, u, o: tickets.change_status(t.id, S.IN_PROGRESS, None),
+        lambda t, u, o: tickets.change_status(t.id, S.CLOSED, REASON),
         lambda t, u, o: tickets.change_type(t.id, TicketType.BLOCKING, lambda *_: None),
         lambda t, u, o: tickets.operator_reply(t.id, o, "Смотрим"),
         lambda t, u, o: tickets.user_reply(t.id, u, "Жду"),
+        lambda t, u, o: tickets.rate(t.id, u, 5),
     ],
-    ids=["status", "type", "operator-reply", "user-reply"],
+    ids=["status", "type", "operator-reply", "user-reply", "rate"],
 )
 def test_every_action_reads_the_ticket_for_update(
     make_ticket: Callable[..., Ticket],
@@ -219,7 +228,7 @@ def test_every_action_reads_the_ticket_for_update(
     operator: StaffMember,
     action: Callable[[Ticket, ClientUser, StaffMember], object],
 ) -> None:
-    ticket = make_ticket()
+    ticket = make_ticket(status=S.RESOLVED, close_reason=REASON)
 
     with CaptureQueriesContext(connection) as queries:
         action(ticket, author, operator)
@@ -229,6 +238,7 @@ def test_every_action_reads_the_ticket_for_update(
 
 
 def test_app_role_can_create_tickets(make_ticket: Callable[..., Ticket]) -> None:
+    """И копировать календарь: таблицы 0006 тоже под правами роли приложения."""
     role = f"support_app_{uuid4().hex[:8]}"
     with connection.cursor() as cursor:
         cursor.execute(f'CREATE ROLE "{role}" NOLOGIN')
@@ -238,6 +248,8 @@ def test_app_role_can_create_tickets(make_ticket: Callable[..., Ticket]) -> None
         cursor.execute(f'SET LOCAL ROLE "{role}"')
         ticket = make_ticket()
         TicketMessage.objects.create(ticket=ticket, sender="system", text="Автоответ")
+        CalendarYear.objects.create(year=2027, calendar_id=uuid4(), version=1)
+        CalendarDayCopy.objects.create(day=date(2027, 1, 1), is_working=False)
         cursor.execute("RESET ROLE")
 
     assert Ticket.objects.count() == 1

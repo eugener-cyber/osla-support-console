@@ -189,6 +189,17 @@ def _days_deadline(clock: _Clock, start: datetime, days: int) -> datetime:
     return min(max(same_hour, target.start), target.end)
 
 
+def is_working_moment(
+    value: datetime, schedule: WorkSchedule, calendar: ProductionCalendar
+) -> bool:
+    """Идёт ли рабочее время службы в момент ``value`` (конец рабочего окна — уже нерабочее)."""
+    _check_aware(value, "value")
+    clock = _Clock(schedule, calendar)
+    local = clock.local(value)
+    window = clock.window(local.date())
+    return window is not None and window.start <= local < window.end
+
+
 def elapsed_working_minutes(
     start: datetime, end: datetime, schedule: WorkSchedule, calendar: ProductionCalendar
 ) -> int:

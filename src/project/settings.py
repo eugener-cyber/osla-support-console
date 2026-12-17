@@ -8,10 +8,14 @@ from __future__ import annotations
 
 import os
 import tomllib
+from datetime import time
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
+
+from support.services.business_time import WorkSchedule
 
 SRC_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = SRC_DIR.parent
@@ -108,6 +112,25 @@ REDIS_HOST = _require("REDIS_HOST")
 # Внутренний API Core (WP4): адрес и пользователь для обязательного заголовка X-User-Id.
 ASU_S_CORE_HOST = _require("ASU_S_CORE_HOST")
 CORE_SERVICE_USER_ID = _require("CORE_SERVICE_USER_ID")
+# Внутренний API CATALOG (WP8): производственный календарь для нормативов.
+ASU_S_CATALOG_HOST = _require("ASU_S_CATALOG_HOST")
+
+
+def _schedule() -> WorkSchedule:
+    """Рабочие часы службы. До экрана настроек (#21) — из окружения (ADR-0009)."""
+    try:
+        return WorkSchedule(
+            timezone=ZoneInfo(_require("SUPPORT_TZ")),
+            day_start=time.fromisoformat(_require("SUPPORT_DAY_START")),
+            day_end=time.fromisoformat(_require("SUPPORT_DAY_END")),
+        )
+    except ZoneInfoNotFoundError:
+        raise ImproperlyConfigured("SUPPORT_TZ: неизвестный часовой пояс") from None
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"Рабочие часы службы: {exc}") from None
+
+
+SUPPORT_SCHEDULE = _schedule()
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
@@ -162,6 +185,11 @@ CELERY_BEAT_SCHEDULE = {
     "clear_asu_webhook_task": {
         "task": "asu_s_sdk.django.webhooks.tasks.clear_asu_webhook_task",
         "schedule": crontab(hour=3, minute=0),
+    },
+    # Копия производственного календаря (ADR-0009). 01:00 UTC — 04:00 МСК.
+    "sync_calendar_task": {
+        "task": "support.tasks.sync_calendar_task",
+        "schedule": crontab(hour=1, minute=0),
     },
 }
 

@@ -7,13 +7,23 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
+from django.conf import settings
 from django.db import transaction
 
-from support.models import ClientUser, StaffMember, Ticket, TicketMessage
+from support.catalog.calendar import StoredCalendar
+from support.models import ClientCompany, ClientUser, StaffMember, Ticket, TicketMessage
+from support.services.business_time import (
+    CalendarGapError,
+    ProductionCalendar,
+    WorkSchedule,
+    is_working_moment,
+)
 from support.services.tickets import (
     TicketRuleError,
     TicketStatus,
@@ -21,11 +31,69 @@ from support.services.tickets import (
     check_operator_transition,
     check_rating,
     due_after_type_change,
+    first_response_due,
     operator_reply_status,
     user_reply_outcome,
 )
 
+logger = logging.getLogger(__name__)
+
 type DueFor = Callable[[TicketType, datetime], datetime | None]
+
+
+def due_for(
+    schedule: WorkSchedule | None = None, calendar: ProductionCalendar | None = None
+) -> DueFor:
+    """Срок первого ответа по графику службы и копии производственного календаря."""
+    schedule = schedule or settings.SUPPORT_SCHEDULE
+    calendar = calendar or StoredCalendar()
+    return lambda ticket_type, created_at: first_response_due(
+        ticket_type, created_at, schedule, calendar
+    )
+
+
+def open_ticket(
+    *,
+    company: ClientCompany,
+    author: ClientUser,
+    subject: str,
+    ticket_type: TicketType,
+    text: str,
+    context: dict[str, Any],
+    schedule: WorkSchedule | None = None,
+    calendar: ProductionCalendar | None = None,
+) -> Ticket:
+    """Создать обращение с первым сообщением автора, сроком первого ответа и ночной отметкой.
+
+    Нет календаря на нужные даты — обращение всё равно создаётся: срок пустой («не рассчитан»),
+    в журнал приложения — номер обращения, без текста и персональных данных.
+    """
+    schedule = schedule or settings.SUPPORT_SCHEDULE
+    calendar = calendar or StoredCalendar()
+    with transaction.atomic():
+        ticket = Ticket.objects.create(
+            company=company, author=author, subject=subject, type=ticket_type, context=context
+        )
+        TicketMessage.objects.create(
+            ticket=ticket, sender=TicketMessage.Sender.USER, user=author, text=text
+        )
+        ticket.first_response_due_at = first_response_due(
+            ticket_type, ticket.created_at, schedule, calendar
+        )
+        try:
+            ticket.arrived_after_hours = not is_working_moment(
+                ticket.created_at, schedule, calendar
+            )
+        except CalendarGapError:
+            ticket.arrived_after_hours = False
+        if ticket.first_response_due_at is None:
+            logger.error(
+                "Срок первого ответа не рассчитан: нет производственного календаря "
+                "(обращение №%s)",
+                ticket.number,
+            )
+        ticket.save(update_fields=["first_response_due_at", "arrived_after_hours", "updated_at"])
+        return ticket
 
 
 def _locked(ticket_id: UUID) -> Ticket:

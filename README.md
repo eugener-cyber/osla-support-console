@@ -4,7 +4,7 @@
 
 - Разработка по двухагентной схеме: план каждого пакета работ утверждается до кода, каждый PR проверяет независимый Проверяющий, merge делает Проверяющий.
 - Развёртывание на ASU выполняют разработчики ASU.
-- Правила работы: [CONTRIBUTING.md](CONTRIBUTING.md). Решения: [ADR-0001](docs/adr/0001-repo-and-service-structure.md), [ADR-0002](docs/adr/0002-staff-roles-and-yandex-login.md), [ADR-0003](docs/adr/0003-access-audit-log.md), [ADR-0007](docs/adr/0007-core-data-copy.md), [ADR-0008](docs/adr/0008-event-intake.md), [ADR-0005](docs/adr/0005-frontend-location.md), [ADR-0006](docs/adr/0006-asu-sdk-dependency.md).
+- Правила работы: [CONTRIBUTING.md](CONTRIBUTING.md). Решения: [ADR-0001](docs/adr/0001-repo-and-service-structure.md), [ADR-0002](docs/adr/0002-staff-roles-and-yandex-login.md), [ADR-0003](docs/adr/0003-access-audit-log.md), [ADR-0007](docs/adr/0007-core-data-copy.md), [ADR-0008](docs/adr/0008-event-intake.md), [ADR-0009](docs/adr/0009-business-hours-and-calendar.md), [ADR-0005](docs/adr/0005-frontend-location.md), [ADR-0006](docs/adr/0006-asu-sdk-dependency.md).
 
 ## Зависимости сервиса
 
