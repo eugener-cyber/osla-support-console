@@ -146,6 +146,12 @@ YANDEX_360_HOST = _yandex_host("YANDEX_360_HOST", "https://cloud-api.yandex.net"
 # Переключатель Архитектора 17.12.2026: вход вне рабочих часов (по умолчанию разрешён).
 STAFF_LOGIN_OUTSIDE_HOURS = _flag("STAFF_LOGIN_OUTSIDE_HOURS", default=True)
 
+# Срок хранения событий продукта, дней (ADR-0011; решение Архитектора 17.12.2026 — 90).
+_retention = os.environ.get("PRODUCT_EVENT_RETENTION_DAYS", "90").strip()
+if not _retention.isdigit() or int(_retention) < 1:
+    raise ImproperlyConfigured("PRODUCT_EVENT_RETENTION_DAYS: целое число дней, не меньше 1")
+PRODUCT_EVENT_RETENTION_DAYS = int(_retention)
+
 # Сессия консоли: кука только для HTTP, по HTTPS, без отправки с чужих сайтов (ADR-0002).
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_NAME = "osla_console_session"
@@ -242,6 +248,10 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(minute="*/5"),
     },
     # Просроченные сессии консоли. 02:00 UTC — 05:00 МСК.
+    "delete_expired_events_task": {
+        "task": "support.tasks.delete_expired_events_task",
+        "schedule": crontab(hour=2, minute=30),
+    },
     "clear_sessions_task": {
         "task": "support.tasks.clear_sessions_task",
         "schedule": crontab(hour=2, minute=0),

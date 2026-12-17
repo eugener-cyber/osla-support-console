@@ -169,7 +169,7 @@ def test_failure_rolls_back_so_a_retry_processes_the_event(core: FakeCore) -> No
             "обязательное поле отсутствует",
         ),
         (changed("CompanyUser", str(uuid4())), "user_id: обязателен"),
-        ({"type": "user_login", "data": {}}, "not found"),
+        ({"type": "task_created", "data": {}}, "not found"),
         (
             {"type": "WEBHOOK_SUBSCRIPTION", "data": {"source": "TASK", "model": "task"}},
             "TASK.task",

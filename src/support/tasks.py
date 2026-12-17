@@ -51,3 +51,11 @@ __all__ = [
     "sync_calendar_task",
     "sync_yandex360_task",
 ]
+
+
+@shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
+def delete_expired_events_task() -> int:
+    """Удалить события продукта старше срока хранения (ADR-0011)."""
+    from support.product_events.store import delete_expired
+
+    return delete_expired(timezone.now())

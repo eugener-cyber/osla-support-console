@@ -6,17 +6,22 @@ ERROR, и событие можно обработать повторно ком
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from uuid import UUID
 
 from asu_s_sdk.django.webhooks.services.handlers.abstract import AbstractWebhookEventHandler
 from asu_s_sdk.django.webhooks.services.registry import register_webhook_event_handler
 from django.db import transaction
+from django.utils import timezone
 
 from support.core.gateway import CoreGateway
 from support.core.sync import CoreModel, refresh, refresh_company
 from support.models import ProcessedEvent
-from support.services.events import EntityChanged, EventType, parse_event
+from support.product_events.store import PRODUCT_TYPES, store_event
+from support.services.events import EntityChanged, EventType, EventValidationError, parse_event
+
+logger = logging.getLogger(__name__)
 
 # Обработчик держит транзакцию на время запроса в Core: таймаут короче штатных 30 с SDK.
 CORE_TIMEOUT_SECONDS = 10
@@ -74,3 +79,22 @@ class SubscriptionHandler(AbstractWebhookEventHandler):  # type: ignore[misc]
         except ValueError:
             raise WebhookPayloadError("data.id: ожидался UUID") from None
         refresh_company(company_id, _gateway())
+
+
+@register_webhook_event_handler(tuple(t.value for t in PRODUCT_TYPES))
+class ProductEventHandler(AbstractWebhookEventHandler):  # type: ignore[misc]
+    """Событие продукта: разобрать по контракту и сохранить (ADR-0011).
+
+    Событие не по контракту — исключение: SDK ставит ему ERROR с причиной (поле, без
+    значения), консоль пишет предупреждение в журнал приложения. В базу не попадает ничего.
+    """
+
+    type_name: str
+    data: dict[str, Any]
+
+    def handle(self) -> None:
+        try:
+            store_event(self.type_name, self.data, now=timezone.now())
+        except EventValidationError as error:
+            logger.warning("Событие %s отклонено: %s", self.type_name, error)
+            raise
