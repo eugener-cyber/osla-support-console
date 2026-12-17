@@ -18,6 +18,17 @@
 - **Python — ровно 3.14.0** в `pyproject.toml` (`python = "3.14"`) и в CI. Это совпадает со средой ASU, куда сервис будет развёрнут.
 - **Типы.** SDK без аннотаций: для `asu_s_sdk.*` в mypy включён `ignore_missing_imports`. Код консоли проверяется как раньше, `support.services.*` — в режиме strict.
 - **Схема API и документация** (`/api/v1/schema/`, `/api/docs/`) доступны только с токеном, как остальные эндпоинты сервиса. Без токена открыты только `/health/` и `/ready/`. Схема описывает внутреннее устройство консоли, поэтому без входа её не раздаём.
+- **Настройки только из окружения** (`cfg/example.env`), секретов по умолчанию нет. Без обязательной переменной сервис не стартует. Вне `local`/`test`/`dev` ключ `DJANGO_SECRET_KEY` — не короче 32 символов: правило ASU из описания переменных ASU-S-CHAT, где в legacy `dev` общий ключ может быть любой непустой. `DEBUG=true` запрещён везде, кроме `local`/`test`.
+- **Аутентификация** — `AsuJWTAuthentication` из SDK: JWT подписан общим `DJANGO_SECRET_KEY` ASU (HS256), пользователь собирается из полезной нагрузки токена, запросов в CORE нет. Без токена и с чужой подписью — 401.
+- **Драйверы.** Postgres — `psycopg` 3, Redis — `redis`: SDK их не объявляет, а шаблон ASU не называет. Если в сервисах ASU принят другой драйвер, меняем по их требованию.
+- **Безопасность для `manage.py check --deploy`.** Сервис стоит за ingress ASU, который завершает TLS:
+  - `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` — схема запроса берётся из заголовка ingress;
+  - `SECURE_SSL_REDIRECT = False` везде, `security.W008` заглушено: HTTPS для внешних клиентов обеспечивает ingress ASU, а сервисы ASU и пробы Kubernetes ходят к сервису внутри кластера по HTTP (`http://asu-…-main`). Редирект на `https://` внутри кластера ломает эти вызовы — TLS там нет. Так же настроены остальные сервисы ASU;
+  - `SECURE_HSTS_SECONDS = 31536000` и `SECURE_HSTS_INCLUDE_SUBDOMAINS` — вне `local`/`test`;
+  - `SECURE_CONTENT_TYPE_NOSNIFF`, `X_FRAME_OPTIONS = "DENY"`;
+  - `CsrfViewMiddleware` и `CSRF_COOKIE_SECURE` — API на JWT в них не нуждается, но они закрывают будущие формы на куках; сессий нет.
+  - Кроме W008, заглушено `security.W021` (HSTS preload): включение домена в список preload браузеров решает владелец домена ASU, а не отдельный сервис.
+  - `security.W009` не заглушено: если общий ключ ASU короче 50 символов, Django предупредит об этом при `check --deploy`.
 
 ## Альтернативы
 

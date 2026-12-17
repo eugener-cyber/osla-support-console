@@ -13,6 +13,22 @@ jobs:
   backend-check:
     # Сборка Python 3.14.0 у setup-python есть для Ubuntu 22.04 и 24.04, но не для 26.04 (ADR-0006).
     runs-on: ubuntu-24.04
+    # Те же образы и учётные данные-заглушки, что в cfg/test.env и `make services`.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: support
+          POSTGRES_PASSWORD: support-local-only
+          POSTGRES_DB: support
+        ports: ["127.0.0.1:5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U support" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["127.0.0.1:6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0

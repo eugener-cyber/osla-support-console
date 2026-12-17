@@ -9,6 +9,8 @@ package-mode = false
 [tool.poetry.dependencies]
 python = "3.14"
 asu-s-sdk = {version = "0.3.19", source = "gitlab-pypi"}
+psycopg = {version = "^3.2", extras = ["binary"]}
+redis = "^8.2.1"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0"
@@ -51,18 +53,19 @@ disallow_untyped_defs = true
 module = ["support.services.*"]
 strict = true
 
-# SDK ASU поставляется без аннотаций типов (ADR-0006).
+# SDK ASU и Celery поставляются без аннотаций типов (ADR-0006).
 [[tool.mypy.overrides]]
-module = ["asu_s_sdk", "asu_s_sdk.*"]
+module = ["asu_s_sdk.*", "celery"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["src/tests"]
 pythonpath = ["src"]
 addopts = "--strict-markers"
+DJANGO_SETTINGS_MODULE = "project.settings"
 
 [tool.coverage.run]
-source = ["src/support"]
+source = ["src/support", "src/project"]
 branch = true
 
 [tool.coverage.report]
