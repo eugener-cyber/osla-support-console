@@ -44,6 +44,7 @@ def _calendar(raw: object) -> CatalogCalendar:
         country_code=f.text("country_code"),
         region_code=f.text("region_code"),
         company_id=f.optional_uuid("company_id"),
+        organization_id=f.optional_uuid("organization_id"),
         is_active=f.flag("is_active"),
     )
 

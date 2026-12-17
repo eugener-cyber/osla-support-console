@@ -13,7 +13,7 @@ from support.services.production_calendar import CatalogCalendar, pick_calendar,
 
 BASE = CatalogCalendar(
     id=uuid4(), year=2027, version=1, country_code="RU", region_code="", company_id=None,
-    is_active=True,
+    organization_id=None, is_active=True,
 )  # fmt: skip
 
 
@@ -27,6 +27,7 @@ def test_pick_the_general_active_calendar_of_the_year_newest_version() -> None:
         replace(BASE, id=uuid4(), version=9, region_code="77"),
         replace(BASE, id=uuid4(), version=9, country_code="BY"),
         replace(BASE, id=uuid4(), version=9, company_id=uuid4()),
+        replace(BASE, id=uuid4(), version=9, organization_id=uuid4()),
     ]
 
     assert pick_calendar(others, 2027) == newest

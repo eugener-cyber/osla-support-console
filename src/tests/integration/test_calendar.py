@@ -108,6 +108,7 @@ def test_gateway_reads_pages(catalog: FakeCatalog, mocker: MockerFixture) -> Non
         ({"version": True}, "version: ожидалось целое"),
         ({"company_id": "x"}, "company_id: ожидался UUID"),
         ({"is_active": "yes"}, "is_active: ожидалось true/false"),
+        ({"organization_id": 5}, "organization_id: ожидалась строка"),
     ],
 )
 def test_gateway_checks_calendar_fields(
@@ -133,6 +134,14 @@ def test_gateway_checks_exceptions(catalog: FakeCatalog) -> None:
     catalog.exception(cal, date(2027, 1, 1), 480)
     with pytest.raises(CatalogContractError, match="повторяется"):
         gateway.exceptions(parsed)
+
+
+def test_bad_exception_is_a_contract_error(catalog: FakeCatalog) -> None:
+    cal = catalog.calendar(2027)
+    catalog.exception(cal, date(2026, 12, 31), 0)
+
+    with pytest.raises(CatalogContractError, match="calendar_exception: исключение 2026-12-31"):
+        sync_calendar(date(2027, 3, 1), catalog.gateway())
 
 
 def test_gateway_failure(catalog: FakeCatalog) -> None:

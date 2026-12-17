@@ -30,11 +30,13 @@ class CatalogCalendar:
     country_code: str
     region_code: str
     company_id: UUID | None
+    organization_id: UUID | None
     is_active: bool
 
 
 def pick_calendar(candidates: Iterable[CatalogCalendar], year: int) -> CatalogCalendar | None:
-    """Общий российский календарь на год: действующий, без региона и компании, старшая версия."""
+    """Общий российский календарь на год: действующий, без региона, компании и организации,
+    старшая версия."""
     suitable = [
         c
         for c in candidates
@@ -43,6 +45,7 @@ def pick_calendar(candidates: Iterable[CatalogCalendar], year: int) -> CatalogCa
         and c.country_code == COUNTRY
         and not c.region_code
         and c.company_id is None
+        and c.organization_id is None
     ]
     return max(suitable, key=lambda c: c.version, default=None)
 
