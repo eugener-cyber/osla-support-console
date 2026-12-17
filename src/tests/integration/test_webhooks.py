@@ -22,14 +22,14 @@ from support.models import AuditAction, AuditEntry, ClientCompany, ClientUser, P
 from support.webhooks.handlers import CORE_TIMEOUT_SECONDS, _gateway
 from support.webhooks.views import SafeWebhookEventView
 from tests.integration.fake_core import FakeCore, company, user
+from tests.integration.webhook_client import (  # noqa: F401  # фикстура queued
+    URL,
+    deliver,
+    queued,
+    token,
+)
 
 pytestmark = pytest.mark.django_db
-
-URL = "/api/internal/v1/webhooks/events/"
-
-
-def token() -> str:
-    return f"Token {encrypt(settings.SECRET_KEY)}"
 
 
 @pytest.fixture
@@ -37,12 +37,6 @@ def core(mocker: MockerFixture) -> FakeCore:
     fake = FakeCore()
     mocker.patch("support.webhooks.handlers._gateway", side_effect=fake.gateway)
     return fake
-
-
-@pytest.fixture
-def queued(mocker: MockerFixture) -> Any:
-    """Celery в тестах не нужен: задачу обработки вызывает сам тест."""
-    return mocker.patch("asu_s_sdk.django.webhooks.api.v1.views.event.handle_asu_webhook_task")
 
 
 def changed(model: str, object_id: str, **over: Any) -> dict[str, Any]:
@@ -59,16 +53,6 @@ def changed(model: str, object_id: str, **over: Any) -> dict[str, Any]:
         "user_id": None,
     } | over
     return {"type": "entity_changed", "data": data}
-
-
-def deliver(body: dict[str, Any]) -> WebhookEvent:
-    """Принять вебхук через API и обработать его, как это сделал бы Celery."""
-    response = APIClient().post(URL, body, format="json", headers={"Authorization": token()})
-    assert response.status_code == 200
-    event = WebhookEvent.objects.latest("created_at")
-    handle_asu_webhook_task(str(event.id))
-    event.refresh_from_db()
-    return event
 
 
 # --- точка приёма ----------------------------------------------------------------------------
