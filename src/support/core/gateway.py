@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -18,7 +18,7 @@ from asu_s_sdk.connectors.asu_s.core.organization import AsuCoreOrganizationConn
 from asu_s_sdk.connectors.asu_s.core.user import AsuCoreUserConnector
 from django.conf import settings
 
-from support.asu_gateway import AsuGateway, ServiceUnavailable
+from support.asu_gateway import AsuGateway, ContractError, Fields, ServiceUnavailable
 
 # Размер страницы при полном проходе по пользователям (core_sync).
 USERS_PAGE_SIZE = 200
@@ -28,7 +28,7 @@ class CoreUnavailable(ServiceUnavailable):
     """Core не ответил или ответил ошибкой: копию менять нельзя, повторить позже."""
 
 
-class CoreContractError(Exception):
+class CoreContractError(ContractError):
     """Ответ Core не совпал с ожидаемой схемой."""
 
 
@@ -64,61 +64,8 @@ class CoreUser:
     memberships: tuple[CoreMembership, ...]
 
 
-class _Fields:
-    """Строгое чтение полей объекта ответа; ``where`` — путь для сообщения об ошибке."""
-
-    def __init__(self, raw: object, where: str) -> None:
-        if not isinstance(raw, Mapping):
-            raise CoreContractError(f"{where}: ожидался объект")
-        self.raw, self.where = raw, where
-
-    def _get(self, name: str) -> object:
-        if name not in self.raw:
-            raise CoreContractError(f"{self.where}.{name}: поле отсутствует")
-        return self.raw[name]
-
-    def text(self, name: str) -> str:
-        value = self._get(name)
-        if not isinstance(value, str):
-            raise CoreContractError(f"{self.where}.{name}: ожидалась строка")
-        return value
-
-    def optional_text(self, name: str) -> str | None:
-        return None if self._get(name) is None else self.text(name)
-
-    def flag(self, name: str) -> bool:
-        value = self._get(name)
-        if not isinstance(value, bool):
-            raise CoreContractError(f"{self.where}.{name}: ожидалось true/false")
-        return value
-
-    def uuid(self, name: str) -> UUID:
-        try:
-            return UUID(self.text(name))
-        except ValueError:
-            raise CoreContractError(f"{self.where}.{name}: ожидался UUID") from None
-
-    def optional_uuid(self, name: str) -> UUID | None:
-        return None if self._get(name) is None else self.uuid(name)
-
-    def moment(self, name: str) -> datetime:
-        try:
-            value = datetime.fromisoformat(self.text(name))
-        except ValueError:
-            raise CoreContractError(f"{self.where}.{name}: ожидалась дата ISO 8601") from None
-        if value.utcoffset() is None:
-            raise CoreContractError(f"{self.where}.{name}: дата без часового пояса")
-        return value
-
-    def items(self, name: str) -> list[object]:
-        value = self._get(name)
-        if not isinstance(value, list):
-            raise CoreContractError(f"{self.where}.{name}: ожидался список")
-        return value
-
-
 def _company(raw: object) -> CoreCompany:
-    f = _Fields(raw, "company")
+    f = Fields(CoreContractError, raw, "company")
     return CoreCompany(
         id=f.uuid("id"),
         name=f.text("name"),
@@ -130,7 +77,7 @@ def _company(raw: object) -> CoreCompany:
 
 
 def _membership(raw: object, index: int) -> CoreMembership:
-    f = _Fields(raw, f"user.company_users[{index}]")
+    f = Fields(CoreContractError, raw, f"user.company_users[{index}]")
     return CoreMembership(
         id=f.uuid("id"),
         company_id=f.uuid("company_id"),
@@ -141,7 +88,7 @@ def _membership(raw: object, index: int) -> CoreMembership:
 
 
 def _user(raw: object) -> CoreUser:
-    f = _Fields(raw, "user")
+    f = Fields(CoreContractError, raw, "user")
     return CoreUser(
         id=f.uuid("id"),
         full_name=f.text("full_name"),
@@ -182,7 +129,11 @@ class CoreGateway(AsuGateway):
     def inn(self, organization_id: UUID) -> str | None:
         c = self._connector(AsuCoreOrganizationConnector)
         raw = self._call(c, f"{c.v1_organization_url}{organization_id}/")
-        return None if raw is None else _Fields(raw, "organization").optional_text("itn") or None
+        return (
+            None
+            if raw is None
+            else Fields(CoreContractError, raw, "organization").optional_text("itn") or None
+        )
 
     def user(self, user_id: UUID) -> CoreUser | None:
         c = self._connector(AsuCoreUserConnector)
@@ -199,7 +150,8 @@ class CoreGateway(AsuGateway):
         limit = page_size or USERS_PAGE_SIZE
         offset = 0
         while True:
-            page = _Fields(
+            page = Fields(
+                CoreContractError,
                 self._call(
                     c,
                     c.v1_user_url,
