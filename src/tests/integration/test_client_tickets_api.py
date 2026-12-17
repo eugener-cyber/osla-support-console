@@ -146,7 +146,7 @@ def test_only_members_of_the_token_company(home: ClientCompany, who: str) -> Non
 
 
 def test_staff_api_refuses_a_client_token(api: APIClient) -> None:
-    assert api.get("/api/v1/tickets/").status_code == 403
+    assert api.get("/api/v1/tickets/").status_code == 401
 
 
 def test_someone_elses_ticket_is_404(api: APIClient, home: ClientCompany) -> None:

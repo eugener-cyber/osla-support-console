@@ -4,6 +4,7 @@ from django.urls import path
 from drf_spectacular.views import SpectacularAPIView
 
 from support.api.audit import AuditEntriesView
+from support.api.auth import MeView
 from support.api.client_tickets import (
     ClientRatingView,
     ClientReplyView,
@@ -15,6 +16,7 @@ from support.api.tickets import TicketDetailView, TicketQueueView, TicketReplyVi
 
 urlpatterns = [
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
+    path("me/", MeView.as_view(), name="me"),
     path("audit/entries/", AuditEntriesView.as_view(), name="audit-entries"),
     path("tickets/", TicketQueueView.as_view(), name="tickets"),
     path("tickets/<uuid:ticket_id>/", TicketDetailView.as_view(), name="ticket"),

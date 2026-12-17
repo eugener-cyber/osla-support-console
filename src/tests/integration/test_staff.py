@@ -318,7 +318,7 @@ def test_staff_blocked_after_login_loses_access_on_next_request(
 
 
 @urls
-def test_asu_jwt_without_console_session_is_forbidden(make_staff: MakeStaff) -> None:
+def test_asu_jwt_without_console_session_is_401(make_staff: MakeStaff) -> None:
     token = AccessToken()
     token["user_id"] = str(uuid4())
     token["company_id"] = str(uuid4())
@@ -326,7 +326,7 @@ def test_asu_jwt_without_console_session_is_forbidden(make_staff: MakeStaff) -> 
 
     response = client.get(f"/companies/{uuid4()}/", headers={"Authorization": f"Bearer {token}"})
 
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 @urls

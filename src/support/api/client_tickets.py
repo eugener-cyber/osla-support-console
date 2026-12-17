@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from asu_s_sdk.utils.rest_framework.auth.authentication import AsuJWTAuthentication
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
@@ -103,6 +104,7 @@ def _context(request: Request) -> dict[str, Any]:
 class ClientTicketsView(APIView):
     """GET и POST /api/v1/client/tickets/ — свои обращения и новое обращение."""
 
+    authentication_classes = [AsuJWTAuthentication]
     permission_classes = [IsClientMember]
 
     @extend_schema(
@@ -146,6 +148,7 @@ class ClientTicketsView(APIView):
 class ClientTicketView(APIView):
     """GET /api/v1/client/tickets/{id}/ — своё обращение с перепиской."""
 
+    authentication_classes = [AsuJWTAuthentication]
     permission_classes = [IsClientMember]
 
     @extend_schema(
@@ -161,6 +164,7 @@ class ClientTicketView(APIView):
 class ClientReplyView(APIView):
     """POST /api/v1/client/tickets/{id}/reply/ — ответ в своё обращение."""
 
+    authentication_classes = [AsuJWTAuthentication]
     permission_classes = [IsClientMember]
 
     @extend_schema(
@@ -185,6 +189,7 @@ class ClientReplyView(APIView):
 class ClientRatingView(APIView):
     """POST /api/v1/client/tickets/{id}/rating/ — оценка помощи 1–5."""
 
+    authentication_classes = [AsuJWTAuthentication]
     permission_classes = [IsClientMember]
 
     @extend_schema(
