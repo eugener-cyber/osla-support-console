@@ -25,6 +25,7 @@ class NotStand(RuntimeError):
 
 
 def ensure_stand() -> None:
+    """Отказ вне стенда: скрипты stand/ выдают пропуска и заводят сотрудников."""
     if os.environ.get("ENVIRONMENT", "").lower() != STAND:
         raise NotStand("client_token работает только на стенде: ENVIRONMENT=stand")
 
