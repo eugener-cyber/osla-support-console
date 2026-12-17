@@ -1,0 +1,30 @@
+"""Разрешения staff API (ADR-0002)."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from rest_framework.permissions import BasePermission
+
+if TYPE_CHECKING:  # DRF импортирует этот модуль, пока сам ещё загружается.
+    from rest_framework.request import Request
+    from rest_framework.views import APIView
+
+
+class IsActiveStaff(BasePermission):
+    """Только сотрудник консоли, не заблокированный на момент запроса.
+
+    Блокировка читается из БД в каждом запросе, а не из сессии: заблокированный после
+    входа теряет доступ со следующего запроса. Пользователь Core с JWT ASU сотрудником
+    не является и получает 403.
+    """
+
+    message = "Доступ только для сотрудников консоли поддержки"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        from support.models import StaffMember  # модели доступны только после загрузки apps
+
+        user = request.user
+        if not isinstance(user, StaffMember):
+            return False
+        return StaffMember.objects.filter(pk=user.pk, is_blocked=False).exists()

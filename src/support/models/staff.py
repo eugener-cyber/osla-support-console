@@ -1,0 +1,188 @@
+"""Сотрудники консоли, закрепления компаний, замещения и эскалации L3 (ADR-0002).
+
+Компании — из Core, поэтому ``company_id`` хранится как UUID без внешнего ключа: локальные
+модели компаний появятся в WP4. Даты — с часовым поясом, периоды полуоткрытые ``[начало, конец)``,
+как в ``support.services.visibility``.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from asu_s_sdk.utils.django.models.base import BaseModel
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.db.models import F, Func, Q
+
+from support.services.visibility import StaffRole
+
+
+class TsTzRange(Func):
+    """``tstzrange(начало, конец, '[)')``; конец NULL — бесконечная граница."""
+
+    function = "TSTZRANGE"
+    output_field = DateTimeRangeField()
+
+
+def _period(start: str, end: str) -> TsTzRange:
+    return TsTzRange(start, end, RangeBoundary())
+
+
+class ValidatedModel(BaseModel):
+    """Проверяет запись целиком перед каждым сохранением: правила ролей живут в ``clean()``."""
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+
+class StaffMember(ValidatedModel):
+    """Сотрудник OSLA с ролью консоли. Не пользователь Core и не ``django.contrib.auth``."""
+
+    full_name = models.CharField("ФИО", max_length=200)
+    yandex_login = models.CharField(
+        "Логин Яндекс 360", max_length=254, unique=True, help_text="Адрес в домене организации"
+    )
+    yandex_uid = models.CharField(
+        "uid Яндекса",
+        max_length=64,
+        unique=True,
+        null=True,
+        blank=True,
+        help_text="Постоянный номер аккаунта; заполняется при первом входе",
+    )
+    role = models.CharField("Роль", max_length=16, choices=[(r.value, r.value) for r in StaffRole])
+    is_blocked = models.BooleanField("Заблокирован", default=False)
+    blocked_at = models.DateTimeField("Когда заблокирован", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Сотрудник"
+        verbose_name_plural = "Сотрудники"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(is_blocked=False, blocked_at__isnull=True)
+                | Q(is_blocked=True, blocked_at__isnull=False),
+                name="staff_blocked_at_matches_flag",
+            ),
+        ]
+
+    @property
+    def is_authenticated(self) -> bool:
+        """Сотрудник в ``request.user`` — аутентифицирован (интерфейс пользователя DRF)."""
+        return True
+
+    def __str__(self) -> str:
+        return f"{self.full_name} ({self.role})"
+
+
+class CompanyAssignment(ValidatedModel):
+    """Закрепление компании за оператором; ``ends_at = NULL`` — бессрочно."""
+
+    company_id = models.UUIDField("Компания Core", db_index=True)
+    operator = models.ForeignKey(
+        StaffMember, on_delete=models.PROTECT, related_name="assignments", verbose_name="Оператор"
+    )
+    starts_at = models.DateTimeField("Начало")
+    ends_at = models.DateTimeField("Конец", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Закрепление"
+        verbose_name_plural = "Закрепления"
+        constraints = [
+            # Пустой период ни с чем не пересекается и обошёл бы EXCLUDE.
+            models.CheckConstraint(
+                condition=Q(ends_at__isnull=True) | Q(ends_at__gt=F("starts_at")),
+                name="assignment_ends_after_start",
+            ),
+            ExclusionConstraint(
+                name="assignment_one_operator_per_company",
+                expressions=[
+                    ("company_id", RangeOperators.EQUAL),
+                    (_period("starts_at", "ends_at"), RangeOperators.OVERLAPS),
+                ],
+            ),
+        ]
+
+    def clean(self) -> None:
+        if self.operator_id and self.operator.role != StaffRole.OPERATOR:
+            raise ValidationError({"operator": "Закрепить компанию можно только за оператором"})
+
+
+class Substitution(ValidatedModel):
+    """Замещение отсутствующего оператора на период."""
+
+    absent = models.ForeignKey(
+        StaffMember, on_delete=models.PROTECT, related_name="absences", verbose_name="Отсутствует"
+    )
+    substitute = models.ForeignKey(
+        StaffMember,
+        on_delete=models.PROTECT,
+        related_name="substitutions",
+        verbose_name="Замещает",
+    )
+    starts_at = models.DateTimeField("Начало")
+    ends_at = models.DateTimeField("Конец")
+
+    class Meta:
+        verbose_name = "Замещение"
+        verbose_name_plural = "Замещения"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(ends_at__gt=F("starts_at")), name="substitution_ends_after_start"
+            ),
+            models.CheckConstraint(
+                condition=~Q(absent=F("substitute")), name="substitution_not_self"
+            ),
+            ExclusionConstraint(
+                name="substitution_one_substitute_at_a_time",
+                expressions=[
+                    ("absent", RangeOperators.EQUAL),
+                    (_period("starts_at", "ends_at"), RangeOperators.OVERLAPS),
+                ],
+            ),
+        ]
+
+    def clean(self) -> None:
+        for field in ("absent", "substitute"):
+            if getattr(self, f"{field}_id") and getattr(self, field).role != StaffRole.OPERATOR:
+                raise ValidationError({field: "Замещение — только между операторами"})
+
+
+class Escalation(ValidatedModel):
+    """Эскалация компании на технического специалиста L3 со сроком."""
+
+    company_id = models.UUIDField("Компания Core", db_index=True)
+    engineer = models.ForeignKey(
+        StaffMember, on_delete=models.PROTECT, related_name="escalations", verbose_name="L3"
+    )
+    opened_by = models.ForeignKey(
+        StaffMember,
+        on_delete=models.PROTECT,
+        related_name="opened_escalations",
+        verbose_name="Кто эскалировал",
+    )
+    opened_at = models.DateTimeField("Открыта")
+    due_at = models.DateTimeField("Срок")
+    closed_at = models.DateTimeField("Закрыта", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Эскалация"
+        verbose_name_plural = "Эскалации"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(due_at__gt=F("opened_at")), name="escalation_due_after_open"
+            ),
+            models.CheckConstraint(
+                condition=Q(closed_at__isnull=True) | Q(closed_at__gte=F("opened_at")),
+                name="escalation_closed_after_open",
+            ),
+        ]
+
+    def clean(self) -> None:
+        if self.engineer_id and self.engineer.role != StaffRole.ENGINEER:
+            raise ValidationError({"engineer": "Эскалировать можно только на L3"})
