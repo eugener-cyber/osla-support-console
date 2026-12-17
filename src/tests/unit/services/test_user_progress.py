@@ -288,8 +288,32 @@ def test_counterpart_acted_closes_handoff() -> None:
 
 def test_counterpart_acted_only_before_handoff_keeps_it_open() -> None:
     handoff = step(at(1, 10), "order_sent", StepStatus.COMPLETED)
-    handoffs = {(Scenario.TASKS, "order_sent"): Counterpart(OTHER, at(1, 10))}
+    acted = at(1, 10) - timedelta(seconds=1)
+    handoffs = {(Scenario.TASKS, "order_sent"): Counterpart(OTHER, acted)}
     assert progress([handoff], at(3, 10), handoffs)[0] is Reason.WAITING
+
+
+def test_counterpart_acted_at_the_same_second_closes_handoff() -> None:
+    # Решение Архитектора 17.12.2026: та же секунда, что и передача, закрывает шаг.
+    handoff = step(at(1, 10), "order_sent", StepStatus.COMPLETED)
+    handoffs = {(Scenario.TASKS, "order_sent"): Counterpart(OTHER, at(1, 10))}
+    assert user_progress(USER, [handoff], at(3, 10), CONFIG, handoffs) is None
+
+
+def test_counterpart_acted_earlier_within_the_same_second_closes_handoff() -> None:
+    # Передача в 10:00:00.500, действие в 10:00:00.200.
+    handoff = step(at(1, 10) + timedelta(milliseconds=500), "order_sent", StepStatus.COMPLETED)
+    acted = at(1, 10) + timedelta(milliseconds=200)
+    handoffs = {(Scenario.TASKS, "order_sent"): Counterpart(OTHER, acted)}
+    assert user_progress(USER, [handoff], at(3, 10), CONFIG, handoffs) is None
+
+
+def test_counterpart_acted_in_the_previous_second_keeps_handoff_open() -> None:
+    # Передача в 10:00:00.500, действие в 09:59:59.900.
+    handoff = step(at(1, 10) + timedelta(milliseconds=500), "order_sent", StepStatus.COMPLETED)
+    acted = at(1, 10) - timedelta(milliseconds=100)
+    handoffs = {(Scenario.TASKS, "order_sent"): Counterpart(OTHER, acted)}
+    assert progress([handoff], at(3, 11), handoffs)[0] is Reason.WAITING
 
 
 def test_no_counterpart_data_falls_through() -> None:

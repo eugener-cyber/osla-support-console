@@ -8,7 +8,8 @@
 
 - последний ``scenario_step`` сценария со статусом ``started`` без ``completed`` того же шага;
 - или последний ``completed`` шаг из ``handoff_steps``: ход передан другому участнику. Такой шаг
-  закрывается, как только второй участник подействовал после передачи (данные ``handoffs``).
+  закрывается, как только второй участник подействовал в ту же секунду, что и передача, или позже
+  (данные ``handoffs``).
   Если данных о втором участнике нет, шаг считается открытым, но причина «ждёт» не ставится —
   проверка идёт дальше по правилам, вплоть до «не вернулся».
 
@@ -138,7 +139,7 @@ def _waiting(ctx: _Context) -> _Match | None:
     key = (ctx.scenario, ctx.step)
     if key not in ctx.config.handoff_steps or key not in ctx.handoffs:
         return None
-    # Шаг открыт, значит второй участник после передачи не действовал (см. _handoff_still_open).
+    # Шаг открыт, значит второй участник с секунды передачи не действовал (см. _handoff_still_open).
     counterpart = ctx.handoffs[key]
     if ctx.now - ctx.step_event.occurred_at < ctx.config.wait:
         return None
@@ -170,6 +171,11 @@ RULES: Final[tuple[Callable[[_Context], _Match | None], ...]] = (
 )
 
 
+def _second_start(moment: datetime) -> datetime:
+    """Начало секунды: доли секунды не делят «ту же секунду» на до и после (решение 17.12.2026)."""
+    return moment.replace(microsecond=0)
+
+
 def _check_aware(value: datetime, name: str) -> None:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{name}: ожидается дата со временем и часовым поясом")
@@ -187,7 +193,7 @@ def _handoff_still_open(step: ScenarioStep, handoffs: Mapping[StepKey, Counterpa
     counterpart = handoffs.get((step.scenario, step.step))
     if counterpart is None or counterpart.last_action_at is None:
         return True
-    return counterpart.last_action_at <= step.occurred_at
+    return counterpart.last_action_at < _second_start(step.occurred_at)
 
 
 def _open_step(
@@ -245,8 +251,7 @@ def user_progress(
     if found is None:
         return None
     step_event, last_completed = found
-    # Начало секунды шага: доли секунды не делят «ту же секунду» на до и после.
-    second_start = step_event.occurred_at.replace(microsecond=0)
+    second_start = _second_start(step_event.occurred_at)
     ctx = _Context(
         events=ordered,
         after_start=[e for e in ordered if e.occurred_at >= second_start],
