@@ -3,6 +3,7 @@ import { Navigate, type RouteObject } from 'react-router';
 import { AdminPage } from '../../pages/admin/AdminPage';
 import { CompanyPage } from '../../pages/company/CompanyPage';
 import { UserFeedPage } from '../../pages/user-feed/UserFeedPage';
+import { LoginPage } from '../../pages/login/LoginPage';
 import { DashboardPage } from '../../pages/dashboard/DashboardPage';
 import { NotFoundPage } from '../../pages/not-found/NotFoundPage';
 import { PortfolioPage } from '../../pages/portfolio/PortfolioPage';
@@ -11,6 +12,7 @@ import { TicketsPage } from '../../pages/tickets/TicketsPage';
 import { Layout } from './Layout';
 
 export const routes: RouteObject[] = [
+  { path: 'login', element: <LoginPage /> },
   {
     element: <Layout />,
     children: [

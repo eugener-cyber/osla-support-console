@@ -27,6 +27,7 @@ import { FEEDS } from './feeds';
 import { TICKETS } from './tickets';
 import { ATTENTION, OPERATORS, OWN_SUMMARY, SERVICE_SUMMARY } from './dashboard';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
+import type { Me } from '../consoleApi';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.
@@ -319,6 +320,16 @@ export function contactUser(contact: OperatorContact, at: Date = new Date()): Co
  * Дашборд: руководитель видит всю службу; оператор — только свою строку, свои случаи
  * и итог по своему портфелю (ТЗ, «Дашборд руководителя»).
  */
+/** Сотрудник имитации — оператор «Анна»; настоящий сервер берёт его из сессии (ADR-0002). */
+export function getMe(): Me {
+  return {
+    id: CURRENT_OPERATOR_ID,
+    fullName: 'Оператор Анна',
+    role: operatorLevel() === 'lead' ? 'lead' : 'operator',
+    sessionUntil: '2026-12-15T16:00:00Z',
+  };
+}
+
 export function getDashboard(): Dashboard {
   if (operatorLevel() === 'lead') {
     return {

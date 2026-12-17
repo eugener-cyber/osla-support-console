@@ -4,6 +4,7 @@ import { useGetUserFeedQuery } from '../../app/api/consoleApi';
 import { NotFoundPage } from '../not-found/NotFoundPage';
 import { FeedSessions } from '../../widgets/feed-sessions/FeedSessions';
 import styles from './UserFeedPage.module.scss';
+import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 
 export function UserFeedPage() {
   const { companyId = '', userId = '' } = useParams();
@@ -21,6 +22,9 @@ export function UserFeedPage() {
 
   if (error && 'status' in error && error.status === 404) {
     return <NotFoundPage />;
+  }
+  if (isNotConnected(error)) {
+    return <NotConnected section="Лента пользователя" />;
   }
   if (!feed) {
     return isFetching ? (

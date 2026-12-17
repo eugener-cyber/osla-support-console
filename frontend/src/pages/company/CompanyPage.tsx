@@ -14,6 +14,7 @@ import styles from './CompanyPage.module.scss';
 import { ContactsTab } from './ContactsTab';
 import { date, dateTime } from '../../shared/lib/format';
 import { PermissionsTab } from './PermissionsTab';
+import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 
 const TABS = [
   ['overview', 'Обзор'],
@@ -217,6 +218,9 @@ export function CompanyPage() {
   }
   if (error && 'status' in error && error.status === 404) {
     return <NotFoundPage />;
+  }
+  if (isNotConnected(error)) {
+    return <NotConnected section="Карточка компании" />;
   }
   if (!card) {
     return <p role="alert">Не удалось загрузить карточку компании.</p>;

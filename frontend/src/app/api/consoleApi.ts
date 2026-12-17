@@ -1,4 +1,9 @@
-import { createApi, fakeBaseQuery } from '@reduxjs/toolkit/query/react';
+import {
+  type BaseQueryApi,
+  type FetchArgs,
+  type QueryReturnValue,
+  createApi,
+} from '@reduxjs/toolkit/query/react';
 
 import type {
   CompanyCard,
@@ -17,17 +22,34 @@ import type {
   TicketQueueQuery,
   TicketUpdate,
 } from '../../entities/ticket/model';
+import { serverQuery } from './serverQuery';
 
 export interface ApiError {
   status: number;
   message: string;
 }
 
-// До подключения API ASU (#10) данные отдаёт имитация сервера, только в разработке и тестах.
-// В production-сборке её нет: условие на import.meta.env.DEV вырезает импорт при сборке.
+export interface Me {
+  id: string;
+  fullName: string;
+  role: 'operator' | 'engineer' | 'lead' | 'admin' | 'auditor';
+  sessionUntil: string;
+}
+
+export const NOT_CONNECTED = 'Раздел ещё не подключён к серверу';
+
+/**
+ * Имитация сервера — только в разработке и тестах, и только пока не выбран настоящий сервер
+ * (VITE_CONSOLE_API=server). В production-сборке import.meta.env.DEV — константа false, и
+ * сборщик вырезает импорт фикстур целиком (ревью #76, п. 4).
+ */
+function useFixtures(): boolean {
+  return import.meta.env.DEV && import.meta.env.VITE_CONSOLE_API !== 'server';
+}
+
 async function fixtureBackend() {
   if (!import.meta.env.DEV) {
-    throw new Error('API консоли ещё не подключено');
+    throw new Error(NOT_CONNECTED);
   }
   return import('./fixtures/backend');
 }
@@ -54,52 +76,130 @@ async function call<T>(
   }
 }
 
+type QueryFn<T, A> = (
+  arg: A,
+  api: BaseQueryApi,
+  extra: object,
+  baseQuery: (
+    args: string | FetchArgs,
+  ) => QueryReturnValue<unknown, ApiError> | PromiseLike<QueryReturnValue<unknown, ApiError>>,
+) => Promise<{ data: T } | { error: ApiError }>;
+
+/**
+ * Эндпоинт консоли: в разработке — имитация, иначе настоящий API. request = null — у сервера
+ * этого раздела ещё нет (часть 3): честная ошибка вместо выдуманных данных.
+ */
+function endpoint<T, A>(
+  fixture: (backend: Backend, arg: A) => T | null,
+  request: ((arg: A) => string | FetchArgs) | null,
+): QueryFn<T, A> {
+  return async (arg, _api, _extra, baseQuery) => {
+    if (useFixtures()) {
+      return call((backend) => fixture(backend, arg));
+    }
+    if (request === null) {
+      return { error: { status: 501, message: NOT_CONNECTED } };
+    }
+    const result = await baseQuery(request(arg));
+    return result.error === undefined ? { data: result.data as T } : { error: result.error };
+  };
+}
+
+function withoutUndefined(query: object): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined));
+}
+
 export const consoleApi = createApi({
   reducerPath: 'consoleApi',
-  baseQuery: fakeBaseQuery<ApiError>(),
+  baseQuery: serverQuery,
   tagTypes: ['Contacts', 'Ticket', 'TicketQueue'],
   endpoints: (build) => ({
+    getMe: build.query<Me, undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getMe(),
+        () => 'me/',
+      ),
+    }),
+    logout: build.mutation<null, undefined>({
+      queryFn: endpoint(
+        () => null,
+        () => ({ url: '/auth/logout/', method: 'POST' }),
+      ),
+    }),
     getPortfolio: build.query<PortfolioRow[], PortfolioQuery>({
-      queryFn: (params) => call((backend) => backend.getPortfolio(params)),
+      queryFn: endpoint((backend, params) => backend.getPortfolio(params), null),
     }),
     getCompany: build.query<CompanyCard, string>({
-      queryFn: (id) => call((backend) => backend.getCompany(id)),
+      queryFn: endpoint((backend, id) => backend.getCompany(id), null),
     }),
     getCompanyPermissions: build.query<CompanyPermissions, string>({
-      queryFn: (id) => call((backend) => backend.getCompanyPermissions(id)),
+      queryFn: endpoint((backend, id) => backend.getCompanyPermissions(id), null),
     }),
     getCompanyContacts: build.query<CompanyContacts, string>({
-      queryFn: (id) => call((backend) => backend.getCompanyContacts(id)),
+      queryFn: endpoint(
+        (backend, id) => backend.getCompanyContacts(id),
+        (id) => `companies/${id}/contacts/`,
+      ),
       providesTags: (_result, _error, id) => [{ type: 'Contacts', id }],
     }),
     getUserFeed: build.query<UserFeed, UserFeedQuery>({
-      queryFn: (query) => call((backend) => backend.getUserFeed(query)),
+      queryFn: endpoint((backend, query) => backend.getUserFeed(query), null),
     }),
     getTicketQueue: build.query<TicketQueueItem[], TicketQueueQuery>({
-      queryFn: (query) => call((backend) => backend.getTicketQueue(query)),
+      queryFn: endpoint(
+        (backend, query) => backend.getTicketQueue(query),
+        (query) => ({ url: 'tickets/', params: withoutUndefined(query) }),
+      ),
       providesTags: ['TicketQueue'],
     }),
     getTicket: build.query<Ticket, string>({
-      queryFn: (id) => call((backend) => backend.getTicket(id)),
+      queryFn: endpoint(
+        (backend, id) => backend.getTicket(id),
+        (id) => `tickets/${id}/`,
+      ),
       providesTags: (_result, _error, id) => [{ type: 'Ticket', id }],
     }),
     replyTicket: build.mutation<Ticket, { id: string; text: string }>({
-      queryFn: ({ id, text }) => call((backend) => backend.replyTicket(id, text)),
+      queryFn: endpoint(
+        (backend, { id, text }) => backend.replyTicket(id, text),
+        ({ id, text }) => ({ url: `tickets/${id}/reply/`, method: 'POST', body: { text } }),
+      ),
       invalidatesTags: (_result, _error, { id }) => [{ type: 'Ticket', id }, 'TicketQueue'],
     }),
     updateTicket: build.mutation<Ticket, TicketUpdate>({
-      queryFn: (update) => call((backend) => backend.updateTicket(update)),
+      queryFn: endpoint(
+        (backend, update) => backend.updateTicket(update),
+        ({ id, ...change }) => ({
+          url: `tickets/${id}/`,
+          method: 'PATCH',
+          body: withoutUndefined(change),
+        }),
+      ),
       invalidatesTags: (_result, _error, { id }) => [{ type: 'Ticket', id }, 'TicketQueue'],
     }),
     contactUser: build.mutation<ContactEntry, OperatorContact>({
-      queryFn: (contact) => call((backend) => backend.contactUser(contact)),
+      queryFn: endpoint(
+        (backend, contact) => backend.contactUser(contact),
+        ({ companyId, ...body }) => ({
+          url: `companies/${companyId}/contacts/`,
+          method: 'POST',
+          body,
+        }),
+      ),
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
     }),
     getDashboard: build.query<Dashboard, undefined>({
-      queryFn: () => call((backend) => backend.getDashboard()),
+      queryFn: endpoint((backend) => backend.getDashboard(), null),
     }),
     addNote: build.mutation<ContactEntry, { companyId: string; text: string }>({
-      queryFn: ({ companyId, text }) => call((backend) => backend.addNote(companyId, text)),
+      queryFn: endpoint(
+        (backend, { companyId, text }) => backend.addNote(companyId, text),
+        ({ companyId, text }) => ({
+          url: `companies/${companyId}/notes/`,
+          method: 'POST',
+          body: { text },
+        }),
+      ),
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
     }),
   }),
@@ -112,6 +212,8 @@ export const {
   useGetCompanyPermissionsQuery,
   useGetCompanyQuery,
   useGetDashboardQuery,
+  useGetMeQuery,
+  useLogoutMutation,
   useGetPortfolioQuery,
   useGetTicketQuery,
   useGetTicketQueueQuery,
