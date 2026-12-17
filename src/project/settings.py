@@ -102,6 +102,10 @@ DATABASES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REDIS_HOST = _require("REDIS_HOST")
+
+# Внутренний API Core (WP4): адрес и пользователь для обязательного заголовка X-User-Id.
+ASU_S_CORE_HOST = _require("ASU_S_CORE_HOST")
+CORE_SERVICE_USER_ID = _require("CORE_SERVICE_USER_ID")
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
