@@ -1,0 +1,157 @@
+"""Какие компании сотрудник консоли видит в данный момент (ТЗ «Кто работает в консоли»).
+
+- Оператор (L2) — компании, закреплённые за ним, и компании тех, кого он сейчас замещает.
+  Замещение не транзитивно: замещающий замещающего компаний не получает.
+- Технический специалист (L3) — компании своих эскалаций, пока эскалация открыта и срок не вышел.
+- Руководитель — все компании. Это единственная роль с «всеми» (ADR-0002).
+- Администратор и аудитор ИБ данных компаний не видят.
+- Заблокированный сотрудник не видит ничего, какой бы ни была роль.
+
+Периоды полуоткрытые: начало входит, конец нет. Время — только с часовым поясом.
+Функция не проверяет согласованность записей (роль у закрепления, пересечения периодов):
+это делают ограничения моделей. Записи о других сотрудниках просто не влияют на результат.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Final, final
+from uuid import UUID
+
+
+class StaffRole(StrEnum):
+    """Роли сотрудников консоли."""
+
+    OPERATOR = "operator"
+    ENGINEER = "engineer"
+    LEAD = "lead"
+    ADMIN = "admin"
+    AUDITOR = "auditor"
+
+
+@final
+class AllCompanies:
+    """Маркер «все компании». Отдельный тип, чтобы пустая область не читалась как «все»."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "ALL_COMPANIES"
+
+
+ALL_COMPANIES: Final = AllCompanies()
+
+type Scope = AllCompanies | frozenset[UUID]
+
+NOTHING: Final[frozenset[UUID]] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class Staff:
+    id: UUID
+    role: StaffRole
+    is_blocked: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Assignment:
+    """Закрепление компании за оператором; ``ends_at=None`` — бессрочно."""
+
+    company_id: UUID
+    operator_id: UUID
+    starts_at: datetime
+    ends_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class Substitution:
+    """Замещение отсутствующего оператора на период."""
+
+    absent_id: UUID
+    substitute_id: UUID
+    starts_at: datetime
+    ends_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Escalation:
+    """Эскалация компании на L3 со сроком; ``closed_at`` — когда закрыта."""
+
+    company_id: UUID
+    engineer_id: UUID
+    opened_at: datetime
+    due_at: datetime
+    closed_at: datetime | None
+
+
+def _check_aware(value: datetime, name: str) -> None:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError(f"{name}: ожидается время с часовым поясом")
+
+
+def _active(starts_at: datetime, ends_at: datetime | None, now: datetime) -> bool:
+    _check_aware(starts_at, "starts_at")
+    if ends_at is not None:
+        _check_aware(ends_at, "ends_at")
+    return starts_at <= now and (ends_at is None or now < ends_at)
+
+
+def _operator_companies(
+    operator_id: UUID,
+    now: datetime,
+    assignments: Iterable[Assignment],
+    substitutions: Iterable[Substitution],
+) -> frozenset[UUID]:
+    covered = {operator_id} | {
+        s.absent_id
+        for s in substitutions
+        if s.substitute_id == operator_id and _active(s.starts_at, s.ends_at, now)
+    }
+    return frozenset(
+        a.company_id
+        for a in assignments
+        if a.operator_id in covered and _active(a.starts_at, a.ends_at, now)
+    )
+
+
+def _engineer_companies(
+    engineer_id: UUID, now: datetime, escalations: Iterable[Escalation]
+) -> frozenset[UUID]:
+    open_until = {
+        e.company_id
+        for e in escalations
+        if e.engineer_id == engineer_id
+        and _active(e.opened_at, e.due_at, now)
+        and (e.closed_at is None or now < e.closed_at)
+    }
+    return frozenset(open_until)
+
+
+def visible_companies(
+    staff: Staff,
+    now: datetime,
+    assignments: Iterable[Assignment] = (),
+    substitutions: Iterable[Substitution] = (),
+    escalations: Iterable[Escalation] = (),
+) -> Scope:
+    """Область видимости сотрудника на момент ``now``."""
+    _check_aware(now, "now")
+    if staff.is_blocked:
+        return NOTHING
+    match staff.role:
+        case StaffRole.LEAD:
+            return ALL_COMPANIES
+        case StaffRole.OPERATOR:
+            return _operator_companies(staff.id, now, assignments, substitutions)
+        case StaffRole.ENGINEER:
+            return _engineer_companies(staff.id, now, escalations)
+    # Администратор, аудитор и любая роль, добавленная позже без правила, — без доступа.
+    return NOTHING
+
+
+def can_see(scope: Scope, company_id: UUID) -> bool:
+    """Видна ли компания в этой области."""
+    return scope is ALL_COMPANIES or (isinstance(scope, frozenset) and company_id in scope)
