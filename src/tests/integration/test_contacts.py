@@ -79,8 +79,8 @@ def api(operator: StaffMember) -> APIClient:
 @pytest.fixture
 def delays(mocker: MockerFixture) -> dict[str, Any]:
     return {
-        "contact": mocker.patch.object(tasks.notify_contact, "delay"),
-        "reply": mocker.patch.object(tasks.notify_ticket_reply, "delay"),
+        "in_app": mocker.patch.object(tasks.send_in_app, "delay"),
+        "email": mocker.patch.object(tasks.send_email, "delay"),
     }
 
 
@@ -127,7 +127,8 @@ def test_contact_note_and_feed(
         {"id": str(ticket.id), "number": ticket.number, "subject": "Файл", "status": "new",
          "blocking": True, "createdAt": feed["tickets"][0]["createdAt"]}
     ]  # fmt: skip
-    delays["contact"].assert_called_once_with(sent.json()["id"])
+    for channel in ("in_app", "email"):
+        delays[channel].assert_called_once_with("contact", sent.json()["id"])
     logged = AuditEntry.objects.filter(
         company_id=own.id, action__in=[AuditAction.CONTACT_ADDED, AuditAction.CONTACTS_VIEWED]
     ).values_list("action", flat=True)
@@ -147,11 +148,12 @@ def test_other_company_is_404(api: APIClient, delays: dict[str, Any]) -> None:
 
     assert [r.status_code for r in responses] == [404, 404, 404]
     assert not ContactEntry.objects.exists()
-    delays["contact"].assert_not_called()
+    delays["in_app"].assert_not_called()
 
 
 @pytest.mark.parametrize(
-    "case", ["stranger", "removed", "left", "blank", "bad-scenario", "bad-step"]
+    "case",
+    ["stranger", "removed", "inactive", "blocked", "left", "blank", "bad-scenario", "bad-step"],
 )
 def test_bad_contact(api: APIClient, own: ClientCompany, delays: dict[str, Any], case: str) -> None:
     user = member(own)
@@ -161,6 +163,10 @@ def test_bad_contact(api: APIClient, own: ClientCompany, delays: dict[str, Any],
             body["userId"] = str(member(company()).id)
         case "removed":
             ClientUser.objects.filter(id=user.id).update(removed_at=T0)
+        case "inactive":
+            ClientUser.objects.filter(id=user.id).update(is_active=False)
+        case "blocked":
+            ClientUser.objects.filter(id=user.id).update(is_blocked=True)
         case "left":
             CompanyMembership.objects.filter(user=user).update(removed_at=T0)
         case "blank":
@@ -174,7 +180,7 @@ def test_bad_contact(api: APIClient, own: ClientCompany, delays: dict[str, Any],
 
     assert response.status_code == 400
     assert not ContactEntry.objects.exists()
-    delays["contact"].assert_not_called()
+    delays["in_app"].assert_not_called()
 
 
 def test_blank_note_is_refused(api: APIClient, own: ClientCompany) -> None:
@@ -204,7 +210,7 @@ def test_operator_reply_notifies_after_commit_only(
             api.post(reply, {"text": "Второй ответ"}, format="json")
 
     assert ok.status_code == 200
-    delays["reply"].assert_called_once_with(ok.json()["messages"][-1]["id"])
+    delays["email"].assert_called_once_with("reply", ok.json()["messages"][-1]["id"])
     assert callbacks == []
 
 
@@ -212,13 +218,17 @@ class FakeNotifications:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.fail: int | None = None
+        self.codes: dict[str, int] = {}
+
+    def count(self, path: str) -> int:
+        return sum(1 for r in self.requests if r.url.path == path)
 
     def gateway(self) -> NotificationsGateway:
         return NotificationsGateway(transport=httpx.MockTransport(self._handle))
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(self.fail or 201, json={})
+        return httpx.Response(self.codes.get(request.url.path, self.fail or 201), json={})
 
 
 @pytest.fixture
@@ -228,14 +238,15 @@ def notifications(mocker: MockerFixture) -> FakeNotifications:
     return fake
 
 
-def test_reply_task_sends_in_app_and_email(
+def test_reply_tasks_send_in_app_and_email(
     own: ClientCompany, operator: StaffMember, notifications: FakeNotifications
 ) -> None:
     user = member(own)
     ticket = Ticket.objects.create(company=own, author=user, subject="Файл", type="technical")
     message = tickets.operator_reply(ticket.id, operator, "Проверьте формат")
 
-    tasks.notify_ticket_reply(str(message.id))
+    tasks.send_in_app("reply", str(message.id))
+    tasks.send_email("reply", str(message.id))
 
     in_app, email = notifications.requests
     assert (in_app.url.path, email.url.path) == (
@@ -261,26 +272,81 @@ def test_contact_task_sends_with_a_hint_to_reply(
         text="Загрузите устав",
     )  # fmt: skip
 
-    tasks.notify_contact(str(entry.id))
+    tasks.send_in_app("contact", str(entry.id))
 
     body = json.loads(notifications.requests[0].content)
     assert body["message"].startswith("Загрузите устав\n\nОтветить можно")
     assert body["data"] == {"contact_id": str(entry.id)}
 
 
-@pytest.mark.parametrize("code", [404, 422, 503])
-def test_failed_send_is_retried_by_celery(
-    own: ClientCompany, operator: StaffMember, notifications: FakeNotifications, code: int
-) -> None:
+@pytest.fixture
+def reply_id(own: ClientCompany, operator: StaffMember) -> str:
     ticket = Ticket.objects.create(company=own, author=member(own), subject="Ф", type="technical")
-    message = tickets.operator_reply(ticket.id, operator, "Ответ")
-    notifications.fail = code
+    return str(tickets.operator_reply(ticket.id, operator, "Ответ").id)
 
-    with pytest.raises(NotificationsUnavailable, match=f"NOTIFICATIONS ответил {code}"):
-        tasks.notify_ticket_reply.run(str(message.id))
 
-    assert tasks.notify_ticket_reply.autoretry_for == (NotificationsUnavailable,)
-    assert tasks.notify_ticket_reply.max_retries == tasks.notify_contact.max_retries == 3
+IN_APP_PATH, EMAIL_PATH = "/api/internal/v1/notifications/", "/api/internal/v1/emails/"
+
+
+def run_both(reply_id: str) -> None:
+    """Как в работе: обе задачи с повторами Celery (eager)."""
+    tasks.send_in_app.apply(args=("reply", reply_id))
+    tasks.send_email.apply(args=("reply", reply_id))
+
+
+@pytest.mark.parametrize("code", [400, 404, 422])
+def test_rejected_email_is_not_retried_and_does_not_repeat_the_in_app(
+    notifications: FakeNotifications,
+    reply_id: str,
+    code: int,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    notifications.codes[EMAIL_PATH] = code
+
+    run_both(reply_id)
+
+    assert (notifications.count(IN_APP_PATH), notifications.count(EMAIL_PATH)) == (1, 1)
+    assert f"NOTIFICATIONS ответил {code}" in caplog.text
+    assert "petrov@" not in caplog.text  # в журнал — только вид и id, без адреса
+
+
+def test_rejected_in_app_does_not_stop_the_email(
+    notifications: FakeNotifications, reply_id: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    notifications.codes[IN_APP_PATH] = 400
+
+    run_both(reply_id)
+
+    assert (notifications.count(IN_APP_PATH), notifications.count(EMAIL_PATH)) == (1, 1)
+    assert "отклонил уведомление" in caplog.text
+
+
+@pytest.mark.parametrize("code", [408, 429, 500, 503])
+def test_transient_email_failure_retries_only_the_email(
+    notifications: FakeNotifications, reply_id: str, mocker: MockerFixture, code: int
+) -> None:
+    mocker.patch.object(tasks.send_email, "retry_backoff", False)
+    notifications.codes[EMAIL_PATH] = code
+
+    run_both(reply_id)
+
+    assert notifications.count(IN_APP_PATH) == 1
+    assert notifications.count(EMAIL_PATH) == 1 + tasks.MAX_RETRIES
+
+
+def test_transient_failure_raises_for_celery(
+    notifications: FakeNotifications, reply_id: str
+) -> None:
+    notifications.fail = 503
+
+    with pytest.raises(NotificationsUnavailable, match="NOTIFICATIONS ответил 503"):
+        tasks.send_in_app.run("reply", reply_id)
+
+    assert (
+        tasks.send_in_app.autoretry_for
+        == tasks.send_email.autoretry_for
+        == (NotificationsUnavailable,)
+    )
 
 
 def test_unreachable_notifications() -> None:

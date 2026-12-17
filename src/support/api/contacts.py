@@ -21,7 +21,7 @@ from rest_framework.views import APIView
 
 from support.audit import acting_as, record
 from support.models import AuditAction, ClientUser, ContactEntry, StaffMember, Ticket
-from support.notifications.tasks import after_commit, notify_contact
+from support.notifications.tasks import Kind, notify_after_commit
 from support.scope import ensure_visible, scope_for
 from support.services.tickets import TicketStatus
 
@@ -140,6 +140,8 @@ class CompanyContactsView(APIView):
         recipient = ClientUser.objects.filter(
             id=data["userId"],
             removed_at__isnull=True,
+            is_active=True,
+            is_blocked=False,
             memberships__company_id=company_id,
             memberships__removed_at__isnull=True,
         ).first()
@@ -156,7 +158,7 @@ class CompanyContactsView(APIView):
                 follow_up_scenario=step.get("scenario", ""),
                 follow_up_step=step.get("step", ""),
             )
-            after_commit(notify_contact, entry.id)
+            notify_after_commit(Kind.CONTACT, entry.id)
             _log(request, AuditAction.CONTACT_ADDED, company_id, contact=str(entry.id))
         return Response(ContactEntrySerializer(entry).data, status=status.HTTP_201_CREATED)
 

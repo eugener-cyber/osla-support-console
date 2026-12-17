@@ -20,6 +20,6 @@ def sync_calendar_task() -> dict[str, list[int]]:
 
 
 # Задачи уведомлений живут в своём модуле; импорт здесь — чтобы их нашёл autodiscover_tasks.
-from support.notifications.tasks import notify_contact, notify_ticket_reply  # noqa: E402
+from support.notifications.tasks import send_email, send_in_app  # noqa: E402
 
-__all__ = ["notify_contact", "notify_ticket_reply", "sync_calendar_task"]
+__all__ = ["send_email", "send_in_app", "sync_calendar_task"]
