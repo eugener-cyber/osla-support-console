@@ -27,6 +27,10 @@ class AuditAction(models.TextChoices):
     ESCALATION_CHANGED = "escalation_changed", "Эскалация"
     STAFF_CHANGED = "staff_changed", "Сотрудник"
     EVENT_RETRIED = "event_retried", "Повторная обработка события"
+    TICKET_QUEUE_VIEWED = "ticket_queue_viewed", "Просмотр очереди обращений"
+    TICKET_VIEWED = "ticket_viewed", "Просмотр обращения"
+    TICKET_CHANGED = "ticket_changed", "Изменение обращения"
+    TICKET_REPLIED = "ticket_replied", "Ответ на обращение"
 
 
 class AuditBypassError(RuntimeError):

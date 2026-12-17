@@ -167,7 +167,8 @@ function queueKey(ticket: Ticket): [number, number, number, number] {
     ticket.arrivedAfterHours && waiting ? 0 : 1,
     ticket.firstResponse.state === 'overdue' ? 0 : 1,
     // Сравниваем моменты времени, а не строки: смещения у дат могут различаться.
-    Date.parse(ticket.firstResponse.dueAt),
+    // Срок не рассчитан — в конце, как на сервере.
+    ticket.firstResponse.dueAt === null ? Infinity : Date.parse(ticket.firstResponse.dueAt),
   ];
 }
 
