@@ -1,0 +1,194 @@
+"""Правила обращения: статусы, тип и норматив, причина закрытия, оценка, порядок очереди (WP8).
+
+Чистые функции без ORM (решение О5). Решения Архитектора 16.12.2026: пять статусов, пять типов
+с нормативами первого ответа, шесть причин закрытия.
+
+Переходы статусов:
+
+- оператор: из «Новое» — в любой другой; из «В работе» и «Ждёт пользователя» — в любой, кроме
+  «Новое» и текущего; из «Решено» — только в «Закрыто»;
+- ответ оператора: «Новое» → «В работе», остальные не меняются; в «Закрыто» ответить нельзя;
+- ответ пользователя: «Ждёт пользователя» → «В работе»; «Решено» → «В работе» с отметкой
+  повторного открытия; «Новое» и «В работе» не меняются; в «Закрыто» ответить нельзя.
+
+В «Решено» и «Закрыто» — только с причиной из :data:`CLOSE_REASONS`. В «Новое» не возвращается
+ничто. «Закрыто» — конечный статус: новый вопрос — новое обращение.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Final
+
+from support.services.business_time import (
+    CalendarGapError,
+    Norm,
+    ProductionCalendar,
+    WorkingDays,
+    WorkingMinutes,
+    WorkSchedule,
+    deadline,
+)
+
+
+class TicketStatus(StrEnum):
+    """Статус обращения."""
+
+    NEW = "new"
+    IN_PROGRESS = "in_progress"
+    WAITING_USER = "waiting_user"
+    RESOLVED = "resolved"
+    CLOSED = "closed"
+
+
+class TicketType(StrEnum):
+    """Тип обращения."""
+
+    BLOCKING = "blocking"
+    TECHNICAL = "technical"
+    CONSULTATION = "consultation"
+    COMMERCIAL = "commercial"
+    PROPOSAL = "proposal"
+
+
+FIRST_RESPONSE_NORMS: Final[dict[TicketType, Norm]] = {
+    TicketType.BLOCKING: WorkingMinutes(60),
+    TicketType.TECHNICAL: WorkingMinutes(240),
+    TicketType.CONSULTATION: WorkingMinutes(240),
+    TicketType.COMMERCIAL: WorkingMinutes(240),
+    TicketType.PROPOSAL: WorkingDays(2),
+}
+
+CLOSE_REASONS: Final = (
+    "Дана инструкция",
+    "Исправлено",
+    "Дефект передан в разработку",
+    "Не воспроизводится",
+    "Пользователь не ответил",
+    "Дубликат",
+)
+
+FINAL_STATUSES: Final = frozenset({TicketStatus.RESOLVED, TicketStatus.CLOSED})
+
+_OPERATOR_TARGETS: Final[dict[TicketStatus, frozenset[TicketStatus]]] = {
+    TicketStatus.NEW: frozenset(TicketStatus) - {TicketStatus.NEW},
+    TicketStatus.IN_PROGRESS: frozenset(TicketStatus)
+    - {TicketStatus.NEW, TicketStatus.IN_PROGRESS},
+    TicketStatus.WAITING_USER: frozenset(TicketStatus)
+    - {TicketStatus.NEW, TicketStatus.WAITING_USER},
+    TicketStatus.RESOLVED: frozenset({TicketStatus.CLOSED}),
+    TicketStatus.CLOSED: frozenset(),
+}
+
+
+class TicketRuleError(ValueError):
+    """Действие с обращением нарушает правила; текст — для сотрудника или пользователя."""
+
+
+def is_blocking(ticket_type: TicketType) -> bool:
+    """Блокирующее ли обращение: вычисляется из типа, отдельно не хранится."""
+    return ticket_type is TicketType.BLOCKING
+
+
+def check_operator_transition(
+    current: TicketStatus, target: TicketStatus, reason: str | None
+) -> None:
+    """Проверить, что оператор может перевести обращение из ``current`` в ``target``."""
+    if target not in _OPERATOR_TARGETS[current]:
+        raise TicketRuleError(f"Нельзя перевести обращение из «{current}» в «{target}»")
+    if target in FINAL_STATUSES:
+        if reason not in CLOSE_REASONS:
+            raise TicketRuleError("Укажите причину закрытия из списка")
+    elif reason is not None:
+        raise TicketRuleError("Причина указывается только при решении или закрытии")
+
+
+@dataclass(frozen=True, slots=True)
+class UserReplyOutcome:
+    """Что делает ответ пользователя со статусом: новый статус и было ли повторное открытие."""
+
+    status: TicketStatus
+    reopened: bool
+
+
+def user_reply_outcome(current: TicketStatus) -> UserReplyOutcome:
+    """Статус после ответа пользователя; в закрытое обращение ответить нельзя."""
+    match current:
+        case TicketStatus.CLOSED:
+            raise TicketRuleError("Обращение закрыто: задайте вопрос в новом обращении")
+        case TicketStatus.RESOLVED:
+            return UserReplyOutcome(TicketStatus.IN_PROGRESS, reopened=True)
+        case TicketStatus.WAITING_USER:
+            return UserReplyOutcome(TicketStatus.IN_PROGRESS, reopened=False)
+        case _:
+            return UserReplyOutcome(current, reopened=False)
+
+
+def operator_reply_status(current: TicketStatus) -> TicketStatus:
+    """Статус после ответа оператора: новое берётся в работу; в закрытое ответить нельзя."""
+    if current is TicketStatus.CLOSED:
+        raise TicketRuleError("Обращение закрыто: напишите пользователю через контакт")
+    return TicketStatus.IN_PROGRESS if current is TicketStatus.NEW else current
+
+
+def check_rating(status: TicketStatus, value: int) -> None:
+    """Оценку 1–5 можно поставить только решённому или закрытому обращению."""
+    if status not in FINAL_STATUSES:
+        raise TicketRuleError("Оценить можно только решённое или закрытое обращение")
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 5:
+        raise TicketRuleError("Оценка — целое число от 1 до 5")
+
+
+def first_response_due(
+    ticket_type: TicketType,
+    created_at: datetime,
+    schedule: WorkSchedule,
+    calendar: ProductionCalendar,
+) -> datetime | None:
+    """Срок первого ответа по типу; ``None``, если календарь не знает нужных дат.
+
+    Без календаря срок не угадывается: обращение создаётся, срок показывается как «не рассчитан».
+    """
+    try:
+        return deadline(created_at, FIRST_RESPONSE_NORMS[ticket_type], schedule, calendar)
+    except CalendarGapError:
+        return None
+
+
+def due_after_type_change(
+    new_type: TicketType,
+    created_at: datetime,
+    responded_at: datetime | None,
+    current_due: datetime | None,
+    due: Callable[[TicketType, datetime], datetime | None],
+) -> datetime | None:
+    """Срок после смены типа: до первого ответа — заново от создания, после — прежний."""
+    if responded_at is not None:
+        return current_due
+    return due(new_type, created_at)
+
+
+@dataclass(frozen=True, slots=True)
+class QueueEntry:
+    """Что нужно знать об обращении, чтобы поставить его в очередь."""
+
+    arrived_after_hours: bool
+    created_at: datetime
+    due_at: datetime | None
+    responded_at: datetime | None
+
+
+def queue_key(entry: QueueEntry, now: datetime) -> tuple[int, int, int, datetime, datetime]:
+    """Ключ сортировки очереди.
+
+    Сначала ночные без первого ответа, затем просроченные, затем по сроку; срок «не рассчитан» —
+    после обращений со сроком; при равенстве — по времени создания.
+    """
+    waiting = entry.responded_at is None
+    night = 0 if entry.arrived_after_hours and waiting else 1
+    overdue = 0 if waiting and entry.due_at is not None and entry.due_at <= now else 1
+    no_due = 1 if entry.due_at is None else 0
+    return (night, overdue, no_due, entry.due_at or entry.created_at, entry.created_at)

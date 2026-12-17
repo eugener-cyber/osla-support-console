@@ -1,0 +1,218 @@
+"""Тесты правил обращения (support.services.tickets)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from support.services.business_time import CalendarDay
+from support.services.tickets import (
+    CLOSE_REASONS,
+    FIRST_RESPONSE_NORMS,
+    QueueEntry,
+    TicketRuleError,
+    TicketStatus,
+    TicketType,
+    UserReplyOutcome,
+    check_operator_transition,
+    check_rating,
+    due_after_type_change,
+    first_response_due,
+    is_blocking,
+    operator_reply_status,
+    queue_key,
+    user_reply_outcome,
+)
+from tests.unit.services.helpers import exactly
+from tests.unit.services.test_business_time import MSK, SCHEDULE, FakeCalendar
+
+S = TicketStatus
+REASON = CLOSE_REASONS[0]
+
+# Полная таблица переходов оператора: (из, в) → разрешено ли.
+ALLOWED = {
+    (S.NEW, S.IN_PROGRESS), (S.NEW, S.WAITING_USER), (S.NEW, S.RESOLVED), (S.NEW, S.CLOSED),
+    (S.IN_PROGRESS, S.WAITING_USER), (S.IN_PROGRESS, S.RESOLVED), (S.IN_PROGRESS, S.CLOSED),
+    (S.WAITING_USER, S.IN_PROGRESS), (S.WAITING_USER, S.RESOLVED), (S.WAITING_USER, S.CLOSED),
+    (S.RESOLVED, S.CLOSED),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("current", list(S))
+@pytest.mark.parametrize("target", list(S))
+def test_operator_transition_table(current: S, target: S) -> None:
+    reason = REASON if target in {S.RESOLVED, S.CLOSED} else None
+    if (current, target) in ALLOWED:
+        check_operator_transition(current, target, reason)
+    else:
+        with pytest.raises(TicketRuleError, match="Нельзя перевести"):
+            check_operator_transition(current, target, reason)
+
+
+@pytest.mark.parametrize("reason", [None, "", "Просто так"])
+def test_final_status_needs_a_listed_reason(reason: str | None) -> None:
+    with pytest.raises(TicketRuleError, match=exactly("Укажите причину закрытия из списка")):
+        check_operator_transition(S.IN_PROGRESS, S.RESOLVED, reason)
+
+
+def test_reason_only_for_final_statuses() -> None:
+    with pytest.raises(TicketRuleError, match="только при решении или закрытии"):
+        check_operator_transition(S.NEW, S.IN_PROGRESS, REASON)
+
+
+def test_close_reasons_are_the_approved_six() -> None:
+    assert len(CLOSE_REASONS) == len(set(CLOSE_REASONS)) == 6
+
+
+@pytest.mark.parametrize(
+    ("current", "expected"),
+    [
+        (S.NEW, UserReplyOutcome(S.NEW, reopened=False)),
+        (S.IN_PROGRESS, UserReplyOutcome(S.IN_PROGRESS, reopened=False)),
+        (S.WAITING_USER, UserReplyOutcome(S.IN_PROGRESS, reopened=False)),
+        (S.RESOLVED, UserReplyOutcome(S.IN_PROGRESS, reopened=True)),
+    ],
+)
+def test_user_reply_outcome(current: S, expected: UserReplyOutcome) -> None:
+    assert user_reply_outcome(current) == expected
+
+
+def test_user_cannot_reply_to_closed() -> None:
+    with pytest.raises(TicketRuleError, match="в новом обращении"):
+        user_reply_outcome(S.CLOSED)
+
+
+@pytest.mark.parametrize(
+    ("current", "expected"),
+    [(S.NEW, S.IN_PROGRESS), (S.IN_PROGRESS, S.IN_PROGRESS), (S.WAITING_USER, S.WAITING_USER),
+     (S.RESOLVED, S.RESOLVED)],
+)  # fmt: skip
+def test_operator_reply_status(current: S, expected: S) -> None:
+    assert operator_reply_status(current) is expected
+
+
+def test_operator_cannot_reply_to_closed() -> None:
+    with pytest.raises(TicketRuleError, match="через контакт"):
+        operator_reply_status(S.CLOSED)
+
+
+@pytest.mark.parametrize("status", [S.RESOLVED, S.CLOSED])
+@pytest.mark.parametrize("value", [1, 5])
+def test_rating_after_resolution(status: S, value: int) -> None:
+    check_rating(status, value)
+
+
+@pytest.mark.parametrize("status", [S.NEW, S.IN_PROGRESS, S.WAITING_USER])
+def test_rating_before_resolution_is_refused(status: S) -> None:
+    with pytest.raises(TicketRuleError, match="только решённое или закрытое"):
+        check_rating(status, 5)
+
+
+@pytest.mark.parametrize("value", [0, 6, -1, True, 4.5, "5"])
+def test_rating_must_be_1_to_5(value: object) -> None:
+    with pytest.raises(TicketRuleError, match=exactly("Оценка — целое число от 1 до 5")):
+        check_rating(S.CLOSED, value)  # type: ignore[arg-type]
+
+
+def test_blocking_comes_from_type() -> None:
+    assert [t for t in TicketType if is_blocking(t)] == [TicketType.BLOCKING]
+
+
+def test_every_type_has_a_norm() -> None:
+    assert set(FIRST_RESPONSE_NORMS) == set(TicketType)
+
+
+# --- срок первого ответа -------------------------------------------------------------------
+
+MONDAY_NOON = datetime(2026, 12, 14, 12, tzinfo=MSK)
+
+
+@pytest.mark.parametrize(
+    ("ticket_type", "expected"),
+    [
+        (TicketType.BLOCKING, datetime(2026, 12, 14, 13, tzinfo=MSK)),
+        (TicketType.TECHNICAL, datetime(2026, 12, 14, 16, tzinfo=MSK)),
+        (TicketType.PROPOSAL, datetime(2026, 12, 16, 12, tzinfo=MSK)),
+    ],
+)
+def test_first_response_due_by_type(ticket_type: TicketType, expected: datetime) -> None:
+    assert first_response_due(ticket_type, MONDAY_NOON, SCHEDULE, FakeCalendar()) == expected
+
+
+def test_due_is_unknown_without_calendar() -> None:
+    class Empty:
+        def day(self, value: object) -> CalendarDay | None:
+            return None
+
+    assert first_response_due(TicketType.BLOCKING, MONDAY_NOON, SCHEDULE, Empty()) is None
+
+
+def test_type_change_before_first_response_recomputes_from_creation() -> None:
+    def due(t: TicketType, created: datetime) -> datetime | None:
+        return first_response_due(t, created, SCHEDULE, FakeCalendar())
+
+    old = due(TicketType.PROPOSAL, MONDAY_NOON)
+    new = due_after_type_change(TicketType.BLOCKING, MONDAY_NOON, None, old, due)
+
+    assert new == datetime(2026, 12, 14, 13, tzinfo=MSK)
+
+
+def test_type_change_after_first_response_keeps_the_due() -> None:
+    old = datetime(2026, 12, 16, 12, tzinfo=MSK)
+
+    def never(t: TicketType, created: datetime) -> datetime | None:
+        raise AssertionError("срок не пересчитывается после ответа")
+
+    kept = due_after_type_change(TicketType.BLOCKING, MONDAY_NOON, MONDAY_NOON, old, never)
+
+    assert kept == old
+
+
+# --- очередь -------------------------------------------------------------------------------
+
+NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
+
+
+def entry(
+    *, night: bool = False, due: int | None = 60, responded: bool = False, age: int = 0
+) -> QueueEntry:
+    created = NOW - timedelta(minutes=120 + age)
+    return QueueEntry(
+        arrived_after_hours=night,
+        created_at=created,
+        due_at=None if due is None else NOW + timedelta(minutes=due),
+        responded_at=created + timedelta(minutes=1) if responded else None,
+    )
+
+
+def test_queue_order() -> None:
+    items = {
+        "ночное без ответа": entry(night=True, due=300),
+        "ночное с ответом": entry(night=True, due=-30, responded=True),
+        "просрочено": entry(due=-10),
+        "срок скоро": entry(due=5),
+        "срок позже": entry(due=50),
+        "срок не рассчитан": entry(due=None),
+    }
+
+    ordered = sorted(items, key=lambda name: queue_key(items[name], NOW))
+
+    assert ordered == [
+        "ночное без ответа",
+        "просрочено",
+        "ночное с ответом",
+        "срок скоро",
+        "срок позже",
+        "срок не рассчитан",
+    ]
+
+
+def test_queue_ties_go_by_creation() -> None:
+    older, newer = entry(due=None, age=30), entry(due=None)
+
+    assert queue_key(older, NOW) < queue_key(newer, NOW)
+
+
+def test_overdue_starts_exactly_at_due() -> None:
+    assert queue_key(entry(due=0), NOW)[1] == 0
