@@ -88,6 +88,14 @@ def test_short_secret_key_outside_dev_stops_startup(monkeypatch: pytest.MonkeyPa
         load(monkeypatch, ENVIRONMENT="stage", DJANGO_SECRET_KEY="k" * 31)
 
 
+def test_short_secret_key_is_allowed_in_legacy_dev(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load(monkeypatch, ENVIRONMENT="dev", DJANGO_SECRET_KEY="k")
+
+    assert settings["SECRET_KEY"] == "k"
+    # dev — стенд в кластере: отладка в нём так же запрещена.
+    assert settings["IS_DEV"] is False
+
+
 def test_secret_key_of_exactly_32_chars_is_enough(monkeypatch: pytest.MonkeyPatch) -> None:
     assert load(monkeypatch, ENVIRONMENT="stage", DJANGO_SECRET_KEY=PROD_KEY)["SECRET_KEY"]
 

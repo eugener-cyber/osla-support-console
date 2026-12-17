@@ -17,6 +17,8 @@ REPO_DIR = SRC_DIR.parent
 
 # Окружения, где допустимы короткий ключ, DEBUG и HTTP без редиректа.
 DEV_ENVIRONMENTS = frozenset({"local", "test"})
+# Правило ASU (envs ASU-S-CHAT): вне legacy dev общий ключ не короче 32 символов, в dev — непустой.
+SHORT_KEY_ENVIRONMENTS = DEV_ENVIRONMENTS | {"dev"}
 MIN_SECRET_KEY_LENGTH = 32
 
 
@@ -39,9 +41,9 @@ IS_DEV = ENVIRONMENT in DEV_ENVIRONMENTS
 
 # Общий ключ ASU: им же подписаны JWT пользователей (ADR-0006).
 SECRET_KEY = _require("DJANGO_SECRET_KEY")
-if not IS_DEV and len(SECRET_KEY) < MIN_SECRET_KEY_LENGTH:
+if ENVIRONMENT not in SHORT_KEY_ENVIRONMENTS and len(SECRET_KEY) < MIN_SECRET_KEY_LENGTH:
     raise ImproperlyConfigured(
-        f"DJANGO_SECRET_KEY короче {MIN_SECRET_KEY_LENGTH} символов вне local/test"
+        f"DJANGO_SECRET_KEY короче {MIN_SECRET_KEY_LENGTH} символов вне local/test/dev"
     )
 
 DEBUG = _flag("DEBUG")
