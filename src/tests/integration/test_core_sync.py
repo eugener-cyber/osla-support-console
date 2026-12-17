@@ -148,15 +148,16 @@ def test_user_deleted_in_core_is_marked_removed(core: FakeCore) -> None:
 # --- общий вход для событий ------------------------------------------------------------------
 
 
-def test_refresh_dispatches_by_model(core: FakeCore) -> None:
+def test_refresh_dispatches_by_model(core: FakeCore, caplog: pytest.LogCaptureFixture) -> None:
     c = core.add("companies", company())
     u = core.add("users", user(c["id"]))
     gateway = core.gateway()
 
     assert refresh(CoreModel.COMPANY, as_uuid(c), gateway=gateway).result == "saved"
     member_id = UUID(u["company_users"][0]["id"])
-    # Членство неизвестно и user_id нет — обновлять нечего.
-    assert refresh(CoreModel.COMPANY_USER, member_id, gateway=gateway).result == "unchanged"
+    # Членство неизвестно и user_id нет — связать не с чем: unresolved и предупреждение.
+    assert refresh(CoreModel.COMPANY_USER, member_id, gateway=gateway).result == "unresolved"
+    assert f"Членство {member_id} неизвестно" in caplog.text
     # С user_id — перечитывается пользователь.
     assert (
         refresh(CoreModel.COMPANY_USER, member_id, user_id=as_uuid(u), gateway=gateway).result
@@ -221,3 +222,42 @@ def test_copies_read_as_names(core: FakeCore) -> None:
 
     assert str(ClientCompany.objects.get()) == "СК Монолит"
     assert str(ClientUser.objects.get()) == "Петров Пётр Петрович"
+
+
+def test_core_sync_finds_records_gone_from_core(core: FakeCore, mocker: MockerFixture) -> None:
+    kept, gone = core.add("companies", company()), core.add("companies", company())
+    stays, leaves = core.add("users", user(kept["id"])), core.add("users", user(kept["id"]))
+    mocker.patch("support.management.commands.core_sync.CoreGateway", return_value=core.gateway())
+    call_command("core_sync", stdout=io.StringIO())
+    del core.companies[gone["id"]]
+    del core.users[leaves["id"]]
+
+    out = io.StringIO()
+    call_command("core_sync", stdout=out)
+
+    assert "Компании: сохранено 1, пропавших в Core 1" in out.getvalue()
+    assert "помечено удалёнными 1" in out.getvalue()
+    assert ClientCompany.objects.get(id=gone["id"]).removed_at is not None
+    assert ClientUser.objects.get(id=leaves["id"]).removed_at is not None
+    assert ClientUser.objects.get(id=stays["id"]).removed_at is None
+
+
+def test_core_sync_rereads_a_user_skipped_between_pages(
+    core: FakeCore, mocker: MockerFixture
+) -> None:
+    """Пользователь выпал из прохода (сдвиг страниц), но в Core он есть: не помечать удалённым."""
+    c = core.add("companies", company())
+    skipped = core.add("users", user(c["id"]))
+    mocker.patch("support.management.commands.core_sync.CoreGateway", return_value=core.gateway())
+    call_command("core_sync", stdout=io.StringIO())
+    skipped["full_name"] = "Новое имя"
+    gateway = core.gateway()
+    mocker.patch.object(gateway, "users", return_value=iter([]))  # проход его не встретил
+    mocker.patch("support.management.commands.core_sync.CoreGateway", return_value=gateway)
+
+    out = io.StringIO()
+    call_command("core_sync", "--users", stdout=out)
+
+    assert "Пользователи: сохранено 1" in out.getvalue()
+    copy = ClientUser.objects.get(id=skipped["id"])
+    assert (copy.removed_at, copy.full_name) == (None, "Новое имя")
