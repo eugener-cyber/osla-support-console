@@ -10,6 +10,7 @@ from support.api.client_tickets import (
     ClientTicketsView,
     ClientTicketView,
 )
+from support.api.contacts import CompanyContactsView, CompanyNotesView
 from support.api.tickets import TicketDetailView, TicketQueueView, TicketReplyView
 
 urlpatterns = [
@@ -18,6 +19,12 @@ urlpatterns = [
     path("tickets/", TicketQueueView.as_view(), name="tickets"),
     path("tickets/<uuid:ticket_id>/", TicketDetailView.as_view(), name="ticket"),
     path("tickets/<uuid:ticket_id>/reply/", TicketReplyView.as_view(), name="ticket-reply"),
+    path(
+        "companies/<uuid:company_id>/contacts/",
+        CompanyContactsView.as_view(),
+        name="company-contacts",
+    ),
+    path("companies/<uuid:company_id>/notes/", CompanyNotesView.as_view(), name="company-notes"),
     path("client/tickets/", ClientTicketsView.as_view(), name="client-tickets"),
     path("client/tickets/<uuid:ticket_id>/", ClientTicketView.as_view(), name="client-ticket"),
     path(

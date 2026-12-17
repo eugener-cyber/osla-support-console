@@ -24,6 +24,7 @@ from rest_framework.views import APIView
 from support import tickets
 from support.audit import acting_as, record
 from support.models import AuditAction, Ticket, TicketMessage
+from support.notifications.tasks import Kind, notify_after_commit
 from support.scope import ensure_visible, filter_by_scope, scope_for
 from support.services.tickets import (
     CLOSE_REASONS,
@@ -293,6 +294,7 @@ class TicketReplyView(APIView):
                 message = tickets.operator_reply(
                     ticket.id, request.user, reply.validated_data["text"]  # type: ignore[arg-type]
                 )
+                notify_after_commit(Kind.REPLY, message.id)
                 record(
                     AuditAction.TICKET_REPLIED,
                     company_id=ticket.company_id,

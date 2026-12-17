@@ -17,3 +17,9 @@ def sync_calendar_task() -> dict[str, list[int]]:
     """Ежедневно копирует производственный календарь (расписание — CELERY_BEAT_SCHEDULE)."""
     result = sync_calendar(timezone.localdate(timezone=settings.SUPPORT_SCHEDULE.timezone))
     return {"saved": result.saved, "missing": result.missing}
+
+
+# Задачи уведомлений живут в своём модуле; импорт здесь — чтобы их нашёл autodiscover_tasks.
+from support.notifications.tasks import send_email, send_in_app  # noqa: E402
+
+__all__ = ["send_email", "send_in_app", "sync_calendar_task"]
