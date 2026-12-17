@@ -18,7 +18,7 @@ import hashlib
 import secrets
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import Any, Final, Self
 from urllib.parse import urlencode
 
 import httpx
@@ -79,6 +79,15 @@ def _uid(raw: object, where: str) -> str:
 class _Http:
     def __init__(self, *, transport: httpx.BaseTransport | None = None, timeout: int = 15) -> None:
         self._client = httpx.Client(transport=transport, timeout=timeout)
+
+    def close(self) -> None:
+        self._client.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
 
     def _send(self, request: httpx.Request) -> httpx.Response:
         try:

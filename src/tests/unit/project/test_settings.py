@@ -122,3 +122,21 @@ def test_debug_outside_dev_stops_startup(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_unclear_debug_value_stops_startup(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ImproperlyConfigured, match="DEBUG"):
         load(monkeypatch, DEBUG="1")
+
+
+@pytest.mark.parametrize("name", ["YANDEX_OAUTH_HOST", "YANDEX_LOGIN_HOST", "YANDEX_360_HOST"])
+def test_plain_http_yandex_host_outside_stand_stops_startup(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    with pytest.raises(ImproperlyConfigured, match=name):
+        load(monkeypatch, ENVIRONMENT="prod", DJANGO_SECRET_KEY=PROD_KEY, **{name: "http://x"})
+
+
+def test_plain_http_yandex_host_is_allowed_on_the_stand(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load(
+        monkeypatch, ENVIRONMENT="stand", DJANGO_SECRET_KEY=PROD_KEY,
+        YANDEX_OAUTH_HOST="http://127.0.0.1:8090/ya/",
+    )  # fmt: skip
+
+    assert settings["YANDEX_OAUTH_HOST"] == "http://127.0.0.1:8090/ya"
+    assert settings["YANDEX_360_HOST"] == "https://cloud-api.yandex.net"

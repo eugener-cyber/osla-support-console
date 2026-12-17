@@ -191,7 +191,7 @@ def test_yandex_id_gateway(settings: Any) -> None:
 
     url = urlparse(ids.authorize_url("st", pkce))
     query = parse_qs(url.query)
-    assert f"{url.scheme}://{url.netloc}{url.path}" == "http://oauth.test/authorize"
+    assert f"{url.scheme}://{url.netloc}{url.path}" == "https://oauth.yandex.ru/authorize"
     assert query["code_challenge"] == [pkce.challenge] and query["code_challenge_method"] == [
         "S256"
     ]

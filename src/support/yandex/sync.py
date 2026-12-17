@@ -36,7 +36,11 @@ def sync_yandex360(gateway: Yandex360Gateway | None = None) -> SyncResult:
 
     Ошибки Яндекса пробрасываются: сверка без полного списка не блокирует никого.
     """
-    users = list((gateway or Yandex360Gateway()).users())
+    if gateway is None:
+        with Yandex360Gateway() as own:
+            users = list(own.users())
+    else:
+        users = list(gateway.users())
     linked = list(StaffMember.objects.filter(yandex_uid__isnull=False, is_blocked=False))
     if not users:
         logger.error("Яндекс 360 вернул пустой список сотрудников: блокировки не применены")

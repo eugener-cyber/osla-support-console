@@ -28,6 +28,8 @@ from asu_s_sdk.utils.crypto import decrypt
 from cryptography.fernet import InvalidToken
 
 from stand.fake_asu import data
+from stand.fake_asu.yandex import PREFIX as YANDEX
+from stand.fake_asu.yandex import FakeYandex
 
 Json = Any
 StartResponse = Callable[[str, list[tuple[str, str]]], Any]
@@ -36,7 +38,8 @@ CORE: Final = "/api/internal/v1/core/"
 CATALOG: Final = "/api/internal/v1/planning/"
 NOTIFY: Final = "/api/internal/v1/"
 DEFAULT_LIMIT: Final = 100
-STATUS: Final = {200: "200 OK", 201: "201 Created", 400: "400 Bad Request",
+STATUS: Final = {200: "200 OK", 201: "201 Created", 302: "302 Found", 400: "400 Bad Request",
+                 403: "403 Forbidden",
                  401: "401 Unauthorized", 404: "404 Not Found",
                  405: "405 Method Not Allowed", 422: "422 Unprocessable Entity"}  # fmt: skip
 
@@ -49,11 +52,15 @@ class Reply(Exception):
 class FakeAsu:
     """Заглушка с общим ключом стенда; ``outbox`` — что консоль «отправила» пользователям."""
 
-    def __init__(self, secret_key: str) -> None:
+    def __init__(self, secret_key: str, yandex_secret: str = "stand-secret") -> None:
         self.secret_key = secret_key
         self.outbox: list[dict[str, Any]] = []
+        self.yandex = FakeYandex(yandex_secret)
 
     def __call__(self, environ: dict[str, Any], start_response: StartResponse) -> Iterable[bytes]:
+        path = environ.get("PATH_INFO", "")
+        if path == YANDEX or path.startswith(YANDEX + "/"):
+            return self._yandex(environ, start_response)
         try:
             status, body = 200, self._route(environ)
         except Reply as reply:
@@ -64,6 +71,22 @@ class FakeAsu:
         start_response(
             STATUS[status],
             [("Content-Type", "application/json"), ("Content-Length", str(len(payload)))],
+        )
+        return [payload]
+
+    def _yandex(self, environ: dict[str, Any], start_response: StartResponse) -> Iterable[bytes]:
+        # Яндекс-маршрутам служебный токен ASU не нужен (у них свои токены).
+        query = {k: v[-1] for k, v in parse_qs(environ.get("QUERY_STRING", "")).items()}
+        status, body, kind = self.yandex.handle(
+            environ["REQUEST_METHOD"], environ["PATH_INFO"], query, environ
+        )
+        if kind == "redirect":
+            start_response(STATUS[status], [("Location", body), ("Content-Length", "0")])
+            return [b""]
+        payload = (body if kind == "html" else json.dumps(body, ensure_ascii=False)).encode()
+        content = "text/html; charset=utf-8" if kind == "html" else "application/json"
+        start_response(
+            STATUS[status], [("Content-Type", content), ("Content-Length", str(len(payload)))]
         )
         return [payload]
 

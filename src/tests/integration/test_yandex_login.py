@@ -128,7 +128,7 @@ def test_login_redirects_with_pkce_and_state(ya: FakeYandex) -> None:
 
     url = urlparse(response["Location"])
     query = parse_qs(url.query)
-    assert f"{url.scheme}://{url.netloc}{url.path}" == "http://oauth.test/authorize"
+    assert f"{url.scheme}://{url.netloc}{url.path}" == "https://oauth.yandex.ru/authorize"
     assert query["code_challenge_method"] == ["S256"] and len(query["state"][0]) >= 32
     assert query["redirect_uri"] == ["http://testserver/auth/yandex/callback/"]
     assert query["client_id"] == ["test-client"]
@@ -276,6 +276,18 @@ def signed_in(ya: FakeYandex, now: datetime, working_days: None) -> APIClient:
     login(client)
     client.get("/api/v1/me/")
     return client
+
+
+def test_csrf_token_changes_at_login(ya: FakeYandex, now: datetime, working_days: None) -> None:
+    """Вход идёт не через auth.login: токен CSRF, выданный до входа, должен смениться."""
+    staff()
+    client = APIClient()
+    client.get("/api/v1/me/")
+    before = client.cookies["csrftoken"].value
+
+    login(client)
+
+    assert client.cookies["csrftoken"].value != before
 
 
 def test_csrf_is_required_for_changes(signed_in: APIClient) -> None:
