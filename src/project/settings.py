@@ -152,6 +152,20 @@ if not _retention.isdigit() or int(_retention) < 1:
     raise ImproperlyConfigured("PRODUCT_EVENT_RETENTION_DAYS: целое число дней, не меньше 1")
 PRODUCT_EVENT_RETENTION_DAYS = int(_retention)
 
+
+def _positive(name: str, default: int) -> int:
+    value = os.environ.get(name, str(default)).strip()
+    if not value.isdigit() or int(value) < 1:
+        raise ImproperlyConfigured(f"{name}: целое число, не меньше 1")
+    return int(value)
+
+
+# Правила этапов воронки (ADR-0012; решение Архитектора 17.12.2026).
+FUNNEL_TEAM_USERS = _positive("FUNNEL_TEAM_USERS", 3)
+FUNNEL_ACTIVE_USERS = _positive("FUNNEL_ACTIVE_USERS", 3)
+FUNNEL_ACTIVE_WINDOW_DAYS = _positive("FUNNEL_ACTIVE_WINDOW_DAYS", 7)
+FUNNEL_REGULAR_WEEKS = _positive("FUNNEL_REGULAR_WEEKS", 3)
+
 # Сессия консоли: кука только для HTTP, по HTTPS, без отправки с чужих сайтов (ADR-0002).
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_NAME = "osla_console_session"
@@ -251,6 +265,11 @@ CELERY_BEAT_SCHEDULE = {
     "delete_expired_events_task": {
         "task": "support.tasks.delete_expired_events_task",
         "schedule": crontab(hour=2, minute=30),
+    },
+    # Даты этапов воронки по новым событиям (ADR-0012): раз в 10 минут.
+    "update_company_stages_task": {
+        "task": "support.tasks.update_company_stages_task",
+        "schedule": crontab(minute="*/10"),
     },
     # Просроченные сессии консоли. 02:00 UTC — 05:00 МСК.
     "clear_sessions_task": {

@@ -59,3 +59,11 @@ def delete_expired_events_task() -> int:
     from support.product_events.store import delete_expired
 
     return delete_expired(timezone.now())
+
+
+@shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
+def update_company_stages_task() -> int | None:
+    """Пересчитать даты этапов компаний с новыми событиями (ADR-0012)."""
+    from support.funnel.stages import update_stages
+
+    return update_stages()
