@@ -251,25 +251,6 @@ def test_verify_command_reports_empty_intact_and_broken_log() -> None:
 # --- конкурентная запись ---------------------------------------------------------------------
 
 
-@pytest.fixture
-def restore_truncate_guard(django_db_blocker: pytest.FixtureRequest) -> Iterator[None]:
-    """Возвращает запрет TRUNCATE после очистки базы pytest-django (см. allow_test_flush)."""
-    yield
-    with django_db_blocker.unblock():  # type: ignore[attr-defined]
-        sql(f"ALTER TABLE {TABLE} ENABLE TRIGGER support_auditentry_no_truncate")
-
-
-@pytest.fixture
-def allow_test_flush(transactional_db: None) -> Iterator[None]:
-    """pytest-django чистит базу после теста через TRUNCATE, который триггер запрещает.
-
-    Триггер снимается только на время этой очистки и сразу возвращается фикстурой
-    ``restore_truncate_guard``. Обхода в самом триггере нет (ADR-0003).
-    """
-    yield
-    sql(f"ALTER TABLE {TABLE} DISABLE TRIGGER support_auditentry_no_truncate")
-
-
 def test_concurrent_writers_keep_the_chain_continuous(
     restore_truncate_guard: None, allow_test_flush: None
 ) -> None:

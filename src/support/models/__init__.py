@@ -1,6 +1,7 @@
 """Модели консоли поддержки."""
 
 from support.models.audit import AuditAction, AuditEntry
+from support.models.core import ClientCompany, ClientUser, CompanyMembership
 from support.models.staff import (
     CompanyAssignment,
     Escalation,
@@ -12,7 +13,10 @@ from support.models.staff import (
 __all__ = (
     "AuditAction",
     "AuditEntry",
+    "ClientCompany",
+    "ClientUser",
     "CompanyAssignment",
+    "CompanyMembership",
     "Escalation",
     "JournaledModel",
     "StaffMember",
