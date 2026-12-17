@@ -13,6 +13,7 @@ from support.api.client_tickets import (
 )
 from support.api.contacts import CompanyContactsView, CompanyNotesView
 from support.api.feed import UserFeedView
+from support.api.portfolio import CompanyCardView, PortfolioView
 from support.api.stages import CompanyStageView
 from support.api.tickets import TicketDetailView, TicketQueueView, TicketReplyView
 
@@ -20,6 +21,8 @@ urlpatterns = [
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("me/", MeView.as_view(), name="me"),
     path("audit/entries/", AuditEntriesView.as_view(), name="audit-entries"),
+    path("portfolio/", PortfolioView.as_view(), name="portfolio"),
+    path("companies/<uuid:company_id>/", CompanyCardView.as_view(), name="company-card"),
     path("tickets/", TicketQueueView.as_view(), name="tickets"),
     path("tickets/<uuid:ticket_id>/", TicketDetailView.as_view(), name="ticket"),
     path("tickets/<uuid:ticket_id>/reply/", TicketReplyView.as_view(), name="ticket-reply"),

@@ -44,5 +44,9 @@ class ProductEvent(models.Model):
         indexes = [
             models.Index(
                 fields=["company_id", "user_id", "occurred_at"], name="product_event_feed_idx"
-            )
+            ),
+            # Агрегат actions7d портфеля: шаги компаний за окно (ADR-0012).
+            models.Index(
+                fields=["company_id", "type", "occurred_at"], name="product_event_type_idx"
+            ),
         ]

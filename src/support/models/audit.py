@@ -21,6 +21,7 @@ CHAIN_COLUMNS = frozenset({"seq", "prev_hash", "hash"})
 
 class AuditAction(models.TextChoices):
     COMPANY_VIEWED = "company_viewed", "Просмотр данных компании"
+    PORTFOLIO_VIEWED = "portfolio_viewed", "Просмотр портфеля"
     EXPORT = "export", "Выгрузка"
     ASSIGNMENT_CHANGED = "assignment_changed", "Смена закрепления"
     SUBSTITUTION_CHANGED = "substitution_changed", "Замещение"
