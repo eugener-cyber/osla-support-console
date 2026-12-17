@@ -34,8 +34,8 @@ def _require(name: str) -> str:
     return value
 
 
-def _flag(name: str) -> bool:
-    value = os.environ.get(name, "false").strip().lower()
+def _flag(name: str, default: bool = False) -> bool:
+    value = os.environ.get(name, "true" if default else "false").strip().lower()
     if value not in {"true", "false"}:
         raise ImproperlyConfigured(f"{name}: ожидается true или false")
     return value == "true"
@@ -117,6 +117,19 @@ ASU_S_CATALOG_HOST = _require("ASU_S_CATALOG_HOST")
 # Внутренний API NOTIFICATIONS (WP8e): уведомления и письма пользователям.
 ASU_S_NOTIFICATIONS_HOST = _require("ASU_S_NOTIFICATIONS_HOST")
 
+# Вход сотрудников через Яндекс ID и сверка с Яндекс 360 (ADR-0002). Хосты меняются только
+# на стенде, где их подменяет заглушка.
+YANDEX_CLIENT_ID = _require("YANDEX_CLIENT_ID")
+YANDEX_CLIENT_SECRET = _require("YANDEX_CLIENT_SECRET")
+YANDEX_REDIRECT_URI = _require("YANDEX_REDIRECT_URI")
+YANDEX_360_ORG_ID = _require("YANDEX_360_ORG_ID")
+YANDEX_360_TOKEN = _require("YANDEX_360_TOKEN")
+YANDEX_OAUTH_HOST = os.environ.get("YANDEX_OAUTH_HOST", "https://oauth.yandex.ru").rstrip("/")
+YANDEX_LOGIN_HOST = os.environ.get("YANDEX_LOGIN_HOST", "https://login.yandex.ru").rstrip("/")
+YANDEX_360_HOST = os.environ.get("YANDEX_360_HOST", "https://cloud-api.yandex.net").rstrip("/")
+# Переключатель Архитектора 17.12.2026: вход вне рабочих часов (по умолчанию разрешён).
+STAFF_LOGIN_OUTSIDE_HOURS = _flag("STAFF_LOGIN_OUTSIDE_HOURS", default=True)
+
 
 def _schedule() -> WorkSchedule:
     """Рабочие часы службы. До экрана настроек (#21) — из окружения (ADR-0009)."""
@@ -192,6 +205,11 @@ CELERY_BEAT_SCHEDULE = {
     "sync_calendar_task": {
         "task": "support.tasks.sync_calendar_task",
         "schedule": crontab(hour=1, minute=0),
+    },
+    # Блокировки сотрудников из Яндекс 360 (ADR-0002): раз в 5 минут.
+    "sync_yandex360_task": {
+        "task": "support.tasks.sync_yandex360_task",
+        "schedule": crontab(minute="*/5"),
     },
 }
 
