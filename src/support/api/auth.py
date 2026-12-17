@@ -115,6 +115,9 @@ def _admit(code: str, verifier: str) -> tuple[StaffMember, Any]:
     except YandexRefused:
         raise Denied("yandex_error") from None
     profile = ids.profile(token)
+    # Порядок важен (ревью #74): членство в 360 проверяется по uid ДО привязки по логину.
+    # Login.matches считает «ivanov» равным «ivanov@osla.ru», и личный аккаунт с тем же
+    # логином без этой проверки привязался бы к сотруднику.
     org_user = Yandex360Gateway().find(profile.uid)
     if org_user is None:
         raise Denied("not_in_org", profile.login)
@@ -122,7 +125,7 @@ def _admit(code: str, verifier: str) -> tuple[StaffMember, Any]:
         raise Denied("blocked_in_360", profile.login)
     if not org_user.has_2fa:
         raise Denied("no_2fa", profile.login)
-    staff = _bind(profile)
+    staff = _find(profile)
     if staff.is_blocked:
         raise Denied("blocked", profile.login)
     expiry = session_expiry(
@@ -133,11 +136,13 @@ def _admit(code: str, verifier: str) -> tuple[StaffMember, Any]:
     )
     if expiry is None:
         raise Denied("outside_hours", profile.login)
+    if staff.yandex_uid is None:
+        _bind(staff, profile.uid)
     return staff, expiry
 
 
-def _bind(profile: Profile) -> StaffMember:
-    """Сотрудник по uid; при первом входе — по логину, с привязкой uid."""
+def _find(profile: Profile) -> StaffMember:
+    """Сотрудник по uid; если uid ещё не привязан — по логину (первый вход)."""
     staff = StaffMember.objects.filter(yandex_uid=profile.uid).first()
     if staff is not None:
         return staff
@@ -148,14 +153,17 @@ def _bind(profile: Profile) -> StaffMember:
     ]
     if len(found) != 1:
         raise Denied("not_staff", profile.login)
-    staff = found[0]
-    if staff.yandex_uid is not None:
+    if found[0].yandex_uid is not None:
         raise Denied("uid_mismatch", profile.login)
+    return found[0]
+
+
+def _bind(staff: StaffMember, uid: str) -> None:
+    """Привязать uid при первом входе — только когда все проверки входа пройдены."""
     with transaction.atomic(), acting_as(staff):
-        staff.yandex_uid = profile.uid
+        staff.yandex_uid = uid
         staff.save(update_fields=["yandex_uid"])
         record(AuditAction.STAFF_BOUND, object_type="staff", object_id=str(staff.id))
-    return staff
 
 
 MeSerializer = inline_serializer(

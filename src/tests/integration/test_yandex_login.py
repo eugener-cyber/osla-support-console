@@ -190,6 +190,7 @@ def test_login_refusals(
     anna = staff()
     match case:
         case "personal":
+            # Личный аккаунт с тем же логином «anna»: в каталоге 360 его uid нет.
             ya.org = [{"id": "999", "is_enabled": True, "is_2fa_enabled": True}]
         case "disabled":
             ya.org[0]["is_enabled"] = False
@@ -217,6 +218,9 @@ def test_login_refusals(
 
     assert target.path == "/login" and target.params["error"] == reason
     assert client.get("/api/v1/me/").status_code == 401
+    if case != "other_uid":
+        anna.refresh_from_db()
+        assert anna.yandex_uid is None  # отказ ничего не привязывает
     assert denied(reason)
     assert "ya-token" not in str(denied(reason))
 
