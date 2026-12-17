@@ -151,6 +151,7 @@ export function getUserFeed(query: UserFeedQuery): UserFeed | null {
     userId: user.id,
     userName: user.name,
     companyName: company.name,
+    truncated: false,
     sessions,
   };
 }

@@ -88,6 +88,7 @@ up() {
   start beat "$ROOT/src" "$venv/bin/celery" -A project beat -l info \
     -s "$RUN/celerybeat-schedule"
   wait_port 8000
+  (cd "$ROOT" && "${py[@]}" -m stand.send_events)
   # Консоль: production-сборка (без имитации сервера) за vite preview, который проксирует
   # /api и /auth на :8000. Один адрес http://localhost:8080 — для браузера, redirect URI
   # Яндекса и ALLOWED_HOSTS (ревью #76, п. 1).

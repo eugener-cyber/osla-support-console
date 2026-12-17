@@ -247,11 +247,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "support.tasks.sync_yandex360_task",
         "schedule": crontab(minute="*/5"),
     },
-    # Просроченные сессии консоли. 02:00 UTC — 05:00 МСК.
+    # События продукта старше срока хранения (ADR-0011). 02:30 UTC — 05:30 МСК.
     "delete_expired_events_task": {
         "task": "support.tasks.delete_expired_events_task",
         "schedule": crontab(hour=2, minute=30),
     },
+    # Просроченные сессии консоли. 02:00 UTC — 05:00 МСК.
     "clear_sessions_task": {
         "task": "support.tasks.clear_sessions_task",
         "schedule": crontab(hour=2, minute=0),

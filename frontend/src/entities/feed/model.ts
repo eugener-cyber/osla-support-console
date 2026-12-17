@@ -49,7 +49,8 @@ export const FAILURE_KINDS: ReadonlySet<FeedEvent['kind']> = new Set([
 
 export interface FeedSession {
   id: string;
-  platform: Platform;
+  /** null — в сессии только серверные события (отказ, сбой), вход не виден. */
+  platform: Platform | null;
   startedAt: string;
   /** null — сессия не закрыта выходом. */
   endedAt: string | null;
@@ -61,6 +62,8 @@ export interface UserFeed {
   userId: string;
   userName: string;
   companyName: string;
+  /** Показаны не все события окна, а только последние (ADR-0011). */
+  truncated: boolean;
   sessions: FeedSession[];
 }
 
