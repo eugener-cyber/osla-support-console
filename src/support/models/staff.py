@@ -7,15 +7,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar, NoReturn
 
 from asu_s_sdk.utils.django.models.base import BaseModel
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateTimeRangeField, RangeBoundary, RangeOperators
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.db.models import F, Func, Q
 
+from support.models.audit import AuditAction, AuditBypassError
 from support.services.visibility import StaffRole
 
 
@@ -30,19 +31,69 @@ def _period(start: str, end: str) -> TsTzRange:
     return TsTzRange(start, end, RangeBoundary())
 
 
-class ValidatedModel(BaseModel):
-    """Проверяет запись целиком перед каждым сохранением: правила ролей живут в ``clean()``."""
+class JournaledQuerySet[M: models.Model](models.QuerySet[M]):
+    """Массовые операции обошли бы ``save()`` и журнал — запрещены (ADR-0003)."""
+
+    def update(self, **kwargs: Any) -> NoReturn:
+        raise AuditBypassError("Массовое изменение обходит журнал: меняйте записи через save()")
+
+    def delete(self) -> NoReturn:
+        raise AuditBypassError("Удаление запрещено: закройте период или заблокируйте")
+
+    def bulk_update(self, *args: Any, **kwargs: Any) -> NoReturn:
+        raise AuditBypassError("Массовое изменение обходит журнал")
+
+    def bulk_create(self, *args: Any, **kwargs: Any) -> NoReturn:
+        raise AuditBypassError("Массовое создание обходит журнал")
+
+
+class JournaledModel(BaseModel):
+    """Проверяет запись целиком и пишет каждое сохранение в журнал доступа в той же транзакции.
+
+    Удалить запись нельзя ни здесь, ни в БД (триггер): закрепления и замещения закрываются
+    датой окончания, эскалации — закрытием, сотрудники — блокировкой.
+    """
+
+    audit_action: ClassVar[AuditAction]
 
     class Meta:
         abstract = True
 
+    def audit_company_id(self) -> Any:
+        return getattr(self, "company_id", None)
+
     def save(self, *args: Any, **kwargs: Any) -> None:
+        from support.audit import current_actor, record
+
+        current_actor()  # без автора — ошибка до любых изменений
         self.full_clean()
-        super().save(*args, **kwargs)
+        created = self._state.adding
+        changed = [] if created else self._changed_fields()
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            record(
+                self.audit_action,
+                company_id=self.audit_company_id(),
+                object_type=self._meta.label_lower,
+                object_id=str(self.pk),
+                # Только имена полей: значения могут быть персональными данными.
+                details={"op": "created" if created else "updated", "fields": changed},
+            )
+
+    def _changed_fields(self) -> list[str]:
+        names = [f.attname for f in self._meta.concrete_fields if f.attname != "updated_at"]
+        stored = type(self)._base_manager.filter(pk=self.pk).values(*names).first() or {}
+        return sorted(n for n in names if stored.get(n) != getattr(self, n))
+
+    def delete(self, *args: Any, **kwargs: Any) -> NoReturn:
+        raise AuditBypassError("Удаление запрещено: закройте период или заблокируйте")
 
 
-class StaffMember(ValidatedModel):
+class StaffMember(JournaledModel):
     """Сотрудник OSLA с ролью консоли. Не пользователь Core и не ``django.contrib.auth``."""
+
+    audit_action = AuditAction.STAFF_CHANGED
+    objects = JournaledQuerySet["StaffMember"].as_manager()
 
     full_name = models.CharField("ФИО", max_length=200)
     yandex_login = models.CharField(
@@ -63,6 +114,7 @@ class StaffMember(ValidatedModel):
     class Meta:
         verbose_name = "Сотрудник"
         verbose_name_plural = "Сотрудники"
+        base_manager_name = "objects"
         constraints = [
             models.CheckConstraint(
                 condition=Q(is_blocked=False, blocked_at__isnull=True)
@@ -80,8 +132,11 @@ class StaffMember(ValidatedModel):
         return f"{self.full_name} ({self.role})"
 
 
-class CompanyAssignment(ValidatedModel):
+class CompanyAssignment(JournaledModel):
     """Закрепление компании за оператором; ``ends_at = NULL`` — бессрочно."""
+
+    audit_action = AuditAction.ASSIGNMENT_CHANGED
+    objects = JournaledQuerySet["CompanyAssignment"].as_manager()
 
     company_id = models.UUIDField("Компания Core", db_index=True)
     operator = models.ForeignKey(
@@ -93,6 +148,7 @@ class CompanyAssignment(ValidatedModel):
     class Meta:
         verbose_name = "Закрепление"
         verbose_name_plural = "Закрепления"
+        base_manager_name = "objects"
         constraints = [
             # Пустой период ни с чем не пересекается и обошёл бы EXCLUDE.
             models.CheckConstraint(
@@ -113,8 +169,11 @@ class CompanyAssignment(ValidatedModel):
             raise ValidationError({"operator": "Закрепить компанию можно только за оператором"})
 
 
-class Substitution(ValidatedModel):
+class Substitution(JournaledModel):
     """Замещение отсутствующего оператора на период."""
+
+    audit_action = AuditAction.SUBSTITUTION_CHANGED
+    objects = JournaledQuerySet["Substitution"].as_manager()
 
     absent = models.ForeignKey(
         StaffMember, on_delete=models.PROTECT, related_name="absences", verbose_name="Отсутствует"
@@ -131,6 +190,7 @@ class Substitution(ValidatedModel):
     class Meta:
         verbose_name = "Замещение"
         verbose_name_plural = "Замещения"
+        base_manager_name = "objects"
         constraints = [
             models.CheckConstraint(
                 condition=Q(ends_at__gt=F("starts_at")), name="substitution_ends_after_start"
@@ -153,8 +213,11 @@ class Substitution(ValidatedModel):
                 raise ValidationError({field: "Замещение — только между операторами"})
 
 
-class Escalation(ValidatedModel):
+class Escalation(JournaledModel):
     """Эскалация компании на технического специалиста L3 со сроком."""
+
+    audit_action = AuditAction.ESCALATION_CHANGED
+    objects = JournaledQuerySet["Escalation"].as_manager()
 
     company_id = models.UUIDField("Компания Core", db_index=True)
     engineer = models.ForeignKey(
@@ -173,6 +236,7 @@ class Escalation(ValidatedModel):
     class Meta:
         verbose_name = "Эскалация"
         verbose_name_plural = "Эскалации"
+        base_manager_name = "objects"
         constraints = [
             models.CheckConstraint(
                 condition=Q(due_at__gt=F("opened_at")), name="escalation_due_after_open"

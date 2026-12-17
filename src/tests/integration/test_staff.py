@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
@@ -41,9 +41,9 @@ def make_staff() -> MakeStaff:
 
 
 def bulk(model: type[Any], **fields: Any) -> None:
-    """Сохранить мимо ``full_clean``: проверяем ограничения самой БД."""
+    """Сохранить мимо ``full_clean`` и журнала: проверяем ограничения самой БД."""
     with transaction.atomic():
-        model.objects.bulk_create([model(**fields)])
+        models.Model.save(model(**fields))
 
 
 # --- сотрудники -----------------------------------------------------------------------------
@@ -310,7 +310,9 @@ def test_staff_blocked_after_login_loses_access_on_next_request(
     client = as_staff(lead)  # в «сессии» остаётся объект до блокировки
     assert get(client, uuid4()) == 200
 
-    StaffMember.objects.filter(pk=lead.pk).update(is_blocked=True, blocked_at=now)
+    blocked = StaffMember.objects.get(pk=lead.pk)
+    blocked.is_blocked, blocked.blocked_at = True, now
+    blocked.save()
 
     assert get(client, uuid4()) == 403
 
