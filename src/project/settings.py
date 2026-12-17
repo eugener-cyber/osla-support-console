@@ -50,6 +50,7 @@ DEBUG = _flag("DEBUG")
 if DEBUG and not IS_DEV:
     raise ImproperlyConfigured("DEBUG допустим только в local/test")
 
+
 def _hosts(name: str) -> list[str]:
     value = _require(name)
     # В CORE эта переменная — JSON-список; молча принять его здесь значило бы отклонять все запросы.
