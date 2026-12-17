@@ -1,0 +1,76 @@
+"""Область видимости сотрудника над БД: загрузка записей и применение к запросам (ADR-0002).
+
+Решение принимает чистая функция ``support.services.visibility.visible_companies``; здесь
+только выборка нужных записей и фильтрация.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import UUID
+
+from django.db.models import Model, Q, QuerySet
+from django.http import Http404
+
+from support.models import CompanyAssignment, Escalation, StaffMember, Substitution
+from support.services.visibility import (
+    ALL_COMPANIES,
+    NOTHING,
+    Assignment,
+)
+from support.services.visibility import Escalation as EscalationRecord
+from support.services.visibility import (
+    Scope,
+    Staff,
+    StaffRole,
+)
+from support.services.visibility import Substitution as SubstitutionRecord
+from support.services.visibility import (
+    can_see,
+    visible_companies,
+)
+
+
+def _active(now: datetime, open_end: bool) -> Q:
+    ends = Q(ends_at__gt=now) | Q(ends_at__isnull=True) if open_end else Q(ends_at__gt=now)
+    return Q(starts_at__lte=now) & ends
+
+
+def scope_for(staff: object, now: datetime) -> Scope:
+    """Область видимости; всё, что не ``StaffMember``, не видит ничего."""
+    if not isinstance(staff, StaffMember):
+        return NOTHING
+    record = Staff(id=staff.id, role=StaffRole(staff.role), is_blocked=staff.is_blocked)
+    substitutions = [
+        SubstitutionRecord(s.absent_id, s.substitute_id, s.starts_at, s.ends_at)
+        for s in Substitution.objects.filter(_active(now, open_end=False), substitute=staff)
+    ]
+    operators = {staff.id} | {s.absent_id for s in substitutions}
+    assignments = [
+        Assignment(a.company_id, a.operator_id, a.starts_at, a.ends_at)
+        for a in CompanyAssignment.objects.filter(
+            _active(now, open_end=True), operator__in=operators
+        )
+    ]
+    escalations = [
+        EscalationRecord(e.company_id, e.engineer_id, e.opened_at, e.due_at, e.closed_at)
+        for e in Escalation.objects.filter(engineer=staff, opened_at__lte=now, due_at__gt=now)
+    ]
+    return visible_companies(record, now, assignments, substitutions, escalations)
+
+
+def filter_by_scope[M: Model](
+    queryset: QuerySet[M], scope: Scope, field: str = "company_id"
+) -> QuerySet[M]:
+    """Оставить только записи видимых компаний."""
+    if scope is ALL_COMPANIES:
+        return queryset
+    if isinstance(scope, frozenset) and scope:
+        return queryset.filter(**{f"{field}__in": scope})
+    return queryset.none()
+
+
+def ensure_visible(scope: Scope, company_id: UUID) -> None:
+    """404 для чужой компании — так же, как для несуществующей."""
+    if not can_see(scope, company_id):
+        raise Http404

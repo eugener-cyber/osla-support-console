@@ -68,6 +68,7 @@ with (REPO_DIR / "pyproject.toml").open("rb") as pyproject:
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
+    "django.contrib.postgres",
     "rest_framework",
     "django_filters",
     "drf_spectacular",
@@ -119,7 +120,9 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "asu_s_sdk.utils.rest_framework.auth.authentication.AsuJWTAuthentication",
     ),
-    "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
+    # Запрет по умолчанию: только действующий сотрудник консоли (ADR-0002). Эндпоинты для
+    # сервисов ASU открывают себе доступ явно.
+    "DEFAULT_PERMISSION_CLASSES": ("support.api.permissions.IsActiveStaff",),
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.LimitOffsetPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
