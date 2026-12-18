@@ -11,6 +11,11 @@ import {
 import styles from '../ticket/TicketPage.module.scss';
 import { failure } from './ApplicationPage';
 
+/** Значение поля datetime-local («2026-12-15T10:30») как время по Москве (UTC+3, без перехода). */
+function moscow(value: string): Date {
+  return new Date(`${value}:00+03:00`);
+}
+
 /**
  * Ручной ввод заявки (звонок, письмо). Заявку аккаунт-менеджера получает он сам и она сразу
  * «В работе»; заявку руководителя консоль распределяет (ADR-0015).
@@ -27,11 +32,12 @@ export function NewApplicationPage() {
     contactEmail: '',
     services: '',
   });
-  // Когда поступила: пусто — «сейчас» (решит сервер); время — по часам браузера, не в будущем.
+  // Когда поступила: пусто — «сейчас» (решит сервер). Время вводится по Москве, как все даты
+  // консоли, независимо от часового пояса браузера; не в будущем.
   // «Будущее» проверяется при вводе: в отрисовке часы не читаются.
   const [receivedAt, setReceivedAt] = useState('');
   const [futureReceived, setFutureReceived] = useState(false);
-  const receivedDate = receivedAt === '' ? null : new Date(receivedAt);
+  const receivedDate = receivedAt === '' ? null : moscow(receivedAt);
   const innError = form.inn !== '' && !validInn(form.inn);
   const noContact = form.contactPhone.trim() === '' && form.contactEmail.trim() === '';
   const incomplete =
@@ -85,14 +91,14 @@ export function NewApplicationPage() {
           </select>
         </label>
         <label>
-          Когда поступила{' '}
+          Когда поступила, МСК{' '}
           <input
             type="datetime-local"
             value={receivedAt}
             onChange={(e) => {
               const value = e.target.value;
               setReceivedAt(value);
-              setFutureReceived(value !== '' && new Date(value).getTime() > Date.now());
+              setFutureReceived(value !== '' && moscow(value).getTime() > Date.now());
             }}
           />
         </label>

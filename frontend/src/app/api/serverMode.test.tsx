@@ -566,7 +566,7 @@ describe('консоль на настоящем API', () => {
     expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
       channel: 'phone',
       inn: '7707083893',
-      receivedAt: new Date('2026-12-15T10:30').toISOString(),
+      receivedAt: '2026-12-15T07:30:00.000Z', // 10:30 МСК при любом поясе браузера
     });
   });
 
