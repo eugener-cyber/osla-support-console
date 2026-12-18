@@ -40,6 +40,7 @@ from support.models import (
     ContactEntry,
     ProductEvent,
     Ticket,
+    TicketMessage,
 )
 from support.scope import scope_for
 from support.services.events import EventType, StepStatus
@@ -119,15 +120,28 @@ def _counts(ids: list[UUID], now: datetime) -> dict[str, dict[UUID, Any]]:
         .values_list("company_id")
         .annotate(n=Count("id"), blocked=Count("id", filter=Q(type=TicketType.BLOCKING)))
     )
+    # Контакт — связь с клиентом (решение Архитектора 18.12.2026): записи контактов, кроме
+    # внутренних заметок, и ответы оператора в обращениях.
     contacts = (
         ContactEntry.objects.filter(company_id__in=ids)
+        .exclude(channel=ContactEntry.Channel.NOTE)
         .values_list("company_id")
         .annotate(last=Max("created_at"))
     )
+    replies = (
+        TicketMessage.objects.filter(
+            ticket__company_id__in=ids, sender=TicketMessage.Sender.OPERATOR
+        )
+        .values_list("ticket__company_id")
+        .annotate(last=Max("created_at"))
+    )
+    last_contact: dict[UUID, datetime] = {}
+    for company_id, moment in [*contacts, *replies]:
+        last_contact[company_id] = max(moment, last_contact.get(company_id, moment))
     return {
         "actions": dict(actions),
         "tickets": {company_id: (n, blocking > 0) for company_id, n, blocking in tickets},
-        "contacts": dict(contacts),
+        "contacts": last_contact,
     }
 
 
