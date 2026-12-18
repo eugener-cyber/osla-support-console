@@ -225,7 +225,10 @@ export const consoleApi = createApi({
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
     }),
     getDashboard: build.query<Dashboard, undefined>({
-      queryFn: endpoint((backend) => backend.getDashboard(), null),
+      queryFn: endpoint(
+        (backend) => backend.getDashboard(),
+        () => 'dashboard/',
+      ),
     }),
     addNote: build.mutation<ContactEntry, { companyId: string; text: string }>({
       queryFn: endpoint(
