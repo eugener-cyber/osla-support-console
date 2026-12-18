@@ -186,3 +186,30 @@ def test_application_email_and_console_url(monkeypatch: pytest.MonkeyPatch) -> N
     )
     with pytest.raises(ImproperlyConfigured, match="APPLICATION_EMAIL_ENABLED"):
         load(monkeypatch, APPLICATION_EMAIL_ENABLED="нет")
+
+
+def test_site_intake_is_off_without_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load(monkeypatch, SITE_INTAKE_TOKENS=None)["SITE_INTAKE_TOKENS"] == ()
+
+
+def test_two_site_tokens_for_rotation(monkeypatch: pytest.MonkeyPatch) -> None:
+    tokens = load(monkeypatch, SITE_INTAKE_TOKENS=f" {'a' * 32} , {'b' * 40} ")
+
+    assert tokens["SITE_INTAKE_TOKENS"] == ("a" * 32, "b" * 40)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("a" * 31, "не короче 32"),
+        (f"{'a' * 16} {'a' * 16}", "без пробелов"),
+        (f"{'a' * 32},{'a' * 32}", "не должны повторяться"),
+        (f"{'a' * 32},{'b' * 32},{'c' * 32}", "не больше 2"),
+        (f"{'a' * 32},", "не короче 32"),
+    ],
+)
+def test_weak_site_tokens_stop_startup(
+    monkeypatch: pytest.MonkeyPatch, value: str, message: str
+) -> None:
+    with pytest.raises(ImproperlyConfigured, match=message):
+        load(monkeypatch, SITE_INTAKE_TOKENS=value)

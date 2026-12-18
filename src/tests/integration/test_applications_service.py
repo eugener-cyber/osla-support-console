@@ -74,7 +74,16 @@ def data(**over: Any) -> NewApplication:
         "contact_email": "anna@example.test",
         "services": "Задачник и Диск",
     }
-    return NewApplication(**(fields | over))
+    return NewApplication(**with_consent(fields | over))
+
+
+def with_consent(fields: dict[str, Any]) -> dict[str, Any]:
+    """Заявке с сайта — подтверждение согласия и id сайта, как их передаёт сервер сайта."""
+    if fields["source"] != SRC.SITE:
+        return fields
+    consent = {"consent_version": "2026-12", "consent_at": timezone.now(),
+               "site_request_id": uuid4().hex}  # fmt: skip
+    return consent | fields
 
 
 def create(by: StaffMember | None = None, calendar: Any = None, **over: Any) -> Application:

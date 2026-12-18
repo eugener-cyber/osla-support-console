@@ -80,6 +80,10 @@ class NewApplication:
     contact_phone: str = ""
     contact_email: str = ""
     services: str = ""
+    # Только для заявок с сайта (ADR-0015): подтверждение согласия и id заявки на сайте.
+    consent_version: str | None = None
+    consent_at: datetime | None = None
+    site_request_id: str | None = None
 
 
 def _lock_assignment() -> None:
@@ -185,9 +189,56 @@ def create_application(
     - Остальные: тот же ИНН — тому же АМ, иначе наименьшая нагрузка, иначе очередь руководителя.
     - Без производственного календаря срок пустой и не пересчитывается; в лог — только номер.
     """
+    app = _prepare(data, by, schedule, calendar)
+    with transaction.atomic():
+        _lock_assignment()
+        _assign_and_save(app, data, by)
+    _warn_without_due(app)
+    return app
+
+
+@dataclass(frozen=True)
+class SiteIntake:
+    application: Application
+    created: bool
+
+
+def receive_site_application(
+    data: NewApplication,
+    *,
+    schedule: WorkSchedule | None = None,
+    calendar: ProductionCalendar | None = None,
+) -> SiteIntake:
+    """Принять заявку от сервера сайта; повтор с тем же id сайта ничего не меняет (ADR-0015).
+
+    Прежняя заявка ищется под блокировкой распределения, до назначения, событий и письма, так что
+    повтор не создаёт заявку и не пишет АМ второй раз. Данные повтора не сравниваются: за то, чтобы
+    у разных заявок были разные id, отвечает сайт.
+    """
+    if data.source != ApplicationSource.SITE or not data.site_request_id:
+        raise ValueError("Заявка с сайта — с источником site и id заявки на сайте")
+    app = _prepare(data, None, schedule, calendar)
+    with transaction.atomic():
+        _lock_assignment()
+        known = Application.objects.filter(site_request_id=data.site_request_id).first()
+        if known is not None:
+            return SiteIntake(known, created=False)
+        _assign_and_save(app, data, None)
+    _warn_without_due(app)
+    return SiteIntake(app, created=True)
+
+
+def _prepare(
+    data: NewApplication,
+    by: StaffMember | None,
+    schedule: WorkSchedule | None,
+    calendar: ProductionCalendar | None,
+) -> Application:
     now = timezone.now()
     if data.received_at > now + CLOCK_SKEW:
         raise ApplicationRuleError("Время поступления не может быть в будущем")
+    if data.consent_at is not None and data.consent_at > now + CLOCK_SKEW:
+        raise ApplicationRuleError("Время согласия не может быть в будущем")
     inn = normalize_inn(data.inn)
     if inn is None:
         raise ApplicationRuleError("Неверный ИНН: нужно 10 или 12 цифр с верной контрольной суммой")
@@ -200,6 +251,9 @@ def create_application(
         contact_phone=data.contact_phone,
         contact_email=data.contact_email,
         services=data.services,
+        consent_version=data.consent_version,
+        consent_at=data.consent_at,
+        site_request_id=data.site_request_id,
         created_by=by,
         first_contact_due_at=_due(
             data.received_at,
@@ -207,39 +261,45 @@ def create_application(
             calendar or StoredCalendar(),
         ),
     )
-    app.full_clean(exclude=["number"])
-    with transaction.atomic():
-        _lock_assignment()
-        reason = "author"
-        if by is not None and by.role == StaffRole.OPERATOR:
-            assignee: UUID | None = by.pk
-            app.status = ApplicationStatus.IN_WORK.value
-            app.first_contact_at = data.received_at
-        else:
-            pool = candidates(now)
-            assignee = owner_by_inn(inn, now, {c.id for c in pool})
-            reason = "inn"
-            if assignee is None:
-                assignee, reason = pick_assignee(pool), "load"
-        if assignee is not None:
-            app.assignee_id, app.assigned_at = assignee, now
-        app.save()
-        _event(app, Event.CREATED, by, source=data.source.value,
-               received_at=data.received_at.isoformat())  # fmt: skip
-        if assignee is not None:
-            _event(app, Event.ASSIGNED, None, assignee=str(assignee), reason=reason)
-        if assignee is not None and reason != "author":
-            notify_assignee_after_commit(app.pk, assignee)
-        if app.first_contact_at is not None:
-            ApplicationEvent.objects.create(
-                application=app, kind=Event.CONTACT, staff=by, channel=data.source.value
-            )
+    # Уникальность id сайта проверяется под блокировкой (повтор — не ошибка), а не здесь.
+    app.full_clean(exclude=["number", "site_request_id"])
+    return app
+
+
+def _assign_and_save(app: Application, data: NewApplication, by: StaffMember | None) -> None:
+    now = timezone.now()
+    reason = "author"
+    if by is not None and by.role == StaffRole.OPERATOR:
+        assignee: UUID | None = by.pk
+        app.status = ApplicationStatus.IN_WORK.value
+        app.first_contact_at = data.received_at
+    else:
+        pool = candidates(now)
+        assignee = owner_by_inn(app.inn, now, {c.id for c in pool})
+        reason = "inn"
+        if assignee is None:
+            assignee, reason = pick_assignee(pool), "load"
+    if assignee is not None:
+        app.assignee_id, app.assigned_at = assignee, now
+    app.save()
+    _event(app, Event.CREATED, by, source=data.source.value,
+           received_at=data.received_at.isoformat())  # fmt: skip
+    if assignee is not None:
+        _event(app, Event.ASSIGNED, None, assignee=str(assignee), reason=reason)
+    if assignee is not None and reason != "author":
+        notify_assignee_after_commit(app.pk, assignee)
+    if app.first_contact_at is not None:
+        ApplicationEvent.objects.create(
+            application=app, kind=Event.CONTACT, staff=by, channel=data.source.value
+        )
+
+
+def _warn_without_due(app: Application) -> None:
     if app.first_contact_due_at is None:
         logger.error(
             "Срок первого контакта не рассчитан: нет производственного календаря (заявка №%s)",
             app.number,
         )
-    return app
 
 
 def _locked(application_id: UUID) -> Application:

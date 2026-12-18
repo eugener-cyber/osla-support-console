@@ -68,6 +68,12 @@ class Application(BaseModel):
     assigned_at = models.DateTimeField("Назначена", null=True, blank=True)
     first_contact_due_at = models.DateTimeField("Срок первого контакта", null=True, blank=True)
     first_contact_at = models.DateTimeField("Первый контакт", null=True, blank=True)
+    # Подтверждение согласия от сервера сайта (ADR-0015): версия текста и время. IP не хранится.
+    consent_version = models.CharField("Версия согласия", max_length=32, null=True, blank=True)
+    consent_at = models.DateTimeField("Согласие получено", null=True, blank=True)
+    site_request_id = models.CharField(
+        "Id заявки на сайте", max_length=64, null=True, blank=True, unique=True
+    )
     closed_at = models.DateTimeField("Закрыта", null=True, blank=True)
     created_by = models.ForeignKey(
         StaffMember, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
@@ -79,6 +85,24 @@ class Application(BaseModel):
         verbose_name_plural = "Заявки"
         indexes = [models.Index(fields=["assignee", "status"])]
         constraints = [
+            models.CheckConstraint(
+                # Заявка с сайта всегда с подтверждением согласия и id сайта, остальные — без них.
+                condition=Q(
+                    source="site",
+                    consent_version__isnull=False,
+                    consent_at__isnull=False,
+                    site_request_id__isnull=False,
+                )
+                | (
+                    ~Q(source="site")
+                    & Q(
+                        consent_version__isnull=True,
+                        consent_at__isnull=True,
+                        site_request_id__isnull=True,
+                    )
+                ),
+                name="application_consent_iff_site",
+            ),
             models.CheckConstraint(
                 condition=~Q(contact_phone="", contact_email=""),
                 name="application_has_phone_or_email",
