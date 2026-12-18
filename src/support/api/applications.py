@@ -270,6 +270,35 @@ class AssigneeOptionSchema(serializers.Serializer[Any]):
     load = serializers.IntegerField()
 
 
+class ApplicationCounterSchema(serializers.Serializer[Any]):
+    waiting = serializers.IntegerField(help_text="Открытые заявки без первого контакта")
+
+
+class ApplicationCounterView(APIView):
+    """GET /api/v1/applications/counter/ — число на пункте меню «Заявки».
+
+    Только число, без данных заявок, поэтому в журнал доступа не пишется (ADR-0015).
+    """
+
+    permission_classes = [IsApplicationStaff]
+
+    @extend_schema(
+        operation_id="applications_counter",
+        summary="Заявки без первого контакта",
+        description="Среди видимых сотруднику: у АМ — свои и тех, кого он замещает; у "
+        "руководителя — все, включая очередь без ответственного.",
+        tags=["applications"],
+        responses=ApplicationCounterSchema,
+    )
+    def get(self, request: Request) -> Response:
+        waiting = (
+            _visible(request)
+            .filter(status__in=[s.value for s in OPEN_STATUSES], first_contact_at__isnull=True)
+            .count()
+        )
+        return Response({"waiting": waiting})
+
+
 class ApplicationAssigneesView(APIView):
     """GET /api/v1/applications/assignees/ — кому руководитель может переназначить заявку."""
 
