@@ -17,6 +17,7 @@ from django.utils import timezone
 from pytest_mock import MockerFixture
 
 from support import applications as ops
+from support.audit import SYSTEM, acting_as
 from support.models import Application, ApplicationEvent, AuditEntry
 from support.notifications import tasks
 from support.notifications.gateway import NotificationsGateway, NotificationsUnavailable
@@ -149,7 +150,7 @@ def test_task_emails_the_staff_address(fake: Fake) -> None:
     )
 
 
-def test_switched_off_closed_or_reassigned_sends_nothing(fake: Fake) -> None:
+def test_switched_off_closed_reassigned_or_blocked_sends_nothing(fake: Fake) -> None:
     manager = staff()
     app = create()
     other = create(inn="500100732259")
@@ -160,6 +161,10 @@ def test_switched_off_closed_or_reassigned_sends_nothing(fake: Fake) -> None:
     tasks.send_application_notice(str(app.pk), str(uuid4()))
     tasks.send_application_notice(str(other.pk), str(manager.pk))
     tasks.send_application_notice(str(uuid4()), str(manager.pk))
+    manager.is_blocked, manager.blocked_at = True, timezone.now()
+    with acting_as(SYSTEM):
+        manager.save()
+    tasks.send_application_notice(str(app.pk), str(manager.pk))
 
     assert fake.requests == []
 
