@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from pytest_mock import MockerFixture
 from rest_framework.exceptions import ParseError
@@ -157,6 +158,43 @@ def test_service_refuses_a_non_site_application() -> None:
 
     with pytest.raises(ValueError, match="site"):
         receive_site_application(data)
+
+
+# --- ограничение модели ---
+
+
+def row(**over: Any) -> Application:
+    fields: dict[str, Any] = {
+        "number": 990001, "received_at": timezone.now(), "organization": "О", "inn": INN,
+        "contact_name": "К", "contact_phone": "+7 900", "source": "site",
+        "consent_version": "2026-12", "consent_at": timezone.now(), "site_request_id": "row-1",
+    }  # fmt: skip
+    return Application(**(fields | over))
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"consent_version": None},
+        {"consent_at": None},
+        {"site_request_id": None},
+        {"source": "phone"},
+        {"source": "phone", "consent_version": None, "consent_at": None},
+    ],
+)
+def test_database_keeps_consent_only_on_site_applications(over: dict[str, Any]) -> None:
+    # full_clean при приёме не проверяет site_request_id, поэтому сторожит сама база.
+    with pytest.raises(IntegrityError, match="application_consent_iff_site"):
+        with transaction.atomic():
+            row(**over).save()
+
+
+def test_database_accepts_both_valid_shapes() -> None:
+    row().save()
+    row(number=990002, source="phone", consent_version=None, consent_at=None,
+        site_request_id=None).save()  # fmt: skip
+
+    assert Application.objects.count() == 2
 
 
 # --- тело и поля ---
