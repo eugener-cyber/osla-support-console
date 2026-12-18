@@ -374,6 +374,6 @@ def delete_expired_applications(now: datetime) -> dict[str, int]:
     counts = {"spam": spam, "rejected": rejected, "duplicate": spam_dups + rejected_dups}
     if any(counts.values()):
         with acting_as(SYSTEM):
-            record(AuditAction.APPLICATIONS_DELETED, object_type="application",
+            record(AuditAction.APPLICATIONS_DELETED, object_type="support.application",
                    details=dict(counts))  # fmt: skip
     return counts

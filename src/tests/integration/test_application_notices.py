@@ -227,7 +227,8 @@ def test_cleanup_respects_periods_and_keeps_open_and_linked() -> None:
     assert set(Application.objects.values_list("pk", flat=True)) == {a.pk for a in [*keep, linked]}
     assert not ApplicationEvent.objects.filter(application_id__in=[a.pk for a in gone]).exists()
     entry = AuditEntry.objects.get(action="applications_deleted")
-    assert (entry.actor_id, entry.actor_role, entry.details) == (None, "system", counts)
+    assert (entry.actor_id, entry.actor_role, entry.object_type, entry.details) == (
+        None, "system", "support.application", counts)  # fmt: skip
 
 
 def test_duplicate_lives_as_long_as_its_original() -> None:
