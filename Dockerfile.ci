@@ -1,0 +1,57 @@
+# Образ серверной части консоли поддержки (ADR-0014): API, worker и beat из одного образа.
+#
+# Сборка по схеме сервисов ASU: два этапа, Python ровно 3.14.0, приложение от UID 10001.
+# SDK ставится из пакетного реестра ASU по deploy token с правом только на чтение. Токен лежит
+# в неотслеживаемом файле `pypi.env` в контексте сборки и копируется только на этапе builder;
+# в итоговый образ попадает лишь готовое окружение /opt/venv. Kaniko собирать с --cache=false,
+# чтобы слой builder не уходил в кэш реестра (как у ASU-S-CHAT).
+
+FROM python:3.14.0-slim AS builder
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    POETRY_NO_INTERACTION=1 \
+    POETRY_VIRTUALENVS_CREATE=false \
+    VIRTUAL_ENV=/opt/venv \
+    PATH=/opt/venv/bin:$PATH
+
+RUN python -m venv /opt/poetry \
+    && /opt/poetry/bin/pip install "poetry==2.5.3" \
+    && python -m venv /opt/venv
+
+WORKDIR /build
+COPY pyproject.toml poetry.lock README.md ./
+COPY pypi.env ./
+# Учётные данные читаются и удаляются в одном шаге; в ARG/ENV их нет (видны в docker history).
+RUN set -eu; set -a; . ./pypi.env; set +a; rm -f ./pypi.env; \
+    /opt/poetry/bin/poetry check --lock; \
+    /opt/poetry/bin/poetry install --only main --no-root
+
+FROM python:3.14.0-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH=/opt/venv/bin:$PATH \
+    GUNICORN_WORKERS=2 \
+    GUNICORN_TIMEOUT=30 \
+    GUNICORN_BIND=0.0.0.0:8000
+
+RUN groupadd --system --gid 10001 support \
+    && useradd --system --uid 10001 --gid support --no-create-home --home-dir /app support
+
+COPY --from=builder /opt/venv /opt/venv
+WORKDIR /app
+# pyproject.toml нужен в образе: из него settings.VERSION берёт версию сервиса.
+COPY pyproject.toml ./
+COPY src/manage.py src/manage.py
+COPY src/project src/project
+COPY src/support src/support
+
+USER 10001
+WORKDIR /app/src
+EXPOSE 8000
+
+# API. Worker: `celery -A project worker -l info`.
+# Beat (строго одна реплика): `celery -A project beat -l info -s /tmp/celerybeat-schedule`.
+# Миграции (init job до API и worker): `python manage.py migrate --noinput`.
+CMD ["sh", "-c", "exec gunicorn project.wsgi --bind \"$GUNICORN_BIND\" --workers \"$GUNICORN_WORKERS\" --timeout \"$GUNICORN_TIMEOUT\" --access-logfile - --error-logfile -"]
