@@ -90,6 +90,16 @@ describe('карточка заявки', () => {
     expect(screen.getByText(/Отказ — Не отвечает/)).toBeInTheDocument();
   });
 
+  it('дубль без номера или с нечисловым номером не отправить', async () => {
+    renderAt('/applications/a1');
+    await screen.findByRole('heading', { level: 1, name: /Северный мост/ });
+    await userEvent.selectOptions(screen.getByLabelText(/Закрыть как/), 'Дубль');
+    const button = screen.getByRole('button', { name: 'Закрыть заявку' });
+    expect(button).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/Номер основной заявки/), '10a');
+    expect(button).toBeDisabled();
+  });
+
   it('дубль с неверным номером — объяснение сервера', async () => {
     renderAt('/applications/a1');
     await screen.findByRole('heading', { level: 1, name: /Северный мост/ });
