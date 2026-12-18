@@ -51,6 +51,30 @@ SESSIONS: Final[list[tuple[str, str, str, float, list[Step]]]] = [
                                   "action_name": "start", "module": "APPROVALS",
                                   "route": "/api/v1/approvals/process/{id}/start/"}),
     ]),
+    # Ещё двое в «Монолите» завершают шаги за неделю: компания «Активирована» (этап 8).
+    ("smirnova", "monolit", "web", 2.2, [
+        (0, "user_login", {"method": "oidc", "app_version": "1.4.142",
+                           "browser": "firefox-133", "os": "macos-15"}),
+        (4, "scenario_step", {"scenario": "cde", "step": "upload_document",
+                              "status": "completed"}),
+    ]),
+    ("volkova", "monolit", "web", 3.1, [
+        (0, "user_login", {"method": "oidc", "app_version": "1.4.142",
+                           "browser": "chrome-131", "os": "windows-11"}),
+        (6, "scenario_step", {"scenario": "messenger", "step": "send_message",
+                              "status": "completed"}),
+    ]),
+    # «Подряд Плюс»: двое вошли, первый шаг сделан вчера — «Первая ценность», в пределах порога.
+    ("volkova", "podryad", "mobile", 1.0, [
+        (0, "user_login", {"method": "password", "app_version": "2.3.1",
+                           "browser": None, "os": "ios-18"}),
+        (3, "scenario_step", {"scenario": "tasks", "step": "create_task", "status": "completed"}),
+    ]),
+    ("sokolov", "podryad", "web", 0.5, [
+        (0, "user_login", {"method": "oidc", "app_version": "1.4.142",
+                           "browser": "chrome-131", "os": "windows-11"}),
+    ]),
+    # «Стройнадзор Север»: администратор вошёл 2,5 дня назад и дальше не продвинулся — «застрял».
     ("orlov", "sever", "web", 2.5, [
         (0, "user_login", {"method": "oidc", "app_version": "1.4.142",
                            "browser": "chrome-131", "os": "windows-11"}),
