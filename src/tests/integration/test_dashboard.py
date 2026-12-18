@@ -174,6 +174,7 @@ def test_lead_without_data_sees_active_operators_only() -> None:
 
     assert body["summary"] == {
         "openTickets": 0, "overdueTickets": 0, "companiesWithoutOwner": 0, "stuckCompanies": 0,
+        "applicationsWithoutContact": 0,
     }  # fmt: skip
     assert [r["name"] for r in body["operators"]] == ["Анна", "Борис"]
     assert body["operators"][0] | {"id": "-"} == {
@@ -181,6 +182,8 @@ def test_lead_without_data_sees_active_operators_only() -> None:
         "firstResponseMedianMinutes": None, "normMet": 0, "normTotal": 0,
         "resolvedFirstTime": 0, "reopened": 0, "escalated": 0, "ratingCount": 0, "ratingSum": 0,
         "companiesActivated": 0, "blockersRemoved": 0, "signalsReacted": 0, "signalsTotal": 0,
+        "applicationsReceived": 0, "contactOnTime": 0, "contactTotal": 0,
+        "applicationsActivated": 0,
     }  # fmt: skip
     assert body["attention"] == []
 
@@ -216,6 +219,7 @@ def test_lead_sees_service_summary_and_attention(service: dict[str, Any]) -> Non
     assert body["scope"] == "service"
     assert body["summary"] == {
         "openTickets": 3, "overdueTickets": 1, "companiesWithoutOwner": 1, "stuckCompanies": 1,
+        "applicationsWithoutContact": 0,
     }  # fmt: skip
     late, stuck, orphan = service["late"], service["stuck"], service["orphan"]
     assert body["attention"] == [
@@ -237,6 +241,7 @@ def test_operator_sees_own_row_and_own_cases(service: dict[str, Any]) -> None:
     assert [r["name"] for r in body["operators"]] == ["Борис"]
     assert body["summary"] == {
         "openTickets": 2, "overdueTickets": 0, "companiesWithoutOwner": 0, "stuckCompanies": 0,
+        "applicationsWithoutContact": 0,
     }  # fmt: skip
     assert body["attention"] == []
     assert row(body, service["boris"])["companies"] == 1
@@ -297,6 +302,8 @@ def test_ticket_metrics_of_the_period(calendar: None) -> None:
         "firstResponseMedianMinutes": 60, "normMet": 2, "normTotal": 4,
         "resolvedFirstTime": 1, "reopened": 2, "escalated": 1, "ratingCount": 2, "ratingSum": 8,
         "companiesActivated": 0, "blockersRemoved": 1, "signalsReacted": 0, "signalsTotal": 0,
+        "applicationsReceived": 0, "contactOnTime": 0, "contactTotal": 0,
+        "applicationsActivated": 0,
     }  # fmt: skip
     boris_row = row(body, boris)
     assert (boris_row["firstResponseMedianMinutes"], boris_row["normMet"]) == (45, 1)
