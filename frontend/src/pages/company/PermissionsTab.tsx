@@ -1,12 +1,16 @@
 import { useGetCompanyPermissionsQuery } from '../../app/api/consoleApi';
 import styles from './CompanyPage.module.scss';
 import { dateTime } from '../../shared/lib/format';
+import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 
 export function PermissionsTab({ companyId }: { companyId: string }) {
-  const { currentData, isFetching } = useGetCompanyPermissionsQuery(companyId);
+  const { currentData, error, isFetching } = useGetCompanyPermissionsQuery(companyId);
 
   if (isFetching && !currentData) {
     return <p role="status">Загрузка…</p>;
+  }
+  if (isNotConnected(error)) {
+    return <NotConnected section="Права" />;
   }
   if (!currentData) {
     return <p role="alert">Не удалось загрузить права.</p>;

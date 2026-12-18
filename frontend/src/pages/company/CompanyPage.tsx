@@ -14,6 +14,7 @@ import styles from './CompanyPage.module.scss';
 import { ContactsTab } from './ContactsTab';
 import { date, dateTime } from '../../shared/lib/format';
 import { PermissionsTab } from './PermissionsTab';
+import { StageMarks } from './StageMarks';
 import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 
 const TABS = [
@@ -131,7 +132,7 @@ function Users({ card }: { card: CompanyCard }) {
                       )}
                     </>
                   ) : (
-                    '—'
+                    'нет данных'
                   )}
                 </td>
                 <td>
@@ -232,7 +233,7 @@ export function CompanyPage() {
         <SignalBadge signal={card.signal} />
       </div>
       <p className={styles.sub}>
-        ИНН {card.inn} · {card.signalHint}
+        {card.inn ? `ИНН ${card.inn}` : 'ИНН не указан'} · {card.signalHint}
       </p>
       <div className={styles.tabs} role="tablist" aria-label="Разделы карточки">
         {TABS.map(([id, title]) => (
@@ -265,6 +266,7 @@ export function CompanyPage() {
         {tab === 'overview' && (
           <>
             <Funnel card={card} />
+            <StageMarks card={card} />
             <Users card={card} />
             <Activity card={card} />
           </>

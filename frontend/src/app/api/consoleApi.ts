@@ -13,6 +13,7 @@ import type {
   OperatorContact,
   PortfolioQuery,
   PortfolioRow,
+  StageMark,
 } from '../../entities/company/model';
 import type { Dashboard } from '../../entities/dashboard/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
@@ -112,7 +113,7 @@ function withoutUndefined(query: object): Record<string, unknown> {
 export const consoleApi = createApi({
   reducerPath: 'consoleApi',
   baseQuery: serverQuery,
-  tagTypes: ['Contacts', 'Ticket', 'TicketQueue'],
+  tagTypes: ['Company', 'Contacts', 'Portfolio', 'Ticket', 'TicketQueue'],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
       queryFn: endpoint(
@@ -127,10 +128,39 @@ export const consoleApi = createApi({
       ),
     }),
     getPortfolio: build.query<PortfolioRow[], PortfolioQuery>({
-      queryFn: endpoint((backend, params) => backend.getPortfolio(params), null),
+      queryFn: endpoint(
+        (backend, params) => backend.getPortfolio(params),
+        (params) => ({
+          url: 'portfolio/',
+          // Пустой поиск не отправляется.
+          params: withoutUndefined({ ...params, query: params.query?.trim() || undefined }),
+        }),
+      ),
+      providesTags: ['Portfolio'],
     }),
     getCompany: build.query<CompanyCard, string>({
-      queryFn: endpoint((backend, id) => backend.getCompany(id), null),
+      queryFn: endpoint(
+        (backend, id) => backend.getCompany(id),
+        (id) => `companies/${id}/`,
+      ),
+      providesTags: (_result, _error, id) => [{ type: 'Company', id }],
+    }),
+    markStage: build.mutation<StageMark, StageMark>({
+      queryFn: endpoint(
+        (backend, mark) => backend.markStage(mark),
+        ({ companyId, stage, reachedAt }) =>
+          reachedAt === null
+            ? { url: `companies/${companyId}/stages/${String(stage)}/`, method: 'DELETE' }
+            : {
+                url: `companies/${companyId}/stages/${String(stage)}/`,
+                method: 'PUT',
+                body: { reachedAt },
+              },
+      ),
+      invalidatesTags: (_result, _error, { companyId }) => [
+        { type: 'Company', id: companyId },
+        'Portfolio',
+      ],
     }),
     getCompanyPermissions: build.query<CompanyPermissions, string>({
       queryFn: endpoint((backend, id) => backend.getCompanyPermissions(id), null),
@@ -220,6 +250,7 @@ export const {
   useGetDashboardQuery,
   useGetMeQuery,
   useLogoutMutation,
+  useMarkStageMutation,
   useGetPortfolioQuery,
   useGetTicketQuery,
   useGetTicketQueueQuery,
