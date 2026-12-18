@@ -336,14 +336,32 @@ def test_stage_one_from_the_application_moves_only_earlier_and_cannot_be_removed
     ops.link_application(app.pk, company.id, manager)
     stage_url = f"/api/v1/companies/{company.id}/stages/1/"
     received = app.received_at
+    client = api(manager)
 
-    later = api(manager).put(stage_url, {"reachedAt": (received + timedelta(minutes=1)).isoformat()},
-                             format="json")  # fmt: skip
-    removed = api(manager).delete(stage_url)
-    earlier = api(manager).put(stage_url, {"reachedAt": (received - timedelta(days=1)).isoformat()},
-                               format="json")  # fmt: skip
+    def put(moment: Any) -> Any:
+        return client.put(stage_url, {"reachedAt": moment.isoformat()}, format="json")
 
+    same = put(received)
+    later = put(received + timedelta(minutes=1))
+    earlier = put(received - timedelta(days=1))
+    removed = client.delete(stage_url)  # после переноса отметка ручная, но заявка осталась
+    back = put(received)  # обратно к дате заявки — можно, позже — нет
+
+    mark = CompanyStage.objects.get(company_id=company.id, stage=STAGE1)
+    assert same.status_code == 200 and len(audit("company_stage_changed")) == 3
     assert later.status_code == 400 and "только раньше" in str(later.json())
-    assert removed.status_code == 400 and "снять нельзя" in str(removed.json())
     assert earlier.status_code == 200
-    assert CompanyStage.objects.get(company_id=company.id, stage=STAGE1).source == "manual"
+    assert removed.status_code == 400 and "снять нельзя" in str(removed.json())
+    assert back.status_code == 200 and mark.reached_at == received
+
+
+def test_stage_one_without_a_linked_application_is_free_to_change() -> None:
+    manager = staff()
+    company = company_of(manager)
+    client = api(manager)
+    stage_url = f"/api/v1/companies/{company.id}/stages/1/"
+
+    put = client.put(stage_url, {"reachedAt": timezone.now().isoformat()}, format="json")
+
+    assert put.status_code == 200
+    assert client.delete(stage_url).status_code == 204
