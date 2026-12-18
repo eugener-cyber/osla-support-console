@@ -326,7 +326,8 @@ def test_events_hold_no_personal_data() -> None:
     ops.change_status(app.pk, manager, S.REJECTED, reason=RejectReason.NO_ANSWER)
 
     stored = repr(list(ApplicationEvent.objects.values("details", "text", "channel")))
-    for value in ("Иванова", "anna@", "900", "Ромашка"):
+    # «(900)», а не «900»: эти цифры бывают в UUID исполнителя, а скобки — нет.
+    for value in ("Иванова", "anna@", "(900)", "Ромашка"):
         assert value not in stored
 
 
