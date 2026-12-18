@@ -57,7 +57,7 @@ export function homeFor(role: Role) {
   return allowed.find((item) => item.key === HOME[role]) ?? allowed[0];
 }
 
-type Section = (typeof SECTIONS)[number];
+export type Section = (typeof SECTIONS)[number];
 
 const BY_KEY = Object.fromEntries(SECTIONS.map((item) => [item.key, item])) as Record<
   SectionKey,

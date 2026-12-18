@@ -1,10 +1,14 @@
 import { NavLink, Outlet } from 'react-router';
 
-import { useGetMeQuery, useLogoutMutation } from '../api/consoleApi';
+import {
+  useGetApplicationsCounterQuery,
+  useGetMeQuery,
+  useLogoutMutation,
+} from '../api/consoleApi';
 import { goToLogin } from '../api/navigation';
 import { useAppDispatch, useAppSelector } from '../store/store';
 import { toggleTheme } from '../store/uiSlice';
-import { roleLabel, sectionsFor } from './access';
+import { roleLabel, type Section, sectionsFor } from './access';
 import styles from './Layout.module.scss';
 
 function Account() {
@@ -31,6 +35,32 @@ function Account() {
   );
 }
 
+/**
+ * Пункт «Заявки» с числом заявок без первого контакта (ADR-0015). Число обновляется раз в
+ * минуту и сразу после действий с заявками; 0 и ошибка — без числа. Рисуется только тем, кому
+ * виден раздел, поэтому инженер не запрашивает счётчик.
+ */
+function ApplicationsLink({ section }: { section: Section }) {
+  const { data } = useGetApplicationsCounterQuery(undefined, { pollingInterval: 60_000 });
+  const waiting = data?.waiting ?? 0;
+  return (
+    <NavLink
+      to={section.to}
+      className={styles.link}
+      aria-label={
+        waiting > 0 ? `${section.label}, ждут первого контакта: ${String(waiting)}` : undefined
+      }
+    >
+      {section.label}
+      {waiting > 0 && (
+        <span className={styles.badge} aria-hidden="true">
+          {waiting}
+        </span>
+      )}
+    </NavLink>
+  );
+}
+
 export function Layout() {
   const dispatch = useAppDispatch();
   const { data: me } = useGetMeQuery(undefined);
@@ -40,11 +70,15 @@ export function Layout() {
   return (
     <div className={styles.layout}>
       <nav className={styles.nav} aria-label="Разделы консоли">
-        {sections.map((section) => (
-          <NavLink key={section.to} to={section.to} className={styles.link}>
-            {section.label}
-          </NavLink>
-        ))}
+        {sections.map((section) =>
+          section.key === 'applications' ? (
+            <ApplicationsLink key={section.to} section={section} />
+          ) : (
+            <NavLink key={section.to} to={section.to} className={styles.link}>
+              {section.label}
+            </NavLink>
+          ),
+        )}
         <button type="button" className={styles.theme} onClick={() => dispatch(toggleTheme())}>
           {theme === 'light' ? 'Тёмная тема' : 'Светлая тема'}
         </button>

@@ -79,6 +79,16 @@ describe('карточка заявки', () => {
     expect(screen.getByText('В работе')).toBeInTheDocument();
   });
 
+  it('после контакта число на пункте меню уменьшается', async () => {
+    renderAt('/applications/a1');
+    await screen.findByRole('heading', { level: 1, name: /Северный мост/ });
+    expect(
+      await screen.findByRole('link', { name: 'Заявки, ждут первого контакта: 1' }),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Записать контакт' }));
+    expect(await screen.findByRole('link', { name: 'Заявки' })).toBeInTheDocument();
+  });
+
   it('отказ — только с причиной; закрытая заявка без действий', async () => {
     renderAt('/applications/a1');
     await screen.findByRole('heading', { level: 1, name: /Северный мост/ });

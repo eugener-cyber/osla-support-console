@@ -137,6 +137,14 @@ export function getApplications(filter: ApplicationsFilter): ApplicationItem[] {
     .map(item);
 }
 
+/** Счётчик на пункте меню: видимые открытые заявки без первого контакта. */
+export function getApplicationsCounter(): { waiting: number } {
+  const waiting = visible().filter(
+    (app) => OPEN_STATUSES.has(app.status) && app.firstContactAt === null,
+  ).length;
+  return { waiting };
+}
+
 export function getApplication(id: string): ApplicationCard | null {
   return visible().find((app) => app.id === id) ?? null;
 }

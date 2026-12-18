@@ -7,6 +7,7 @@ from support.api.applications import (
     ApplicationAssigneesView,
     ApplicationAssigneeView,
     ApplicationContactView,
+    ApplicationCounterView,
     ApplicationStatusView,
     ApplicationsView,
     ApplicationView,
@@ -53,6 +54,11 @@ urlpatterns = [
         name="company-stage",
     ),
     path("applications/", ApplicationsView.as_view(), name="applications"),
+    path(
+        "applications/counter/",
+        ApplicationCounterView.as_view(),
+        name="application-counter",
+    ),
     path(
         "applications/assignees/",
         ApplicationAssigneesView.as_view(),

@@ -17,10 +17,11 @@ from django.utils import timezone
 from pytest_mock import MockerFixture
 
 from support import applications as ops
+from support.audit import SYSTEM, acting_as
 from support.models import Application, ApplicationEvent, AuditEntry
 from support.notifications import tasks
 from support.notifications.gateway import NotificationsGateway, NotificationsUnavailable
-from support.services.applications import ApplicationStatus, RejectReason
+from support.services.applications import ApplicationRuleError, ApplicationStatus, RejectReason
 from support.services.visibility import StaffRole
 from tests.integration.test_applications_service import create, staff
 
@@ -64,6 +65,9 @@ def test_reassign_notifies_the_new_assignee(
         ops.reassign(app.pk, lead, second.pk)
 
     delay.assert_called_once_with(str(app.pk), str(second.pk))
+    with pytest.raises(ApplicationRuleError, match="уже у этого"):
+        ops.reassign(app.pk, lead, second.pk)
+    assert app.events.filter(kind="reassigned").count() == 1
 
 
 def test_no_email_to_the_author_without_assignee_or_after_rollback(
@@ -149,7 +153,7 @@ def test_task_emails_the_staff_address(fake: Fake) -> None:
     )
 
 
-def test_switched_off_closed_or_reassigned_sends_nothing(fake: Fake) -> None:
+def test_switched_off_closed_reassigned_or_blocked_sends_nothing(fake: Fake) -> None:
     manager = staff()
     app = create()
     other = create(inn="500100732259")
@@ -160,6 +164,10 @@ def test_switched_off_closed_or_reassigned_sends_nothing(fake: Fake) -> None:
     tasks.send_application_notice(str(app.pk), str(uuid4()))
     tasks.send_application_notice(str(other.pk), str(manager.pk))
     tasks.send_application_notice(str(uuid4()), str(manager.pk))
+    manager.is_blocked, manager.blocked_at = True, timezone.now()
+    with acting_as(SYSTEM):
+        manager.save()
+    tasks.send_application_notice(str(app.pk), str(manager.pk))
 
     assert fake.requests == []
 
@@ -222,7 +230,8 @@ def test_cleanup_respects_periods_and_keeps_open_and_linked() -> None:
     assert set(Application.objects.values_list("pk", flat=True)) == {a.pk for a in [*keep, linked]}
     assert not ApplicationEvent.objects.filter(application_id__in=[a.pk for a in gone]).exists()
     entry = AuditEntry.objects.get(action="applications_deleted")
-    assert (entry.actor_id, entry.actor_role, entry.details) == (None, "system", counts)
+    assert (entry.actor_id, entry.actor_role, entry.object_type, entry.details) == (
+        None, "system", "support.application", counts)  # fmt: skip
 
 
 def test_duplicate_lives_as_long_as_its_original() -> None:

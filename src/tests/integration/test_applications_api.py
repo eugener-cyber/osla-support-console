@@ -241,6 +241,37 @@ def test_bad_input_is_400(over: dict[str, Any], expected: dict[str, str]) -> Non
     assert not Application.objects.exists()
 
 
+def test_counter_counts_visible_applications_without_first_contact() -> None:
+    lead = staff(StaffRole.LEAD)
+    site_app()  # АМ ещё нет — очередь руководителя
+    manager, absent, other = staff(), staff(), staff()
+    now = timezone.now()
+
+    def give(member: StaffMember, **over: Any) -> None:
+        app = site_app()
+        Application.objects.filter(pk=app.pk).update(assignee=member, assigned_at=now, **over)
+
+    give(manager)
+    give(absent)  # замещаемый коллега — считается замещающему
+    give(other)  # чужая — не видна
+    give(manager, status="in_work", first_contact_at=now)  # контакт был — не считается
+    give(manager, status="spam", closed_at=now)  # закрыта — не считается
+    Substitution.objects.create(
+        absent=absent, substitute=manager, starts_at=now - timedelta(hours=1),
+        ends_at=now + timedelta(hours=1),
+    )  # fmt: skip
+    engineer = staff(StaffRole.ENGINEER)
+    before = AuditEntry.objects.count()
+
+    mine = api(manager).get(f"{URL}counter/")
+    everyone = api(lead).get(f"{URL}counter/")
+    refused = api(engineer).get(f"{URL}counter/")
+
+    assert (mine.json(), everyone.json()) == ({"waiting": 2}, {"waiting": 4})
+    assert refused.status_code == 403
+    assert AuditEntry.objects.count() == before  # только число — журнал доступа не пишется
+
+
 def test_only_the_lead_lists_assignees_with_their_load() -> None:
     busy, free = staff(), staff()
     site_app()

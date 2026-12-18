@@ -144,8 +144,8 @@ def send_application_notice(application_id: str, staff_id: str) -> None:
     """Письмо ответственному АМ на его адрес в домене организации (``yandex_login``).
 
     Выключатель ``APPLICATION_EMAIL_ENABLED`` читается при отправке: выключенный не шлёт и уже
-    поставленные письма. Не шлём, если заявку закрыли или переназначили, пока письмо ждало
-    очереди. В лог — только номер заявки, id сотрудника и класс ошибки: текст ответа
+    поставленные письма. Не шлём, если заявку закрыли или переназначили или сотрудника
+    заблокировали, пока письмо ждало очереди. В лог — только номер заявки, id сотрудника и класс ошибки: текст ответа
     NOTIFICATIONS может содержать адрес.
     """
     if not settings.APPLICATION_EMAIL_ENABLED:
@@ -154,6 +154,8 @@ def send_application_notice(application_id: str, staff_id: str) -> None:
     if app is None or str(app.assignee_id) != staff_id or app.status not in OPEN_STATUSES:
         return
     staff = StaffMember.objects.get(pk=staff_id)
+    if staff.is_blocked:
+        return
     title, text = application_notice(app, settings.CONSOLE_PUBLIC_URL)
     try:
         NotificationsGateway().email(staff.yandex_login, title, text)

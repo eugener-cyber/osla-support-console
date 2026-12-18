@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -503,6 +503,37 @@ describe('консоль на настоящем API', () => {
     expect(screen.queryByText(/дата не может быть в будущем/)).not.toBeInTheDocument();
   });
 
+  it('счётчик заявок на пункте меню: число и подпись, 0 — без числа', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/applications/counter/': { body: { waiting: 3 } },
+    });
+    renderAt('/admin');
+    const nav = screen.getByRole('navigation', { name: 'Разделы консоли' });
+    expect(
+      await within(nav).findByRole('link', { name: 'Заявки, ждут первого контакта: 3' }),
+    ).toHaveAttribute('href', '/applications');
+
+    cleanup();
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/applications/counter/': { body: { waiting: 0 } },
+    });
+    renderAt('/admin');
+    await screen.findByRole('button', { name: 'Выйти' });
+    await waitFor(() => {
+      expect(calls.map((call) => call.url)).toContain('/api/v1/applications/counter/');
+    });
+    expect(screen.getByRole('link', { name: 'Заявки' })).toHaveTextContent(/^Заявки$/);
+  });
+
+  it('инженер не запрашивает счётчик заявок', async () => {
+    serve({ 'GET /api/v1/me/': { body: { ...ME, role: 'engineer' } } });
+    renderAt('/admin');
+    await screen.findByRole('button', { name: 'Выйти' });
+    expect(calls.some((call) => call.url.includes('counter'))).toBe(false);
+  });
+
   it('инженер видит портфель без заявок и не запрашивает их', async () => {
     serve({
       'GET /api/v1/me/': { body: { ...ME, role: 'engineer' } },
@@ -532,10 +563,10 @@ describe('консоль на настоящем API', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: 'Завести заявку' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Телефон: цифры и знаки');
-    expect(calls.at(-1)?.body).toMatchObject({
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
       channel: 'phone',
       inn: '7707083893',
-      receivedAt: new Date('2026-12-15T10:30').toISOString(),
+      receivedAt: '2026-12-15T07:30:00.000Z', // 10:30 МСК при любом поясе браузера
     });
   });
 
