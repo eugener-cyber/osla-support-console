@@ -19,7 +19,7 @@ import type { Dashboard } from '../../entities/dashboard/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
 import type {
   Ticket,
-  TicketQueueItem,
+  TicketQueuePage,
   TicketQueueQuery,
   TicketUpdate,
 } from '../../entities/ticket/model';
@@ -181,7 +181,7 @@ export const consoleApi = createApi({
         }),
       ),
     }),
-    getTicketQueue: build.query<TicketQueueItem[], TicketQueueQuery>({
+    getTicketQueue: build.query<TicketQueuePage, TicketQueueQuery>({
       queryFn: endpoint(
         (backend, query) => backend.getTicketQueue(query),
         (query) => ({ url: 'tickets/', params: withoutUndefined(query) }),

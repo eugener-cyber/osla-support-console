@@ -30,6 +30,8 @@ describe('очередь обращений', () => {
     ]);
     expect(screen.getByText('пришло ночью, отправлен автоответ')).toBeInTheDocument();
     expect(screen.queryByText(/Обращение чужой компании/)).toBeNull();
+    // Всё поместилось на одну страницу.
+    expect(screen.queryByRole('button', { name: /Показать ещё/ })).toBeNull();
   });
 
   it('показывает тип и состояние норматива', async () => {

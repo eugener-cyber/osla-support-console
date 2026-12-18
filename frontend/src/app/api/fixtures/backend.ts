@@ -19,7 +19,10 @@ import {
   FINAL_STATUSES,
   type Ticket,
   type TicketQueueItem,
+  type TicketQueuePage,
   type TicketQueueQuery,
+  QUEUE_MAX_LIMIT,
+  QUEUE_PAGE,
   type TicketStatus,
   type TicketUpdate,
 } from '../../../entities/ticket/model';
@@ -213,13 +216,14 @@ function toQueueItem(ticket: Ticket): TicketQueueItem {
 }
 
 /** Очередь обращений компаний из портфеля оператора; фильтр по статусу — на сервере. */
-export function getTicketQueue(query: TicketQueueQuery): TicketQueueItem[] {
-  return TICKETS.filter(
+/** Очередь страницей, как у сервера. Правило «старые закрытые — по фильтру» имитация не повторяет: в фикстурах нет времени решения. */
+export function getTicketQueue(query: TicketQueueQuery): TicketQueuePage {
+  const matching = TICKETS.filter(
     (ticket) =>
       isVisible(ticket.companyId) && (query.status === undefined || ticket.status === query.status),
-  )
-    .sort(compareQueue)
-    .map(toQueueItem);
+  ).sort(compareQueue);
+  const limit = Math.min(query.limit ?? QUEUE_PAGE, QUEUE_MAX_LIMIT);
+  return { count: matching.length, results: matching.slice(0, limit).map(toQueueItem) };
 }
 
 /** Обращение компании из портфеля оператора; чужое или несуществующее — null (404). */

@@ -17,6 +17,7 @@ from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
+from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -25,6 +26,7 @@ from support import tickets
 from support.audit import acting_as, record
 from support.models import AuditAction, Ticket, TicketMessage
 from support.notifications.tasks import Kind, notify_after_commit
+from support.queue import hide_old_final, queue_order
 from support.scope import ensure_visible, filter_by_scope, scope_for
 from support.services.tickets import (
     CLOSE_REASONS,
@@ -174,6 +176,18 @@ def _respond(ticket_id: UUID) -> Response:
     return Response(TicketSerializer(_detail(ticket_id), context={"now": timezone.now()}).data)
 
 
+class QueuePageSerializer(serializers.Serializer[Any]):
+    count = serializers.IntegerField(help_text="Всего по фильтру")
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = QueueItemSerializer(many=True)
+
+
+class QueuePagination(LimitOffsetPagination):
+    default_limit = 50
+    max_limit = 200
+
+
 class TicketQueueView(APIView):
     """GET /api/v1/tickets/ — обращения видимых компаний в порядке очереди."""
 
@@ -182,14 +196,17 @@ class TicketQueueView(APIView):
         summary="Очередь обращений",
         description=(
             "Ночные без первого ответа первыми, затем просроченные, затем по сроку. "
-            "Только компании из области сотрудника."
+            "Только компании из области сотрудника. Без фильтра статуса решённые и закрытые — "
+            "только за последние QUEUE_FINAL_DAYS дней. По страницам: limit/offset."
         ),
         tags=["tickets"],
         parameters=[
             OpenApiParameter("status", str, enum=[s.value for s in TicketStatus]),
             OpenApiParameter("assignee", str, enum=["none"]),
+            OpenApiParameter("limit", int, description="По умолчанию 50, не больше 200"),
+            OpenApiParameter("offset", int),
         ],
-        responses=QueueItemSerializer(many=True),
+        responses=QueuePageSerializer,
     )
     def get(self, request: Request) -> Response:
         query = QueueQuery(data=request.query_params)
@@ -200,25 +217,22 @@ class TicketQueueView(APIView):
         )
         if "status" in query.validated_data:
             items = items.filter(status=query.validated_data["status"])
+        else:
+            items = hide_old_final(items, now)
         if query.validated_data.get("assignee") == "none":
             items = items.filter(assignee__isnull=True)
-        ordered = sorted(
-            items,
-            key=lambda t: queue_key(
-                QueueEntry(
-                    t.arrived_after_hours, t.created_at, t.first_response_due_at,
-                    t.first_responded_at, TicketStatus(t.status) in FINAL_STATUSES,
-                ),
-                now,
-            ),
-        )  # fmt: skip
+        paginator = QueuePagination()
+        page = paginator.paginate_queryset(queue_order(items, now), request, view=self)
         with acting_as(request.user):
             record(
                 AuditAction.TICKET_QUEUE_VIEWED,
-                details={"filters": dict(query.validated_data), "count": len(ordered)},
-            )
-        page = QueueItemSerializer(ordered, many=True, context={"now": now})  # type: ignore[arg-type]
-        return Response(page.data)
+                details={
+                    "filters": dict(query.validated_data), "count": paginator.count,
+                    "limit": paginator.limit, "offset": paginator.offset,
+                },
+            )  # fmt: skip
+        data = QueueItemSerializer(page, many=True, context={"now": now}).data  # type: ignore[arg-type]
+        return paginator.get_paginated_response(data)
 
 
 class TicketDetailView(APIView):

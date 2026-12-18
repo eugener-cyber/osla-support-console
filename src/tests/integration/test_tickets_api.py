@@ -88,6 +88,13 @@ def make_ticket() -> Callable[..., Ticket]:
     return make
 
 
+def queue(client: APIClient, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    response = client.get(QUEUE, params or {})
+    assert response.status_code == 200, response.content
+    results: list[dict[str, Any]] = response.json()["results"]
+    return results
+
+
 def audit(action: AuditAction) -> list[AuditEntry]:
     return list(AuditEntry.objects.filter(action=action).order_by("seq"))
 
@@ -101,7 +108,7 @@ def test_operator_sees_only_own_companies(
     mine, other = make_ticket(own), make_ticket(company("Чужая"))
     client = client_for(operator)
 
-    assert [t["id"] for t in client.get(QUEUE).json()] == [str(mine.id)]
+    assert [t["id"] for t in queue(client)] == [str(mine.id)]
     responses = [
         client.get(url(other)),
         client.patch(url(other), {"status": "in_progress"}, format="json"),
@@ -120,7 +127,7 @@ def test_roles_without_companies_see_nothing(
     ticket = make_ticket(own)
     client = client_for(staff(role))
 
-    assert client.get(QUEUE).json() == []
+    assert queue(client) == []
     assert client.get(url(ticket)).status_code == 404
 
 
@@ -135,8 +142,8 @@ def test_lead_sees_all_and_filters_unassigned(
     loose = make_ticket(company("Без оператора"))
     client = client_for(staff(StaffRole.LEAD))
 
-    assert {t["id"] for t in client.get(QUEUE).json()} == {str(assigned.id), str(loose.id)}
-    assert [t["id"] for t in client.get(QUEUE, {"assignee": "none"}).json()] == [str(loose.id)]
+    assert {t["id"] for t in queue(client)} == {str(assigned.id), str(loose.id)}
+    assert [t["id"] for t in queue(client, {"assignee": "none"})] == [str(loose.id)]
     assert client.get(QUEUE, {"assignee": "x"}).status_code == 400
 
 
@@ -163,7 +170,7 @@ def test_queue_order_status_filter_and_norm_states(
     )  # fmt: skip
     client = client_for(operator)
 
-    body = client.get(QUEUE).json()
+    body = queue(client)
 
     assert [t["id"] for t in body] == [
         str(t.id) for t in (night, overdue, met, later, unknown, closed)
@@ -176,7 +183,7 @@ def test_queue_order_status_filter_and_norm_states(
     first = body[0]
     assert first["companyName"] == "СК Монолит" and first["authorName"] == "Петров Пётр"
     assert first["blocking"] is False and first["arrivedAfterHours"] is True
-    assert [t["id"] for t in client.get(QUEUE, {"status": "in_progress"}).json()] == [str(met.id)]
+    assert [t["id"] for t in queue(client, {"status": "in_progress"})] == [str(met.id)]
     (entry,) = audit(AuditAction.TICKET_QUEUE_VIEWED)[:1]
     assert entry.actor_id == operator.id and entry.details["count"] == 6
 

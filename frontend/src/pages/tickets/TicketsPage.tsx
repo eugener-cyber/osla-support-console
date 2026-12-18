@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { useGetTicketQueueQuery } from '../../app/api/consoleApi';
 import { NormTimer } from '../../entities/ticket/NormTimer';
 import {
+  QUEUE_MAX_LIMIT,
+  QUEUE_PAGE,
   TICKET_STATUS_LABELS,
   TICKET_STATUSES,
   TICKET_TYPE_LABELS,
@@ -17,7 +20,12 @@ function parseStatus(value: string | null): TicketStatus | undefined {
 export function TicketsPage() {
   const [params, setParams] = useSearchParams();
   const status = parseStatus(params.get('status'));
-  const { data, isLoading, isFetching, isError } = useGetTicketQueueQuery({ status });
+  // Сколько первых обращений показать; смена фильтра начинает с одной страницы.
+  const [shown, setShown] = useState({ status, limit: QUEUE_PAGE });
+  const limit = shown.status === status ? shown.limit : QUEUE_PAGE;
+  const { data: page, isLoading, isFetching, isError } = useGetTicketQueueQuery({ status, limit });
+  const data = page?.results;
+  const more = page === undefined ? 0 : page.count - page.results.length;
 
   return (
     <>
@@ -79,6 +87,23 @@ export function TicketsPage() {
             ))}
           </tbody>
         </table>
+      )}
+      {page && more > 0 && limit < QUEUE_MAX_LIMIT && (
+        <button
+          type="button"
+          disabled={isFetching}
+          onClick={() => {
+            setShown({ status, limit: Math.min(limit + QUEUE_PAGE, QUEUE_MAX_LIMIT) });
+          }}
+        >
+          Показать ещё (показано {page.results.length} из {page.count})
+        </button>
+      )}
+      {page && more > 0 && limit >= QUEUE_MAX_LIMIT && (
+        <p role="status">
+          Показаны первые {page.results.length} из {page.count}. Уточните фильтр, чтобы увидеть
+          остальные.
+        </p>
       )}
     </>
   );

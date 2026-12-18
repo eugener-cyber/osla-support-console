@@ -50,6 +50,19 @@ const TICKET = {
   closeReason: null,
 };
 
+// Форма support/api/tickets.py, QueuePageSerializer.
+function page(results: unknown[], count = results.length) {
+  return { count, next: null, previous: null, results };
+}
+
+function queueItems(n: number) {
+  return Array.from({ length: n }, (_, i) => ({
+    ...QUEUE_ITEM,
+    id: `3f1d9a7e-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    number: 100 + i,
+  }));
+}
+
 interface Call {
   url: string;
   method: string;
@@ -228,7 +241,7 @@ describe('консоль на настоящем API', () => {
   it('очередь и обращение приходят с сервера, ответ уходит с CSRF', async () => {
     serve({
       'GET /api/v1/me/': { body: ME },
-      'GET /api/v1/tickets/': { body: [QUEUE_ITEM] },
+      'GET /api/v1/tickets/': { body: page([QUEUE_ITEM]) },
       [`GET /api/v1/tickets/${TICKET.id}/`]: { body: TICKET },
       [`POST /api/v1/tickets/${TICKET.id}/reply/`]: { body: TICKET },
     });
@@ -251,8 +264,42 @@ describe('консоль на настоящем API', () => {
     );
   });
 
+  it('очередь по страницам: «Показать ещё» и сброс при смене фильтра', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/tickets/': { body: page(queueItems(50), 120) },
+    });
+    renderAt('/tickets');
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Показать ещё (показано 50 из 120)' }),
+    );
+    await vi.waitFor(() => {
+      expect(calls.at(-1)?.url).toBe('/api/v1/tickets/?limit=100');
+    });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /Статус/ }), 'new');
+    await vi.waitFor(() => {
+      expect(calls.at(-1)?.url).toBe('/api/v1/tickets/?status=new&limit=50');
+    });
+  });
+
+  it('у потолка сервера кнопки нет — просим уточнить фильтр', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/tickets/': { body: page(queueItems(50), 250) },
+    });
+    renderAt('/tickets');
+    for (const limit of ['100', '150', '200']) {
+      await userEvent.click(await screen.findByRole('button', { name: /Показать ещё/ }));
+      await vi.waitFor(() => {
+        expect(calls.at(-1)?.url).toBe(`/api/v1/tickets/?limit=${limit}`);
+      });
+    }
+    expect(await screen.findByText(/Уточните фильтр, чтобы увидеть остальные/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Показать ещё/ })).not.toBeInTheDocument();
+  });
+
   it('фильтр очереди уходит параметром, пустые поля — нет', async () => {
-    serve({ 'GET /api/v1/tickets/': { body: [QUEUE_ITEM] } });
+    serve({ 'GET /api/v1/tickets/': { body: page([QUEUE_ITEM]) } });
     const { store } = renderAt('/login');
     await store.dispatch(consoleApi.endpoints.getTicketQueue.initiate({ status: 'new' }));
     await store.dispatch(

@@ -155,7 +155,7 @@ def test_event_retention_from_environment(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 FUNNEL = ["FUNNEL_TEAM_USERS", "FUNNEL_ACTIVE_USERS", "FUNNEL_ACTIVE_WINDOW_DAYS",
-          "FUNNEL_REGULAR_WEEKS"]  # fmt: skip
+          "FUNNEL_REGULAR_WEEKS", "QUEUE_FINAL_DAYS"]  # fmt: skip
 
 
 @pytest.mark.parametrize("name", FUNNEL)
@@ -169,5 +169,5 @@ def test_bad_funnel_rule_stops_startup(
 
 def test_funnel_rules_default_and_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     defaults = load(monkeypatch)
-    assert [defaults[name] for name in FUNNEL] == [3, 3, 7, 3]
+    assert [defaults[name] for name in FUNNEL] == [3, 3, 7, 3, 30]
     assert load(monkeypatch, FUNNEL_REGULAR_WEEKS=" 4 ")["FUNNEL_REGULAR_WEEKS"] == 4
