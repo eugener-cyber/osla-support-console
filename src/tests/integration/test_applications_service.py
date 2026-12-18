@@ -458,3 +458,15 @@ def test_reassigned_application_counts_as_recently_received() -> None:
     ops.change_status(app.pk, first, S.SPAM)
 
     assert create(inn=INN2).assignee == original
+
+
+def test_duplicates_are_deleted_with_their_original() -> None:
+    """ADR-0015: дубль хранится, пока хранится основная заявка (удаление по сроку — часть 2)."""
+    manager = staff()
+    original, app = create(), create()
+    ops.change_status(app.pk, manager, S.DUPLICATE, original=original)
+
+    original.delete()
+
+    assert not Application.objects.exists()
+    assert not ApplicationEvent.objects.exists()

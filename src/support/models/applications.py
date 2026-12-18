@@ -55,7 +55,7 @@ class Application(BaseModel):
         "Причина отказа", max_length=16, null=True, blank=True, choices=_choices(RejectReason)
     )
     duplicate_of = models.ForeignKey(
-        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="duplicates"
+        "self", on_delete=models.CASCADE, null=True, blank=True, related_name="duplicates"
     )
     assignee = models.ForeignKey(
         StaffMember,
