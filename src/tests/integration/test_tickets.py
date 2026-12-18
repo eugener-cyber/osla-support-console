@@ -85,8 +85,13 @@ def test_numbers_grow_and_blocking_follows_type(make_ticket: Callable[..., Ticke
         {"status": S.NEW, "close_reason": REASON},
         {"status": S.CLOSED, "close_reason": REASON, "rating": 6},
         {"status": S.IN_PROGRESS, "rating": 5},
+        {"status": S.RESOLVED, "close_reason": REASON},
+        {"status": S.IN_PROGRESS, "resolved_at": T0},
     ],
-    ids=["final-without-reason", "reason-while-open", "rating-6", "rating-while-open"],
+    ids=[
+        "final-without-reason", "reason-while-open", "rating-6", "rating-while-open",
+        "final-without-resolved-at", "resolved-at-while-open",
+    ],  # fmt: skip
 )
 def test_database_guards_the_rules(
     make_ticket: Callable[..., Ticket], fields: dict[str, Any]
@@ -129,6 +134,32 @@ def test_operator_flow_to_closure_and_reopen(
     assert [m.sender for m in ticket.messages.all()] == ["operator", "operator", "user"]
 
 
+def test_resolution_time_is_set_once_and_cleared_on_reopen(
+    make_ticket: Callable[..., Ticket], author: ClientUser
+) -> None:
+    ticket = make_ticket(status=S.IN_PROGRESS)
+
+    resolved = tickets.change_status(ticket.id, S.RESOLVED, REASON)
+    assert resolved.resolved_at is not None
+    closed = tickets.change_status(ticket.id, S.CLOSED, REASON)
+    assert closed.resolved_at == resolved.resolved_at
+
+    reopened = make_ticket(status=S.RESOLVED, close_reason=REASON, resolved_at=T0)
+    tickets.user_reply(reopened.id, author, "Снова не работает")
+    reopened.refresh_from_db()
+    assert reopened.resolved_at is None
+
+
+def test_closing_an_open_ticket_sets_resolution_time(
+    make_ticket: Callable[..., Ticket],
+) -> None:
+    ticket = make_ticket(status=S.WAITING_USER)
+
+    closed = tickets.change_status(ticket.id, S.CLOSED, REASON)
+
+    assert closed.resolved_at is not None
+
+
 def test_user_reply_to_open_ticket_keeps_status(
     make_ticket: Callable[..., Ticket], author: ClientUser
 ) -> None:
@@ -153,7 +184,7 @@ def test_waiting_user_resumes_on_reply(
 def test_closed_ticket_refuses_replies_and_type_change(
     make_ticket: Callable[..., Ticket], author: ClientUser, operator: StaffMember
 ) -> None:
-    ticket = make_ticket(status=S.CLOSED, close_reason=REASON)
+    ticket = make_ticket(status=S.CLOSED, close_reason=REASON, resolved_at=T0)
 
     with pytest.raises(TicketRuleError, match="в новом обращении"):
         tickets.user_reply(ticket.id, author, "Ещё")
@@ -167,7 +198,7 @@ def test_closed_ticket_refuses_replies_and_type_change(
 def test_only_the_author_replies_and_rates(
     make_ticket: Callable[..., Ticket], author: ClientUser
 ) -> None:
-    ticket = make_ticket(status=S.RESOLVED, close_reason=REASON)
+    ticket = make_ticket(status=S.RESOLVED, close_reason=REASON, resolved_at=T0)
     stranger = ClientUser.objects.create(
         id=uuid4(), full_name="Чужой", email="x@example.test", is_active=True,
         is_blocked=False, core_created_at=T0,
@@ -228,7 +259,7 @@ def test_every_action_reads_the_ticket_for_update(
     operator: StaffMember,
     action: Callable[[Ticket, ClientUser, StaffMember], object],
 ) -> None:
-    ticket = make_ticket(status=S.RESOLVED, close_reason=REASON)
+    ticket = make_ticket(status=S.RESOLVED, close_reason=REASON, resolved_at=T0)
 
     with CaptureQueriesContext(connection) as queries:
         action(ticket, author, operator)

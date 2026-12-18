@@ -154,7 +154,7 @@ def test_queue_order_status_filter_and_norm_states(
     )
     unknown = make_ticket(own)
     closed = make_ticket(
-        own, status=S.CLOSED, close_reason=REASON, arrived_after_hours=True,
+        own, status=S.CLOSED, close_reason=REASON, resolved_at=now, arrived_after_hours=True,
         first_response_due_at=now - timedelta(hours=5),
     )  # fmt: skip
     met = make_ticket(
@@ -303,7 +303,7 @@ def test_type_change_recomputes_due(
 def test_reply_to_closed_ticket_is_refused(
     operator: StaffMember, own: ClientCompany, make_ticket: Callable[..., Ticket]
 ) -> None:
-    ticket = make_ticket(own, status=S.CLOSED, close_reason=REASON)
+    ticket = make_ticket(own, status=S.CLOSED, close_reason=REASON, resolved_at=T0)
 
     response = client_for(operator).post(url(ticket, "reply/"), {"text": "Ещё"}, format="json")
 

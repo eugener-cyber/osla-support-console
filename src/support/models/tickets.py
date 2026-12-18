@@ -51,6 +51,12 @@ class Ticket(BaseModel):
         blank=True,
         choices=[(r, r) for r in CLOSE_REASONS],
     )
+    resolved_at = models.DateTimeField(
+        "Решено",
+        null=True,
+        blank=True,
+        help_text="Когда обращение получило итоговый статус; повторное открытие очищает",
+    )
     rating = models.PositiveSmallIntegerField("Оценка", null=True, blank=True)
     reopened = models.PositiveIntegerField("Повторно открыто, раз", default=0)
     context = models.JSONField("Контекст при создании", default=dict, blank=True)
@@ -64,6 +70,11 @@ class Ticket(BaseModel):
                 condition=Q(status__in=_FINAL, close_reason__isnull=False)
                 | (~Q(status__in=_FINAL) & Q(close_reason__isnull=True)),
                 name="ticket_reason_iff_final",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=_FINAL, resolved_at__isnull=False)
+                | (~Q(status__in=_FINAL) & Q(resolved_at__isnull=True)),
+                name="ticket_resolved_at_iff_final",
             ),
             models.CheckConstraint(
                 condition=Q(rating__isnull=True)
