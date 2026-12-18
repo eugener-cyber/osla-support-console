@@ -13,6 +13,8 @@ import {
 import { ForbiddenError, ValidationError } from './errors';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
+// В имитации один вошедший сотрудник — «Анна»: контакты и ручной ввод всегда от её имени, в роли
+// руководителя тоже. Распределение не имитируется: заявку руководителя всегда получает «Борис».
 const ANNA = { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна' };
 const BORIS = { id: 'op2', fullName: 'Оператор Борис' };
 
