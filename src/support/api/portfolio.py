@@ -18,7 +18,6 @@ from datetime import datetime, timedelta
 from typing import Any, Final
 from uuid import UUID
 
-from django.conf import settings
 from django.db.models import Count, Max, Q, QuerySet
 from django.http import Http404
 from django.utils import timezone
@@ -30,7 +29,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support.audit import acting_as, record
-from support.catalog.calendar import StoredCalendar
+from support.funnel.signals import assess
 from support.funnel.stages import stage_dates_for
 from support.models import (
     AuditAction,
@@ -44,15 +43,7 @@ from support.models import (
 )
 from support.scope import scope_for
 from support.services.events import EventType, StepStatus
-from support.services.funnel import (
-    DEFAULT_THRESHOLDS,
-    CompanyInputs,
-    CompanySignal,
-    Signal,
-    Stage,
-    company_signal,
-    portfolio_sort_key,
-)
+from support.services.funnel import CompanySignal, Signal, Stage, portfolio_sort_key
 from support.services.tickets import TicketStatus, TicketType
 
 # Окно actions7d: завершённые шаги сценариев за последние 7×24 ч по времени события.
@@ -64,18 +55,6 @@ STAGE_LABELS: Final = (
     "Первая ценность", "Приглашения отправлены", "Команда подключена", "Активирована",
     "Регулярная работа",
 )  # fmt: skip
-
-
-def _assess(dates: dict[Stage, datetime], now: datetime) -> CompanySignal:
-    """Сигнал компании. Этап 3 есть у каждой компании (дата создания в Core), поэтому текущий
-    этап не раньше третьего: пороги в рабочем времени (этапы 1–2) и календарь не нужны.
-    """
-    # Часы Core могут спешить: дата «из будущего» не должна ронять весь портфель.
-    known = {stage: min(moment, now) for stage, moment in dates.items()}
-    inputs = CompanyInputs(stage_dates=known, has_failed_user=False, has_permission_user=False)
-    return company_signal(
-        inputs, now, DEFAULT_THRESHOLDS, settings.SUPPORT_SCHEDULE, StoredCalendar()
-    )
 
 
 def hint(found: CompanySignal) -> str:
@@ -157,7 +136,7 @@ def _rows(companies: Iterable[ClientCompany], now: datetime) -> list[dict[str, A
     counts = _counts([c.pk for c in found], now)
     rows = []
     for company in found:
-        assessment = _assess(dates[company.pk], now)
+        assessment = assess(dates[company.pk], now)
         position = assessment.position
         tickets, blocking = counts["tickets"].get(company.pk, (0, False))
         rows.append({
