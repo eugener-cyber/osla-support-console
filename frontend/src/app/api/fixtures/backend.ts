@@ -35,7 +35,15 @@ import type { Me } from '../consoleApi';
 import { ValidationError } from './errors';
 
 export { ValidationError };
-export { getApplications } from './applications';
+export {
+  closeApplication,
+  contactApplication,
+  createApplication,
+  getApplication,
+  getApplications,
+  getAssignees,
+  reassignApplication,
+} from './applications';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { useGetApplicationsQuery } from '../../app/api/consoleApi';
 import { ApplicationsTable } from '../../entities/application/ApplicationsTable';
@@ -39,6 +40,7 @@ export function ApplicationsPage() {
             ))}
           </select>
         </label>
+        <Link to="/applications/new">Новая заявка</Link>
       </div>
       {isLoading && <p role="status">Загрузка…</p>}
       {isError && <p role="alert">Не удалось загрузить заявки.</p>}

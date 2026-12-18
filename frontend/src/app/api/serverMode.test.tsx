@@ -514,6 +514,24 @@ describe('консоль на настоящем API', () => {
     expect(calls.some((call) => call.url.startsWith('/api/v1/applications/'))).toBe(false);
   });
 
+  it('ошибка поля от сервера показывается в форме заявки', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'POST /api/v1/applications/': {
+        status: 400,
+        body: { contactPhone: ['Телефон: цифры и знаки + ( ) -'] },
+      },
+    });
+    renderAt('/applications/new');
+    await userEvent.type(await screen.findByLabelText(/Организация/), 'ООО «Ромашка»');
+    await userEvent.type(screen.getByLabelText(/ИНН/), '7707083893');
+    await userEvent.type(screen.getByLabelText(/Контактное лицо/), 'Иванова Анна');
+    await userEvent.type(screen.getByLabelText(/Телефон/), '+7 (900)');
+    await userEvent.click(screen.getByRole('button', { name: 'Завести заявку' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Телефон: цифры и знаки');
+    expect(calls.at(-1)?.body).toMatchObject({ channel: 'phone', inn: '7707083893' });
+  });
+
   it('права пока не подключены', async () => {
     serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/companies/c1/': { body: CARD } });
     renderAt('/companies/c1?tab=permissions');

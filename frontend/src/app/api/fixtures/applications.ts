@@ -1,10 +1,16 @@
 // Заявки в имитации сервера: те же правила видимости, порядка и статусов, что у API (#105).
 import {
   type ApplicationCard,
+  type ApplicationClose,
+  type ApplicationContact,
   type ApplicationItem,
   type ApplicationsFilter,
+  type AssigneeOption,
+  type NewApplication,
   OPEN_STATUSES,
+  validInn,
 } from '../../../entities/application/model';
+import { ValidationError } from './errors';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
 const ANNA = { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна' };
@@ -127,4 +133,119 @@ export function getApplications(filter: ApplicationsFilter): ApplicationItem[] {
     )
     .sort(compare)
     .map(item);
+}
+
+export function getApplication(id: string): ApplicationCard | null {
+  return visible().find((app) => app.id === id) ?? null;
+}
+
+function now(): string {
+  return new Date().toISOString();
+}
+
+export function createApplication(data: NewApplication): ApplicationCard {
+  if (!validInn(data.inn)) {
+    throw new ValidationError('Неверный ИНН: нужно 10 или 12 цифр с верной контрольной суммой');
+  }
+  if (data.contactPhone === '' && data.contactEmail === '') {
+    throw new ValidationError('Укажите телефон или почту контактного лица');
+  }
+  const receivedAt = data.receivedAt ?? now();
+  const mine = !isLead();
+  const app: ApplicationCard = {
+    ...data,
+    id: `a${String(store.length + 1)}`,
+    number: 100 + store.length + 1,
+    receivedAt,
+    inn: data.inn.replace(/\s/g, ''),
+    status: mine ? 'in_work' : 'new',
+    assignee: mine ? ANNA : BORIS,
+    firstContactDueAt: null,
+    firstContactAt: mine ? receivedAt : null,
+    overdue: false,
+    rejectReason: null,
+    duplicateOf: null,
+    closedAt: null,
+    events: [
+      { kind: 'created', at: receivedAt, staff: ANNA, channel: null, text: null, details: {} },
+    ],
+  };
+  store = [...store, app];
+  return app;
+}
+
+function openOne(id: string): ApplicationCard | null {
+  const app = getApplication(id);
+  if (app !== null && !OPEN_STATUSES.has(app.status)) {
+    throw new ValidationError('Заявка уже закрыта');
+  }
+  return app;
+}
+
+function replace(next: ApplicationCard): ApplicationCard {
+  store = store.map((app) => (app.id === next.id ? next : app));
+  return next;
+}
+
+export function contactApplication(contact: ApplicationContact): ApplicationCard | null {
+  const app = openOne(contact.id);
+  if (app === null) {
+    return null;
+  }
+  const at = now();
+  return replace({
+    ...app,
+    status: 'in_work',
+    firstContactAt: app.firstContactAt ?? at,
+    overdue: false,
+    events: [
+      ...app.events,
+      {
+        kind: 'contact',
+        at,
+        staff: ANNA,
+        channel: contact.channel,
+        text: contact.text || null,
+        details: {},
+      },
+    ],
+  });
+}
+
+export function closeApplication(close: ApplicationClose): ApplicationCard | null {
+  const app = openOne(close.id);
+  if (app === null) {
+    return null;
+  }
+  if (close.status === 'duplicate') {
+    const original = visible().find((other) => other.number === close.duplicateOf);
+    if (original === undefined || original.id === app.id || original.inn !== app.inn) {
+      throw new ValidationError('Основная заявка не найдена');
+    }
+  }
+  return replace({
+    ...app,
+    status: close.status,
+    rejectReason: close.rejectReason ?? null,
+    duplicateOf: close.duplicateOf ?? null,
+    closedAt: now(),
+  });
+}
+
+export function getAssignees(): AssigneeOption[] {
+  const load = (id: string) =>
+    store.filter((app) => app.assignee?.id === id && OPEN_STATUSES.has(app.status)).length;
+  return [ANNA, BORIS].map((person) => ({ ...person, load: load(person.id) }));
+}
+
+export function reassignApplication(id: string, assignee: string): ApplicationCard | null {
+  const app = openOne(id);
+  const person = [ANNA, BORIS].find((p) => p.id === assignee);
+  if (app === null) {
+    return null;
+  }
+  if (person === undefined) {
+    throw new ValidationError('Назначить можно только активного аккаунт-менеджера');
+  }
+  return replace({ ...app, assignee: person });
 }

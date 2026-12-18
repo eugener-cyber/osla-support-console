@@ -1,6 +1,8 @@
 import type { RouteObject } from 'react-router';
 
 import { AdminPage } from '../../pages/admin/AdminPage';
+import { ApplicationPage } from '../../pages/application/ApplicationPage';
+import { NewApplicationPage } from '../../pages/application/NewApplicationPage';
 import { ApplicationsPage } from '../../pages/applications/ApplicationsPage';
 import { CompanyPage } from '../../pages/company/CompanyPage';
 import { UserFeedPage } from '../../pages/user-feed/UserFeedPage';
@@ -64,6 +66,22 @@ export const routes: RouteObject[] = [
         element: (
           <RoleGate section="applications">
             <ApplicationsPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'applications/new',
+        element: (
+          <RoleGate section="applications">
+            <NewApplicationPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'applications/:applicationId',
+        element: (
+          <RoleGate section="applications">
+            <ApplicationPage />
           </RoleGate>
         ),
       },
