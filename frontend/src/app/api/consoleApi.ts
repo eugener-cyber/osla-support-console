@@ -79,6 +79,9 @@ async function call<T>(
       if (error instanceof backend.ValidationError) {
         return { error: { status: 400, message: error.message } };
       }
+      if (error instanceof backend.ForbiddenError) {
+        return { error: { status: 403, message: error.message } };
+      }
       throw error;
     }
   } catch (error) {

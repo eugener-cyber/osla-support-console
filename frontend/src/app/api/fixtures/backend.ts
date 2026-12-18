@@ -32,9 +32,9 @@ import { TICKETS } from './tickets';
 import { ATTENTION, OPERATORS, OWN_SUMMARY, SERVICE_SUMMARY } from './dashboard';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 import type { Me } from '../consoleApi';
-import { ValidationError } from './errors';
+import { ForbiddenError, ValidationError } from './errors';
 
-export { ValidationError };
+export { ForbiddenError, ValidationError };
 export {
   closeApplication,
   contactApplication,

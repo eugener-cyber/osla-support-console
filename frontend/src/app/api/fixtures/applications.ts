@@ -10,7 +10,7 @@ import {
   OPEN_STATUSES,
   validInn,
 } from '../../../entities/application/model';
-import { ValidationError } from './errors';
+import { ForbiddenError, ValidationError } from './errors';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
 const ANNA = { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна' };
@@ -217,10 +217,19 @@ export function closeApplication(close: ApplicationClose): ApplicationCard | nul
   if (app === null) {
     return null;
   }
+  if ((close.status === 'rejected') !== (close.rejectReason !== undefined)) {
+    throw new ValidationError('Причина указывается только при отказе и для него обязательна');
+  }
+  if ((close.status === 'duplicate') !== (close.duplicateOf !== undefined)) {
+    throw new ValidationError('Для дубля нужна основная заявка');
+  }
   if (close.status === 'duplicate') {
     const original = visible().find((other) => other.number === close.duplicateOf);
     if (original === undefined || original.id === app.id || original.inn !== app.inn) {
       throw new ValidationError('Основная заявка не найдена');
+    }
+    if (!OPEN_STATUSES.has(original.status) && original.status !== 'linked') {
+      throw new ValidationError('Основной может быть только открытая или связанная заявка');
     }
   }
   return replace({
@@ -233,12 +242,18 @@ export function closeApplication(close: ApplicationClose): ApplicationCard | nul
 }
 
 export function getAssignees(): AssigneeOption[] {
+  if (!isLead()) {
+    throw new ForbiddenError('Список доступен только руководителю');
+  }
   const load = (id: string) =>
     store.filter((app) => app.assignee?.id === id && OPEN_STATUSES.has(app.status)).length;
   return [ANNA, BORIS].map((person) => ({ ...person, load: load(person.id) }));
 }
 
 export function reassignApplication(id: string, assignee: string): ApplicationCard | null {
+  if (!isLead()) {
+    throw new ForbiddenError('Переназначает только руководитель');
+  }
   const app = openOne(id);
   const person = [ANNA, BORIS].find((p) => p.id === assignee);
   if (app === null) {
