@@ -395,6 +395,15 @@ describe('консоль на настоящем API', () => {
     expect(router.state.location.pathname).toBe('/');
   });
 
+  it('незнакомая роль показывается как есть, а не «undefined»', async () => {
+    serve({ 'GET /api/v1/me/': { body: { ...ME, role: 'contractor' } } });
+    renderAt('/admin');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Раздел «Администрирование» недоступен для роли «contractor».',
+    );
+    expect(screen.getByText('Оператор Ольга, contractor')).toBeVisible();
+  });
+
   it('роль без разделов — объяснение вместо переадресации', async () => {
     serve({ 'GET /api/v1/me/': { body: { ...ME, role: 'contractor' } } });
     const { router } = renderAt('/');

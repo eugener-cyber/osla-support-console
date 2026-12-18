@@ -33,6 +33,11 @@ export const ROLE_LABELS: Record<Role, string> = {
   auditor: 'аудитор',
 };
 
+/** Название роли; незнакомую серверу консоли роль показываем как есть, а не «undefined». */
+export function roleLabel(role: string): string {
+  return (ROLE_LABELS as Partial<Record<string, string>>)[role] ?? role;
+}
+
 export function sectionsFor(role: Role) {
   return SECTIONS.filter((section) => (section.roles as readonly Role[]).includes(role));
 }

@@ -4,7 +4,7 @@ import { useGetMeQuery, useLogoutMutation } from '../api/consoleApi';
 import { goToLogin } from '../api/navigation';
 import { useAppDispatch, useAppSelector } from '../store/store';
 import { toggleTheme } from '../store/uiSlice';
-import { ROLE_LABELS, sectionsFor } from './access';
+import { roleLabel, sectionsFor } from './access';
 import styles from './Layout.module.scss';
 
 function Account() {
@@ -16,7 +16,7 @@ function Account() {
   return (
     <div className={styles.account}>
       <span>
-        {me.fullName}, {ROLE_LABELS[me.role]}
+        {me.fullName}, {roleLabel(me.role)}
       </span>
       <button
         type="button"
