@@ -18,7 +18,7 @@ class CompanyStage(models.Model):
     """
 
     class Source(models.TextChoices):
-        MANUAL = "manual", "Отметка руководителя"
+        MANUAL = "manual", "Ручная отметка"
         EVENTS = "events", "По событиям продукта"
         APPLICATION = "application", "По заявке"
 
