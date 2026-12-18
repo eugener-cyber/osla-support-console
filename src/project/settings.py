@@ -228,6 +228,13 @@ SIMPLE_JWT = {"SIGNING_KEY": SECRET_KEY}
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "OSLA Support Console API",
+    # Одинаковые имена полей с разными наборами значений — свои имена перечислений (#105).
+    "ENUM_NAME_OVERRIDES": {
+        "ApplicationStatusEnum": "support.api.applications.ALL_STATUSES",
+        "ApplicationCloseStatusEnum": "support.api.applications.CLOSE_STATUSES",
+        "ApplicationChannelEnum": "support.api.applications.MANUAL_SOURCES",
+        "TicketStatusEnum": ["new", "in_progress", "waiting_user", "resolved", "closed"],
+    },
     "VERSION": VERSION,
     "SERVE_INCLUDE_SCHEMA": False,
     # Схема только с токеном (ADR-0006).

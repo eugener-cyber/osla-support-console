@@ -58,6 +58,18 @@ class CanMarkStages(IsActiveStaff):
         )
 
 
+class IsApplicationStaff(IsActiveStaff):
+    """Заявки на подключение — руководителю и аккаунт-менеджерам (ADR-0015)."""
+
+    message = "Заявки доступны руководителю и аккаунт-менеджерам"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and getattr(request.user, "role", None) in (
+            "lead",
+            "operator",
+        )
+
+
 class IsDashboardViewer(IsActiveStaff):
     """Руководитель (вся служба) и аккаунт-менеджер (своя строка): дашборд по ТЗ — только им.
 
