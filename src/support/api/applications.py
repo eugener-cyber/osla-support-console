@@ -263,6 +263,36 @@ class ApplicationsView(APIView):
         return Response(_card(_visible_app(request, app.id)), status=status.HTTP_201_CREATED)
 
 
+class AssigneeOptionSchema(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    fullName = serializers.CharField()
+    load = serializers.IntegerField()
+
+
+class ApplicationAssigneesView(APIView):
+    """GET /api/v1/applications/assignees/ — кому руководитель может переназначить заявку."""
+
+    permission_classes = [IsApplicationStaff]
+
+    @extend_schema(
+        operation_id="applications_assignees",
+        summary="Аккаунт-менеджеры для переназначения",
+        description="Только руководитель. Активные, не отсутствующие; нагрузка — как при "
+        "распределении.",
+        tags=["applications"],
+        responses=AssigneeOptionSchema(many=True),
+    )
+    def get(self, request: Request) -> Response:
+        assert isinstance(request.user, StaffMember)  # IsApplicationStaff
+        if request.user.role != "lead":
+            raise PermissionDenied("Список доступен только руководителю")
+        pool = {c.id: c.load for c in ops.candidates(timezone.now())}
+        people = StaffMember.objects.filter(pk__in=pool).order_by("full_name")
+        return Response(
+            [{"id": str(p.id), "fullName": p.full_name, "load": pool[p.id]} for p in people]
+        )
+
+
 class ApplicationView(APIView):
     """GET /api/v1/applications/{id}/ — карточка заявки с журналом."""
 
