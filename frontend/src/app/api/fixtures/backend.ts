@@ -32,10 +32,18 @@ import { TICKETS } from './tickets';
 import { ATTENTION, OPERATORS, OWN_SUMMARY, SERVICE_SUMMARY } from './dashboard';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 import type { Me } from '../consoleApi';
-import { ValidationError } from './errors';
+import { ForbiddenError, ValidationError } from './errors';
 
-export { ValidationError };
-export { getApplications } from './applications';
+export { ForbiddenError, ValidationError };
+export {
+  closeApplication,
+  contactApplication,
+  createApplication,
+  getApplication,
+  getApplications,
+  getAssignees,
+  reassignApplication,
+} from './applications';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.

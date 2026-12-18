@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -512,6 +512,31 @@ describe('консоль на настоящем API', () => {
     await screen.findByRole('table', { name: 'Компании' });
     expect(screen.queryByRole('region', { name: 'Заявки' })).not.toBeInTheDocument();
     expect(calls.some((call) => call.url.startsWith('/api/v1/applications/'))).toBe(false);
+  });
+
+  it('ошибка поля от сервера показывается в форме заявки', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'POST /api/v1/applications/': {
+        status: 400,
+        body: { contactPhone: ['Телефон: цифры и знаки + ( ) -'] },
+      },
+    });
+    renderAt('/applications/new');
+    await userEvent.type(await screen.findByLabelText(/Организация/), 'ООО «Ромашка»');
+    await userEvent.type(screen.getByLabelText(/ИНН/), '7707083893');
+    await userEvent.type(screen.getByLabelText(/Контактное лицо/), 'Иванова Анна');
+    await userEvent.type(screen.getByLabelText(/Телефон/), '+7 (900)');
+    fireEvent.change(screen.getByLabelText(/Когда поступила/), {
+      target: { value: '2026-12-15T10:30' },
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Завести заявку' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Телефон: цифры и знаки');
+    expect(calls.at(-1)?.body).toMatchObject({
+      channel: 'phone',
+      inn: '7707083893',
+      receivedAt: new Date('2026-12-15T10:30').toISOString(),
+    });
   });
 
   it('права пока не подключены', async () => {
