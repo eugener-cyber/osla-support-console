@@ -30,6 +30,21 @@ describe('имитация заявок — те же отказы, что у AP
     expect(() => closeApplication({ id: 'a1', ...close })).toThrow(text);
   });
 
+  it('время поступления в будущем — ошибка проверки', () => {
+    expect(() =>
+      createApplication({
+        channel: 'phone',
+        receivedAt: '2099-01-01T07:00:00Z',
+        organization: 'ООО «Ромашка»',
+        inn: '7707083893',
+        contactName: 'Иванова Анна',
+        contactPhone: '+7 900 000-00-00',
+        contactEmail: '',
+        services: '',
+      }),
+    ).toThrow('в будущем');
+  });
+
   it('основной не может быть закрытая заявка', () => {
     const copy = createApplication({
       channel: 'phone',

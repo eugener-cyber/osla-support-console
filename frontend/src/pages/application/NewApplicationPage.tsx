@@ -27,6 +27,11 @@ export function NewApplicationPage() {
     contactEmail: '',
     services: '',
   });
+  // Когда поступила: пусто — «сейчас» (решит сервер); время — по часам браузера, не в будущем.
+  // «Будущее» проверяется при вводе: в отрисовке часы не читаются.
+  const [receivedAt, setReceivedAt] = useState('');
+  const [futureReceived, setFutureReceived] = useState(false);
+  const receivedDate = receivedAt === '' ? null : new Date(receivedAt);
   const innError = form.inn !== '' && !validInn(form.inn);
   const noContact = form.contactPhone.trim() === '' && form.contactEmail.trim() === '';
   const incomplete =
@@ -50,7 +55,11 @@ export function NewApplicationPage() {
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = await create({ channel, ...form });
+    const result = await create({
+      channel,
+      ...form,
+      receivedAt: receivedDate === null ? undefined : receivedDate.toISOString(),
+    });
     if ('data' in result && result.data) {
       void navigate(`/applications/${result.data.id}`);
     }
@@ -75,6 +84,20 @@ export function NewApplicationPage() {
             ))}
           </select>
         </label>
+        <label>
+          Когда поступила{' '}
+          <input
+            type="datetime-local"
+            value={receivedAt}
+            onChange={(e) => {
+              const value = e.target.value;
+              setReceivedAt(value);
+              setFutureReceived(value !== '' && new Date(value).getTime() > Date.now());
+            }}
+          />
+        </label>
+        {futureReceived && <p role="alert">Время поступления не может быть в будущем.</p>}
+        {receivedAt === '' && <p className={styles.sub}>Пусто — сейчас.</p>}
         {field('organization', 'Организация', 255)}
         {field('inn', 'ИНН', 20)}
         {innError && <p role="alert">ИНН: 10 или 12 цифр с верной контрольной суммой.</p>}
@@ -93,7 +116,7 @@ export function NewApplicationPage() {
             }}
           />
         </label>
-        <button type="submit" disabled={isLoading || incomplete || noContact}>
+        <button type="submit" disabled={isLoading || incomplete || noContact || futureReceived}>
           Завести заявку
         </button>
         {error && (

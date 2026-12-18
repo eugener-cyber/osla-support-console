@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -30,6 +30,19 @@ describe('новая заявка', () => {
     await userEvent.type(screen.getByLabelText(/Контактное лицо/), 'Иванова Анна');
     await userEvent.type(screen.getByLabelText(/Телефон/), '+7 900 000-00-00');
     expect(screen.getByRole('alert')).toHaveTextContent('контрольной суммой');
+    expect(screen.getByRole('button', { name: 'Завести заявку' })).toBeDisabled();
+  });
+
+  it('время поступления в будущем не даёт отправить', async () => {
+    renderAt('/applications/new');
+    await userEvent.type(await screen.findByLabelText(/Организация/), 'ООО «Ромашка»');
+    await userEvent.type(screen.getByLabelText(/ИНН/), '7707083893');
+    await userEvent.type(screen.getByLabelText(/Контактное лицо/), 'Иванова Анна');
+    await userEvent.type(screen.getByLabelText(/Телефон/), '+7 900 000-00-00');
+    fireEvent.change(screen.getByLabelText(/Когда поступила/), {
+      target: { value: '2099-01-01T10:00' },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('не может быть в будущем');
     expect(screen.getByRole('button', { name: 'Завести заявку' })).toBeDisabled();
   });
 

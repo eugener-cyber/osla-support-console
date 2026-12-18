@@ -147,6 +147,9 @@ export function createApplication(data: NewApplication): ApplicationCard {
   if (!validInn(data.inn)) {
     throw new ValidationError('Неверный ИНН: нужно 10 или 12 цифр с верной контрольной суммой');
   }
+  if (data.receivedAt !== undefined && Date.parse(data.receivedAt) > Date.now()) {
+    throw new ValidationError('Время поступления не может быть в будущем');
+  }
   if (data.contactPhone === '' && data.contactEmail === '') {
     throw new ValidationError('Укажите телефон или почту контактного лица');
   }

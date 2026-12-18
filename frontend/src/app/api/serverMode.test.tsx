@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -527,9 +527,16 @@ describe('консоль на настоящем API', () => {
     await userEvent.type(screen.getByLabelText(/ИНН/), '7707083893');
     await userEvent.type(screen.getByLabelText(/Контактное лицо/), 'Иванова Анна');
     await userEvent.type(screen.getByLabelText(/Телефон/), '+7 (900)');
+    fireEvent.change(screen.getByLabelText(/Когда поступила/), {
+      target: { value: '2026-12-15T10:30' },
+    });
     await userEvent.click(screen.getByRole('button', { name: 'Завести заявку' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Телефон: цифры и знаки');
-    expect(calls.at(-1)?.body).toMatchObject({ channel: 'phone', inn: '7707083893' });
+    expect(calls.at(-1)?.body).toMatchObject({
+      channel: 'phone',
+      inn: '7707083893',
+      receivedAt: new Date('2026-12-15T10:30').toISOString(),
+    });
   });
 
   it('права пока не подключены', async () => {
