@@ -42,6 +42,9 @@ class AuditAction(models.TextChoices):
     STAFF_LOGOUT = "staff_logout", "Выход сотрудника"
     STAFF_BOUND = "staff_bound", "Привязка аккаунта Яндекса"
     STAFF_BLOCKED_BY_360 = "staff_blocked_by_360", "Блокировка по Яндекс 360"
+    APPLICATIONS_VIEWED = "applications_viewed", "Просмотр списка заявок"
+    APPLICATION_VIEWED = "application_viewed", "Просмотр заявки"
+    APPLICATION_CHANGED = "application_changed", "Изменение заявки"
 
 
 class AuditBypassError(RuntimeError):
