@@ -7,6 +7,9 @@
 - Строка оператора — по его обращениям (исполнитель) и по компаниям, закреплённым за ним в
   момент события: застревания или активации. Эпизод у компании без ответственного в строки
   не попадает.
+- Строка АМ дополняется показателями заявок, итог — заявками без первого контакта (ADR-0015,
+  определения — в ADR-0013, #120). Заявка относится к АМ, ответственному за неё в момент события,
+  по истории назначений.
 - Строки бота нет: бота на пилоте нет.
 """
 
@@ -20,12 +23,15 @@ from typing import Any
 from uuid import UUID
 
 from django.conf import settings
-from django.db.models import Count, Q
+from django.db.models import Count, Min, Q
 
+from support.applications import waiting_contact
 from support.catalog.calendar import StoredCalendar
 from support.funnel.signals import assess
 from support.funnel.stages import stage_dates_for
 from support.models import (
+    Application,
+    ApplicationEvent,
     ClientCompany,
     CompanyAssignment,
     ContactEntry,
@@ -34,7 +40,8 @@ from support.models import (
     Ticket,
     TicketMessage,
 )
-from support.scope import scope_for
+from support.scope import application_filter, scope_for
+from support.services.applications import OPEN_STATUSES, ApplicationStatus
 from support.services.business_time import (
     CalendarGapError,
     deadline,
@@ -54,6 +61,10 @@ from support.services.tickets import FINAL_STATUSES, TicketType
 from support.services.visibility import StaffRole
 
 _FINAL = [status.value for status in FINAL_STATUSES]
+# Спам и дубли не входят в показатели (ADR-0015), по текущему статусу.
+_NOT_COUNTED = [ApplicationStatus.SPAM.value, ApplicationStatus.DUPLICATE.value]
+_OPEN_APPS = {status.value for status in OPEN_STATUSES}
+Event = ApplicationEvent.Kind
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +135,8 @@ def _empty_row(member: StaffMember) -> dict[str, Any]:
         "firstResponseMedianMinutes": None, "normMet": 0, "normTotal": 0,
         "resolvedFirstTime": 0, "reopened": 0, "escalated": 0, "ratingCount": 0, "ratingSum": 0,
         "companiesActivated": 0, "blockersRemoved": 0, "signalsReacted": 0, "signalsTotal": 0,
+        "applicationsReceived": 0, "contactOnTime": 0, "contactTotal": 0,
+        "applicationsActivated": 0,
     }  # fmt: skip
 
 
@@ -167,12 +180,23 @@ def _company_metrics(
     )
     dates = stage_dates_for(companies)
     contacts = _contacts(dates, period.since)
+    first_application = dict(
+        Application.objects.filter(status=ApplicationStatus.LINKED.value, company_id__in=dates)
+        .values_list("company_id")
+        .annotate(first=Min("received_at"))
+    )
     for company_id, stage_dates in dates.items():
         activated = stage_dates.get(Stage.ACTIVATED)
         if activated is not None and activated in period:
             owner = owner_at(spans, company_id, activated)
             if owner in rows:
                 rows[owner]["companiesActivated"] += 1
+                # Из заявок — только активация не раньше поступления заявки: компания,
+                # активированная до неё, пришла за новыми сервисами, а не по заявке.
+                received = first_application.get(company_id)
+                rows[owner]["applicationsActivated"] += (
+                    received is not None and activated >= received
+                )
         for episode in stuck_episodes(
             stage_dates, period.now, DEFAULT_THRESHOLDS, schedule, calendar
         ):
@@ -186,6 +210,82 @@ def _company_metrics(
             found = reaction(episode.stuck_at, window_end, contacts[company_id], period.now)
             rows[owner]["signalsTotal"] += found is not Reaction.PENDING
             rows[owner]["signalsReacted"] += found is Reaction.REACTED
+
+
+@dataclass(slots=True)
+class _ApplicationHistory:
+    """История заявки для показателей: назначения, автор, выход из открытых статусов."""
+
+    assignments: list[tuple[datetime, UUID]]
+    by_author: bool = False
+    left_open_at: datetime | None = None
+
+    def owner_at(self, moment: datetime) -> UUID | None:
+        """Ответственный в момент ``moment``; ``None`` — заявка была в очереди руководителя."""
+        owner = None
+        for at, assignee in self.assignments:
+            if at > moment:
+                break
+            owner = assignee
+        return owner
+
+
+def _histories(application_ids: Iterable[UUID]) -> dict[UUID, _ApplicationHistory]:
+    histories: dict[UUID, _ApplicationHistory] = defaultdict(lambda: _ApplicationHistory([]))
+    events = (
+        ApplicationEvent.objects.filter(
+            application_id__in=application_ids,
+            kind__in=[Event.ASSIGNED, Event.REASSIGNED, Event.STATUS],
+        )
+        .order_by("created_at", "id")
+        .values_list("application_id", "kind", "created_at", "details")
+    )
+    for application_id, kind, at, details in events:
+        history = histories[application_id]
+        if kind == Event.STATUS:
+            if details.get("to") not in _OPEN_APPS and history.left_open_at is None:
+                history.left_open_at = at  # выход из открытых однократный (_TRANSITIONS)
+            continue
+        assignee = details.get("assignee") if kind == Event.ASSIGNED else details.get("to")
+        history.assignments.append((at, UUID(assignee)))
+        history.by_author |= kind == Event.ASSIGNED and details.get("reason") == "author"
+    return histories
+
+
+def _application_metrics(rows: dict[UUID, dict[str, Any]], period: Period) -> None:
+    """«Получено» и «первый контакт в срок» по заявкам (ADR-0013, дополнение ADR-0015)."""
+    in_period = {"__gt": period.since, "__lte": period.now}
+
+    def within(field: str) -> Q:
+        return Q(**{f"{field}{lookup}": value for lookup, value in in_period.items()})
+
+    applications = list(
+        Application.objects.exclude(status__in=_NOT_COUNTED)
+        .filter(
+            within("first_contact_due_at")
+            | within("first_contact_at")
+            | (
+                Q(events__kind__in=[Event.ASSIGNED, Event.REASSIGNED])
+                & within("events__created_at")
+            )
+        )
+        .distinct()
+        .values_list("pk", "first_contact_due_at", "first_contact_at")
+    )
+    histories = _histories(pk for pk, _, _ in applications)
+    for pk, due, contact in applications:
+        history = histories[pk]
+        for assignee in {who for at, who in history.assignments if at in period}:
+            if assignee in rows:
+                rows[assignee]["applicationsReceived"] += 1
+        if history.by_author or due is None or not (due in period or contact in period):
+            continue  # своя заявка АМ: контакт совпадает с поступлением
+        if contact is None and history.left_open_at is not None and history.left_open_at <= due:
+            continue  # связана или закрыта до срока без контакта — не просрочка
+        owner = history.owner_at(contact or due)
+        if owner in rows:
+            rows[owner]["contactTotal"] += 1
+            rows[owner]["contactOnTime"] += contact is not None and contact <= due
 
 
 def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str, Any]]:
@@ -221,6 +321,7 @@ def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str,
     for operator_id, count in escalations:
         rows[operator_id]["escalated"] = count
     _company_metrics(rows, spans, period, calendar)
+    _application_metrics(rows, period)
     return sorted(rows.values(), key=lambda row: (row["name"], row["id"]))
 
 
@@ -276,6 +377,22 @@ def build(member: StaffMember, now: datetime) -> dict[str, Any]:
         }
         for c in orphans
     ]  # fmt: skip
+    rule = application_filter(member, now)
+    waiting = waiting_contact(rule) if rule is not None else Application.objects.none()
+    overdue_applications = list(
+        waiting.filter(first_contact_due_at__lt=now)
+        .order_by("first_contact_due_at", "number")
+        .values_list("pk", "number", "assignee_id")
+    )
+    attention[len(overdue):len(overdue)] = [
+        {
+            "id": f"overdue_application:{pk}", "kind": "overdue_application",
+            # Без организации: у ИП в названии бывает ФИО.
+            "title": f"Заявка №{number}", "link": f"/applications/{pk}",
+            "operatorName": names.get(assignee_id),
+        }
+        for pk, number, assignee_id in overdue_applications
+    ]  # fmt: skip
     members = (
         list(StaffMember.objects.filter(role=StaffRole.OPERATOR, is_blocked=False))
         if service
@@ -288,6 +405,7 @@ def build(member: StaffMember, now: datetime) -> dict[str, Any]:
             "overdueTickets": len(overdue),
             "companiesWithoutOwner": len(orphans),
             "stuckCompanies": len(stuck),
+            "applicationsWithoutContact": waiting.count(),
         },
         "operators": _operator_rows(members, period),
         "attention": attention,

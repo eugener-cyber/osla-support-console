@@ -6,6 +6,8 @@ export interface ServiceSummary {
   overdueTickets: number;
   companiesWithoutOwner: number;
   stuckCompanies: number;
+  /** Открытые заявки без первого контакта — то же число, что на пункте меню «Заявки». */
+  applicationsWithoutContact: number;
 }
 
 /** Строка оператора. «x из y» — именно абсолютные числа, без процентов. */
@@ -30,12 +32,19 @@ export interface OperatorRow {
   blockersRemoved: number;
   signalsReacted: number;
   signalsTotal: number;
+  /** Заявки: получено, первый контакт в срок x из y, из них компании дошли до «Активирована». */
+  applicationsReceived: number;
+  contactOnTime: number;
+  contactTotal: number;
+  applicationsActivated: number;
 }
 
-export type AttentionKind = 'overdue_ticket' | 'stuck_company' | 'failed_attempt' | 'no_owner';
+export type AttentionKind =
+  'overdue_ticket' | 'overdue_application' | 'stuck_company' | 'failed_attempt' | 'no_owner';
 
 export const ATTENTION_LABELS: Record<AttentionKind, string> = {
   overdue_ticket: 'Просрочен ответ',
+  overdue_application: 'Просрочен первый контакт',
   stuck_company: 'Компания застряла',
   failed_attempt: 'Пользователь не смог',
   no_owner: 'Нет ответственного',
@@ -46,7 +55,7 @@ export interface AttentionItem {
   id: string;
   kind: AttentionKind;
   title: string;
-  /** Путь внутри консоли: обращение или карточка компании. */
+  /** Путь внутри консоли: обращение, заявка или карточка компании. */
   link: string;
   operatorName: string | null;
 }

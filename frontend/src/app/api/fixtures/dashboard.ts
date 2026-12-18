@@ -19,6 +19,10 @@ export const OPERATORS: OperatorRow[] = [
     blockersRemoved: 2,
     signalsReacted: 3,
     signalsTotal: 4,
+    applicationsReceived: 4,
+    contactOnTime: 2,
+    contactTotal: 3,
+    applicationsActivated: 1,
   },
   {
     id: 'op2',
@@ -37,6 +41,10 @@ export const OPERATORS: OperatorRow[] = [
     blockersRemoved: 0,
     signalsReacted: 0,
     signalsTotal: 1,
+    applicationsReceived: 1,
+    contactOnTime: 0,
+    contactTotal: 0,
+    applicationsActivated: 0,
   },
 ];
 
@@ -45,6 +53,7 @@ export const SERVICE_SUMMARY: ServiceSummary = {
   overdueTickets: 1,
   companiesWithoutOwner: 1,
   stuckCompanies: 2,
+  applicationsWithoutContact: 2,
 };
 
 export const OWN_SUMMARY: ServiceSummary = {
@@ -52,6 +61,7 @@ export const OWN_SUMMARY: ServiceSummary = {
   overdueTickets: 1,
   companiesWithoutOwner: 0,
   stuckCompanies: 2,
+  applicationsWithoutContact: 1,
 };
 
 export const ATTENTION: AttentionItem[] = [
@@ -60,6 +70,13 @@ export const ATTENTION: AttentionItem[] = [
     kind: 'overdue_ticket',
     title: '№ 1039 · Как настроить маршрут согласования',
     link: '/tickets/t4',
+    operatorName: 'Оператор Анна',
+  },
+  {
+    id: 'a5',
+    kind: 'overdue_application',
+    title: 'Заявка №101',
+    link: '/applications/a1',
     operatorName: 'Оператор Анна',
   },
   {

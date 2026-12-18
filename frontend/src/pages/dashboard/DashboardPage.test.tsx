@@ -33,6 +33,9 @@ describe('дашборд руководителя', () => {
       '1',
     );
     expect(within(summary).getByText('Застрявшие компании').nextSibling).toHaveTextContent('2');
+    expect(within(summary).getByText('Заявки без первого контакта').nextSibling).toHaveTextContent(
+      '2',
+    );
   });
 
   it('таблица всех операторов без процентов и рейтинга', async () => {
@@ -49,6 +52,9 @@ describe('дашборд руководителя', () => {
     expect(anna).toHaveTextContent('в норматив: 5 из 6');
     expect(anna).toHaveTextContent('оценка клиента: 4,5 (оценок: 2)');
     expect(anna).toHaveTextContent('реакция на сигнал: 3 из 4');
+    expect(anna).toHaveTextContent('получено: 4');
+    expect(anna).toHaveTextContent('первый контакт в срок: 2 из 3');
+    expect(anna).toHaveTextContent('дошли до «Активирована»: 1');
     const boris = table
       .getByRole('rowheader', { name: 'Оператор Борис' })
       .closest('tr') as HTMLElement;
@@ -60,8 +66,13 @@ describe('дашборд руководителя', () => {
   it('очередь внимания ведёт к случаю и показывает ответственного', async () => {
     const router = renderDashboard();
     const attention = within(await screen.findByRole('region', { name: 'Очередь внимания' }));
-    expect(attention.getAllByRole('listitem')).toHaveLength(4);
+    expect(attention.getAllByRole('listitem')).toHaveLength(5);
     expect(attention.getByText(/никто не закреплён/)).toBeInTheDocument();
+    expect(attention.getByText('Просрочен первый контакт:')).toBeInTheDocument();
+    expect(attention.getByRole('link', { name: 'Заявка №101' })).toHaveAttribute(
+      'href',
+      '/applications/a1',
+    );
     await userEvent.click(attention.getByRole('link', { name: /№ 1039/ }));
     expect(router.state.location.pathname).toBe('/tickets/t4');
   });
@@ -79,7 +90,7 @@ describe('дашборд оператора', () => {
     ]);
     expect(screen.queryByText('Оператор Борис')).toBeNull();
     const attention = within(screen.getByRole('region', { name: 'Очередь внимания' }));
-    expect(attention.getAllByRole('listitem')).toHaveLength(3);
+    expect(attention.getAllByRole('listitem')).toHaveLength(4); // с её просроченной заявкой
     expect(attention.queryByText(/без ответственного/)).toBeNull();
     expect(screen.getByRole('region', { name: 'Итог по моему портфелю' })).toBeInTheDocument();
   });

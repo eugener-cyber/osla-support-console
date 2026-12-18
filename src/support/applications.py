@@ -18,7 +18,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Count, Max, Q
+from django.db.models import Count, Max, Q, QuerySet
 from django.utils import timezone
 
 from support.audit import SYSTEM, acting_as, record
@@ -300,6 +300,16 @@ def _warn_without_due(app: Application) -> None:
             "Срок первого контакта не рассчитан: нет производственного календаря (заявка №%s)",
             app.number,
         )
+
+
+def waiting_contact(rule: Q) -> QuerySet[Application]:
+    """Открытые заявки без первого контакта по правилу видимости.
+
+    Одно условие для счётчика в меню и итога дашборда, чтобы числа не расходились (#120).
+    """
+    return Application.objects.filter(
+        rule, status__in=[s.value for s in OPEN_STATUSES], first_contact_at__isnull=True
+    )
 
 
 def _locked(application_id: UUID) -> Application:

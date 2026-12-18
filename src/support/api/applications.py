@@ -316,11 +316,9 @@ class ApplicationCounterView(APIView):
         responses=ApplicationCounterSchema,
     )
     def get(self, request: Request) -> Response:
-        waiting = (
-            _visible(request)
-            .filter(status__in=[s.value for s in OPEN_STATUSES], first_contact_at__isnull=True)
-            .count()
-        )
+        rule = application_filter(request.user, timezone.now())
+        assert rule is not None  # IsApplicationStaff
+        waiting = ops.waiting_contact(rule).count()
         return Response({"waiting": waiting})
 
 

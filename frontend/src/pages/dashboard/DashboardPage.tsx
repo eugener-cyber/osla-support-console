@@ -13,6 +13,7 @@ const SUMMARY_LABELS: [keyof ServiceSummary, string][] = [
   ['overdueTickets', 'Просроченные обращения'],
   ['companiesWithoutOwner', 'Компании без ответственного'],
   ['stuckCompanies', 'Застрявшие компании'],
+  ['applicationsWithoutContact', 'Заявки без первого контакта'],
 ];
 
 function minutes(value: number | null): string {
@@ -41,6 +42,7 @@ function OperatorsTable({ rows }: { rows: OperatorRow[] }) {
         <tr>
           <th scope="col">Аккаунт-менеджер</th>
           <th scope="col">Нагрузка</th>
+          <th scope="col">Заявки</th>
           <th scope="col">Первый ответ</th>
           <th scope="col">Качество</th>
           <th scope="col">Результат для клиента</th>
@@ -53,6 +55,13 @@ function OperatorsTable({ rows }: { rows: OperatorRow[] }) {
             <td>
               компаний: {row.companies}
               <div className={styles.sub}>открытых обращений: {row.openTickets}</div>
+            </td>
+            <td>
+              получено: {row.applicationsReceived}
+              <div className={styles.sub}>
+                первый контакт в срок: {row.contactOnTime} из {row.contactTotal}
+              </div>
+              <div className={styles.sub}>дошли до «Активирована»: {row.applicationsActivated}</div>
             </td>
             <td>
               медиана: {minutes(row.firstResponseMedianMinutes)}

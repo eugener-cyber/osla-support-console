@@ -188,7 +188,13 @@ const CARD = {
 // Форма support/api/dashboard.py.
 const DASHBOARD = {
   scope: 'own',
-  summary: { openTickets: 2, overdueTickets: 1, companiesWithoutOwner: 0, stuckCompanies: 0 },
+  summary: {
+    openTickets: 2,
+    overdueTickets: 1,
+    companiesWithoutOwner: 0,
+    stuckCompanies: 0,
+    applicationsWithoutContact: 1,
+  },
   operators: [
     {
       id: 'op1',
@@ -207,6 +213,10 @@ const DASHBOARD = {
       blockersRemoved: 0,
       signalsReacted: 0,
       signalsTotal: 0,
+      applicationsReceived: 3,
+      contactOnTime: 2,
+      contactTotal: 3,
+      applicationsActivated: 0,
     },
   ],
   attention: [
