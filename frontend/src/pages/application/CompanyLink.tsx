@@ -44,10 +44,10 @@ export function CompanyLink({ app, lead }: Props) {
     );
   }
 
-  function row(company: CompanyOption) {
+  function row(company: CompanyOption, index: number) {
     if (company.id === null) {
       return (
-        <li key={`owner-${company.owner ?? ''}`}>
+        <li key={`owner-${String(index)}`}>
           Компания с этим ИНН у другого аккаунт-менеджера: {company.owner}. Связать может
           руководитель.
         </li>

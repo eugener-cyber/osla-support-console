@@ -136,7 +136,12 @@ function flags(app: ApplicationCard): Pick<ApplicationItem, 'innElsewhere' | 'co
     ...store
       .filter((other) => other.inn === app.inn && OPEN_STATUSES.has(other.status))
       .map((other) => other.assignee),
-  ].filter((person) => person !== null && person.id !== app.assignee?.id);
+  ]
+    .filter(
+      (person): person is { id: string; fullName: string } =>
+        person !== null && person.id !== app.assignee?.id,
+    )
+    .sort((a, b) => a.fullName.localeCompare(b.fullName)); // как на сервере: первый по имени
   return { innElsewhere: holders[0]?.fullName ?? null, companyMatch: sameInn.length > 0 };
 }
 
