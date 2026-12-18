@@ -32,6 +32,7 @@ from support.audit import acting_as, record
 from support.funnel.signals import assess
 from support.funnel.stages import stage_dates_for
 from support.models import (
+    Application,
     AuditAction,
     ClientCompany,
     CompanyMembership,
@@ -41,7 +42,7 @@ from support.models import (
     Ticket,
     TicketMessage,
 )
-from support.scope import scope_for
+from support.scope import application_filter, scope_for
 from support.services.events import EventType, StepStatus
 from support.services.funnel import CompanySignal, Signal, Stage, portfolio_sort_key
 from support.services.tickets import TicketStatus, TicketType
@@ -227,6 +228,10 @@ CompanyCardSchema = inline_serializer(
         "threshold": serializers.DictField(),
         "users": serializers.ListField(child=serializers.DictField()),
         "activity": serializers.ListField(child=serializers.DictField()),
+        "applications": serializers.ListField(
+            child=serializers.DictField(),
+            help_text="Связанные заявки, видимые сотруднику: id, number",
+        ),
     },
 )
 
@@ -255,7 +260,17 @@ class CompanyCardView(APIView):
             "threshold": threshold(row["_assessment"]),
             "users": _users(company_id),
             "activity": [],
+            "applications": _applications(request, company_id, now),
         })  # fmt: skip
+
+
+def _applications(request: Request, company_id: UUID, now: datetime) -> list[dict[str, Any]]:
+    """Заявки, связанные с компанией: только видимые сотруднику (ADR-0015); инженеру — нет."""
+    rule = application_filter(request.user, now)
+    if rule is None:
+        return []
+    rows = Application.objects.filter(rule, company_id=company_id).order_by("received_at")
+    return [{"id": str(pk), "number": number} for pk, number in rows.values_list("pk", "number")]
 
 
 def _users(company_id: UUID) -> list[dict[str, Any]]:
