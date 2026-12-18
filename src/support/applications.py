@@ -527,7 +527,9 @@ def link_application(application_id: UUID, company_id: UUID, staff: StaffMember)
         check_open(ApplicationStatus(app.status))
         if app.assignee_id is None:
             raise ApplicationRuleError("Сначала назначьте аккаунт-менеджера")
-        company = ClientCompany.objects.filter(pk=company_id).first()
+        # Строка компании под блокировкой — тот же порядок, что у API отметки этапов: компания,
+        # затем этап (ревью #116).
+        company = ClientCompany.objects.select_for_update().filter(pk=company_id).first()
         if company is None:
             raise ApplicationRuleError("Компания не найдена")
         now = timezone.now()

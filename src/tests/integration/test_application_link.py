@@ -7,6 +7,8 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from support import applications as ops
@@ -197,6 +199,18 @@ def test_only_the_lead_links_another_managers_company_and_tickets_follow() -> No
     [moved] = audit("ticket_changed")
     assert moved.details == {"assignee": str(new.pk), "from": str(old.pk), "reason": "link"}
     assert len(audit("assignment_changed")) == 3  # создание в тесте, закрытие, новое
+
+
+def test_link_locks_the_company_row_like_the_stages_api() -> None:
+    manager = staff()
+    app = create()
+    company = free()
+
+    with CaptureQueriesContext(connection) as queries:
+        ops.link_application(app.pk, company.id, manager)
+
+    table = ClientCompany._meta.db_table
+    assert any(table in q["sql"] and "FOR UPDATE" in q["sql"] for q in queries.captured_queries)
 
 
 @pytest.mark.parametrize(
