@@ -127,8 +127,10 @@ def _empty_row(member: StaffMember) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def _ticket_metrics(row: dict[str, Any], tickets: list[_TicketFacts], period: Period) -> None:
-    schedule, calendar = settings.SUPPORT_SCHEDULE, StoredCalendar()
+def _ticket_metrics(
+    row: dict[str, Any], tickets: list[_TicketFacts], period: Period, calendar: StoredCalendar
+) -> None:
+    schedule = settings.SUPPORT_SCHEDULE
     minutes = []
     for ticket in tickets:
         resolved = ticket.resolved_at in period
@@ -154,9 +156,12 @@ def _ticket_metrics(row: dict[str, Any], tickets: list[_TicketFacts], period: Pe
 
 
 def _company_metrics(
-    rows: dict[UUID, dict[str, Any]], spans: list[AssignmentSpan], period: Period
+    rows: dict[UUID, dict[str, Any]],
+    spans: list[AssignmentSpan],
+    period: Period,
+    calendar: StoredCalendar,
 ) -> None:
-    schedule, calendar = settings.SUPPORT_SCHEDULE, StoredCalendar()
+    schedule = settings.SUPPORT_SCHEDULE
     companies = ClientCompany.objects.filter(
         pk__in={span.company_id for span in spans}, removed_at=None
     )
@@ -185,6 +190,7 @@ def _company_metrics(
 
 def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str, Any]]:
     rows = {member.pk: _empty_row(member) for member in members}
+    calendar = StoredCalendar()  # один на расчёт: годы календаря читаются один раз
     spans = _spans(Q(operator__in=rows))
     current = ClientCompany.objects.filter(removed_at=None).values_list("pk", flat=True)
     live = set(current.filter(pk__in={span.company_id for span in spans}))
@@ -204,7 +210,7 @@ def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str,
     for ticket in tickets:
         by_assignee[ticket.assignee_id].append(ticket)
     for operator_id, row in rows.items():
-        _ticket_metrics(row, by_assignee[operator_id], period)
+        _ticket_metrics(row, by_assignee[operator_id], period, calendar)
     escalations = (
         Escalation.objects.filter(
             opened_by__in=rows, opened_at__gt=period.since, opened_at__lte=period.now
@@ -214,7 +220,7 @@ def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str,
     )
     for operator_id, count in escalations:
         rows[operator_id]["escalated"] = count
-    _company_metrics(rows, spans, period)
+    _company_metrics(rows, spans, period, calendar)
     return sorted(rows.values(), key=lambda row: (row["name"], row["id"]))
 
 
