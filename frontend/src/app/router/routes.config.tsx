@@ -1,4 +1,4 @@
-import { Navigate, type RouteObject } from 'react-router';
+import type { RouteObject } from 'react-router';
 
 import { AdminPage } from '../../pages/admin/AdminPage';
 import { CompanyPage } from '../../pages/company/CompanyPage';
@@ -10,20 +10,70 @@ import { PortfolioPage } from '../../pages/portfolio/PortfolioPage';
 import { TicketPage } from '../../pages/ticket/TicketPage';
 import { TicketsPage } from '../../pages/tickets/TicketsPage';
 import { Layout } from './Layout';
+import { HomeRedirect, RoleGate } from './RoleGate';
 
 export const routes: RouteObject[] = [
   { path: 'login', element: <LoginPage /> },
   {
     element: <Layout />,
     children: [
-      { index: true, element: <Navigate to="/portfolio" replace /> },
-      { path: 'portfolio', element: <PortfolioPage /> },
-      { path: 'companies/:companyId', element: <CompanyPage /> },
-      { path: 'companies/:companyId/users/:userId', element: <UserFeedPage /> },
-      { path: 'tickets', element: <TicketsPage /> },
-      { path: 'tickets/:ticketId', element: <TicketPage /> },
-      { path: 'dashboard', element: <DashboardPage /> },
-      { path: 'admin', element: <AdminPage /> },
+      { index: true, element: <HomeRedirect /> },
+      {
+        path: 'portfolio',
+        element: (
+          <RoleGate section="portfolio">
+            <PortfolioPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'companies/:companyId',
+        element: (
+          <RoleGate section="portfolio">
+            <CompanyPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'companies/:companyId/users/:userId',
+        element: (
+          <RoleGate section="portfolio">
+            <UserFeedPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'tickets',
+        element: (
+          <RoleGate section="tickets">
+            <TicketsPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'tickets/:ticketId',
+        element: (
+          <RoleGate section="tickets">
+            <TicketPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'dashboard',
+        element: (
+          <RoleGate section="dashboard">
+            <DashboardPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'admin',
+        element: (
+          <RoleGate section="admin">
+            <AdminPage />
+          </RoleGate>
+        ),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

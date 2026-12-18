@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -208,7 +208,10 @@ const DASHBOARD = {
 
 describe('консоль на настоящем API', () => {
   it('лента приходит с сервера: фильтр, обрезка, сессия без платформы', async () => {
-    serve({ 'GET /api/v1/companies/c1/users/u1/feed/': { body: FEED } });
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/companies/c1/users/u1/feed/': { body: FEED },
+    });
     renderAt('/companies/c1/users/u1?failures=1');
     expect(await screen.findByText(/Показаны последние события/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Платформа не видна/ })).toBeInTheDocument();
@@ -276,10 +279,82 @@ describe('консоль на настоящем API', () => {
   });
 
   it('401 ведёт на страницу входа', async () => {
-    serve({ 'GET /api/v1/tickets/': { status: 401, body: { detail: 'Нет сессии' } } });
+    serve({ 'GET /api/v1/me/': { status: 401, body: { detail: 'Нет сессии' } } });
     renderAt('/tickets');
-    expect(await screen.findByText('Не удалось загрузить обращения.')).toBeInTheDocument();
+    expect(await screen.findByText('Не удалось загрузить данные сотрудника.')).toBeVisible();
     expect(goToLogin).toHaveBeenCalled();
+    // Без сотрудника не отказываем по роли и не зовём API раздела.
+    expect(screen.queryByText(/недоступен для роли/)).not.toBeInTheDocument();
+    expect(calls.map((call) => call.url)).toEqual(['/api/v1/me/']);
+  });
+
+  it.each([
+    ['operator', ['Портфель', 'Обращения', 'Дашборд']],
+    ['engineer', ['Портфель', 'Обращения']],
+    ['lead', ['Портфель', 'Обращения', 'Дашборд', 'Администрирование']],
+    ['admin', ['Администрирование']],
+    ['auditor', ['Администрирование']],
+  ])('меню роли %s — только её разделы', async (role, sections) => {
+    serve({ 'GET /api/v1/me/': { body: { ...ME, role } } });
+    renderAt('/admin');
+    const nav = screen.getByRole('navigation', { name: 'Разделы консоли' });
+    await screen.findByRole('button', { name: 'Выйти' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(sections);
+  });
+
+  it('пока сотрудник не загружен, пунктов меню нет', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => undefined)),
+    );
+    renderAt('/portfolio');
+    const nav = screen.getByRole('navigation', { name: 'Разделы консоли' });
+    expect(within(nav).queryAllByRole('link')).toEqual([]);
+    expect(screen.getByRole('status')).toHaveTextContent('Загрузка…');
+  });
+
+  it('аудитор по прямой ссылке на ленту пользователя — отказ без запроса данных', async () => {
+    serve({ 'GET /api/v1/me/': { body: { ...ME, role: 'auditor' } } });
+    renderAt('/companies/c1/users/u1');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Раздел «Портфель» недоступен для роли «аудитор».',
+    );
+    expect(calls.map((call) => call.url)).toEqual(['/api/v1/me/']);
+  });
+
+  it.each([
+    ['auditor', '/admin'],
+    ['admin', '/admin'],
+    ['engineer', '/portfolio'],
+  ])('с корня %s попадает в %s', async (role, path) => {
+    serve({ 'GET /api/v1/me/': { body: { ...ME, role } } });
+    const { router } = renderAt('/');
+    await screen.findByRole('button', { name: 'Выйти' });
+    await vi.waitFor(() => {
+      expect(router.state.location.pathname).toBe(path);
+    });
+  });
+
+  it('сервер недоступен на корне — ошибка, а не переадресация', async () => {
+    serve({ 'GET /api/v1/me/': { status: 503, body: {} } });
+    const { router } = renderAt('/');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не удалось загрузить данные сотрудника.',
+    );
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('роль без разделов — объяснение вместо переадресации', async () => {
+    serve({ 'GET /api/v1/me/': { body: { ...ME, role: 'contractor' } } });
+    const { router } = renderAt('/');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Для вашей роли в консоли нет доступных разделов.',
+    );
+    expect(router.state.location.pathname).toBe('/');
   });
 
   it('страница входа не зовёт API и не уводит на себя же', async () => {
