@@ -37,7 +37,7 @@ describe('дашборд руководителя', () => {
 
   it('таблица всех операторов без процентов и рейтинга', async () => {
     renderDashboard();
-    const table = within(await screen.findByRole('region', { name: 'Операторы' }));
+    const table = within(await screen.findByRole('region', { name: 'Аккаунт-менеджеры' }));
     expect(table.getAllByRole('rowheader').map((cell) => cell.textContent)).toEqual([
       'Оператор Анна',
       'Оператор Борис',

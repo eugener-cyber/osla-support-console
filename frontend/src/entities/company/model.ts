@@ -140,7 +140,7 @@ export const CONTACT_CHANNEL_LABELS: Record<ContactChannel, string> = {
   call: 'Звонок',
   email: 'Письмо',
   in_app: 'Уведомление в приложении',
-  operator_message: 'Сообщение оператора: уведомление в приложении и письмо',
+  operator_message: 'Сообщение аккаунт-менеджера: уведомление в приложении и письмо',
 };
 
 export interface ContactEntry {

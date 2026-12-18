@@ -1,8 +1,9 @@
-"""Отметка руководителя об этапах 1–2 воронки: заявка подана, организация проверена (ADR-0012).
+"""Ручная отметка об этапах 1–2 воронки: заявка подана, организация проверена (ADR-0012).
 
-Данных о заявке и проверке организации в ASU нет; на пилоте их ставит руководитель (решение
-Архитектора 17.12.2026). Администратор к данным клиентов не допущен (ADR-0002). Каждое изменение —
-в журнал доступа с прежней и новой датой.
+Данных о заявке и проверке организации в ASU нет. Отметку ставит руководитель или
+аккаунт-менеджер компании (ADR-0015): права — ``CanMarkStages``, чья компания — область
+видимости (ADR-0002). Аккаунт-менеджер может исправить и снять и отметку руководителя у своего
+клиента. Каждое изменение — в журнал доступа с прежней и новой датой и автором.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from support.api.permissions import IsLead
+from support.api.permissions import CanMarkStages
 from support.audit import acting_as, record
 from support.funnel.stages import MANUAL_STAGES, stage_by_number
 from support.models import AuditAction, ClientCompany, CompanyStage, StaffMember
@@ -64,14 +65,17 @@ def _journal(staff: StaffMember, company_id: UUID, number: int, old: Any, new: A
 
 
 class CompanyStageView(APIView):
-    """Поставить, исправить или снять отметку руководителя об этапе 1 или 2."""
+    """Поставить, исправить или снять ручную отметку об этапе 1 или 2."""
 
-    permission_classes = [IsLead]
+    permission_classes = [CanMarkStages]
 
     @extend_schema(
         operation_id="company_stage_mark",
         summary="Отметить этап 1 или 2",
-        description="Только руководитель. Дата не позже текущего момента; этап — 1 или 2.",
+        description=(
+            "Руководитель или аккаунт-менеджер компании. Дата не позже текущего момента; "
+            "этап — 1 или 2."
+        ),
         tags=["funnel"],
         request=MarkSerializer,
         responses=MarkSchema,
@@ -83,7 +87,7 @@ class CompanyStageView(APIView):
         reached_at: datetime = body.validated_data["reachedAt"]
         if reached_at > timezone.now() + CLOCK_SKEW:
             raise ValidationError({"reachedAt": "Дата этапа не может быть в будущем"})
-        assert isinstance(request.user, StaffMember)  # IsLead
+        assert isinstance(request.user, StaffMember)  # CanMarkStages
         with transaction.atomic():
             # Строка компании под блокировкой: два первых PUT одной отметки идут по очереди,
             # а не падают на уникальности (ревью #86).
@@ -108,7 +112,7 @@ class CompanyStageView(APIView):
     )
     def delete(self, request: Request, company_id: UUID, number: int) -> Response:
         _, stage = _target(request, company_id, number)
-        assert isinstance(request.user, StaffMember)  # IsLead
+        assert isinstance(request.user, StaffMember)  # CanMarkStages
         with transaction.atomic():
             mark = (
                 CompanyStage.objects.select_for_update()

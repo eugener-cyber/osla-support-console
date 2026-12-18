@@ -1,4 +1,4 @@
-"""Отметка руководителя об этапах 1–2 (#84, ADR-0012)."""
+"""Ручная отметка об этапах 1–2: руководитель и аккаунт-менеджер (#84, #103, ADR-0012, ADR-0015)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,16 @@ import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from support.models import AuditAction, AuditEntry, ClientCompany, CompanyStage, StaffMember
+from support.models import (
+    AuditAction,
+    AuditEntry,
+    ClientCompany,
+    CompanyAssignment,
+    CompanyStage,
+    Escalation,
+    StaffMember,
+    Substitution,
+)
 from support.services.funnel import Stage
 from support.services.visibility import StaffRole
 
@@ -22,8 +31,9 @@ DAY = "2026-11-20T10:00:00+03:00"
 
 def staff(role: StaffRole) -> StaffMember:
     return StaffMember.objects.create(
-        full_name=f"Сотрудник {role}", yandex_login=f"{role}@osla.example", role=role
-    )
+        full_name=f"Сотрудник {role}", yandex_login=f"{role}-{uuid4().hex[:8]}@osla.example",
+        role=role,
+    )  # fmt: skip
 
 
 def client_for(member: StaffMember) -> APIClient:
@@ -89,10 +99,14 @@ def test_date_before_the_company_was_created_is_allowed(
     assert response.status_code == 200
 
 
-@pytest.mark.parametrize(
-    "role", [StaffRole.OPERATOR, StaffRole.ENGINEER, StaffRole.ADMIN, StaffRole.AUDITOR]
-)
-def test_only_the_lead_marks_stages(role: StaffRole, company: ClientCompany) -> None:
+def owner_of(company: ClientCompany) -> StaffMember:
+    member = staff(StaffRole.OPERATOR)
+    CompanyAssignment.objects.create(company_id=company.id, operator=member, starts_at=T0)
+    return member
+
+
+@pytest.mark.parametrize("role", [StaffRole.ADMIN, StaffRole.AUDITOR])
+def test_roles_without_company_data_are_refused(role: StaffRole, company: ClientCompany) -> None:
     api = client_for(staff(role))
 
     assert api.put(url(company.id, 1), {"reachedAt": DAY}, format="json").status_code == 403
@@ -100,8 +114,75 @@ def test_only_the_lead_marks_stages(role: StaffRole, company: ClientCompany) -> 
     assert not CompanyStage.objects.exists() and not journal()
 
 
-def test_blocked_lead_is_refused(company: ClientCompany) -> None:
-    member = staff(StaffRole.LEAD)
+def test_engineer_sees_the_escalated_company_but_does_not_mark(company: ClientCompany) -> None:
+    engineer = staff(StaffRole.ENGINEER)
+    now = timezone.now()
+    Escalation.objects.create(
+        company_id=company.id, engineer=engineer, opened_by=owner_of(company),
+        opened_at=now - timedelta(hours=1), due_at=now + timedelta(days=1),
+    )  # fmt: skip
+
+    response = client_for(engineer).put(url(company.id, 2), {"reachedAt": DAY}, format="json")
+
+    assert response.status_code == 403
+    assert not CompanyStage.objects.exists()
+
+
+@pytest.mark.parametrize("number", [1, 2])
+def test_account_manager_marks_own_client(number: int, company: ClientCompany) -> None:
+    manager = owner_of(company)
+
+    response = client_for(manager).put(url(company.id, number), {"reachedAt": DAY}, format="json")
+
+    assert response.status_code == 200
+    assert CompanyStage.objects.get().set_by == manager
+    assert journal()[-1]["details"]["to"] == "2026-11-20T07:00:00+00:00"
+
+
+def test_account_manager_corrects_and_removes_the_lead_mark(
+    lead: APIClient, company: ClientCompany
+) -> None:
+    lead.put(url(company.id, 2), {"reachedAt": DAY}, format="json")
+    manager = owner_of(company)
+    api = client_for(manager)
+
+    api.put(url(company.id, 2), {"reachedAt": "2026-11-21T10:00:00+03:00"}, format="json")
+
+    assert CompanyStage.objects.get().set_by == manager
+    assert journal()[-1]["details"]["from"] == "2026-11-20T07:00:00+00:00"
+    assert api.delete(url(company.id, 2)).status_code == 204
+    assert not CompanyStage.objects.exists()
+
+
+def test_account_manager_gets_404_for_another_client(company: ClientCompany) -> None:
+    owner_of(company)
+    other = client_for(staff(StaffRole.OPERATOR))
+
+    assert other.put(url(company.id, 2), {"reachedAt": DAY}, format="json").status_code == 404
+    assert other.delete(url(company.id, 2)).status_code == 404
+    assert not CompanyStage.objects.exists()
+
+
+def test_substitute_marks_only_while_the_substitution_lasts(company: ClientCompany) -> None:
+    absent = owner_of(company)
+    substitute = staff(StaffRole.OPERATOR)
+    now = timezone.now()
+    substitution = Substitution.objects.create(
+        absent=absent, substitute=substitute,
+        starts_at=now - timedelta(days=1), ends_at=now + timedelta(days=1),
+    )  # fmt: skip
+    api = client_for(substitute)
+
+    assert api.put(url(company.id, 2), {"reachedAt": DAY}, format="json").status_code == 200
+
+    substitution.ends_at = now - timedelta(minutes=1)
+    substitution.save()
+    assert api.put(url(company.id, 1), {"reachedAt": DAY}, format="json").status_code == 404
+
+
+@pytest.mark.parametrize("role", [StaffRole.LEAD, StaffRole.OPERATOR])
+def test_blocked_staff_is_refused(role: StaffRole, company: ClientCompany) -> None:
+    member = owner_of(company) if role == StaffRole.OPERATOR else staff(role)
     member.is_blocked, member.blocked_at = True, timezone.now()
     member.save()
 

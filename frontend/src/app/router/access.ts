@@ -7,7 +7,7 @@ export type Role = Me['role'];
  * перехода с корня. Права всё равно проверяет сервер: здесь только не ведём туда, где будет отказ.
  *
  * - Портфель и обращения: администратор и аудитор не видят данных компаний (ADR-0002).
- * - Дашборд: руководитель и операторы (ADR-0013, `IsDashboardViewer`).
+ * - Дашборд: руководитель и аккаунт-менеджеры (ADR-0013, `IsDashboardViewer`).
  * - Администрирование: сотрудники и роли, закрепление и замещения, журнал (#21). Какие вкладки
  *   внутри видит каждая роль, решит #21; страница пока заглушка.
  */
@@ -26,7 +26,7 @@ export const SECTIONS = [
 export type SectionKey = (typeof SECTIONS)[number]['key'];
 
 export const ROLE_LABELS: Record<Role, string> = {
-  operator: 'оператор',
+  operator: 'аккаунт-менеджер',
   engineer: 'инженер',
   lead: 'руководитель',
   admin: 'администратор',
@@ -41,6 +41,18 @@ export function roleLabel(role: string): string {
 
 export function sectionsFor(role: Role) {
   return SECTIONS.filter((section) => (section.roles as readonly Role[]).includes(role));
+}
+
+/**
+ * Стартовый раздел роли, если это не первый раздел меню. Инженер (L3) работает с обращениями
+ * эскалаций, поэтому после входа сразу попадает в «Обращения» (решение Архитектора 18.12.2026).
+ */
+export const HOME: Partial<Record<Role, SectionKey>> = { engineer: 'tickets' };
+
+/** Куда вести с корня: стартовый раздел роли, если он ей доступен, иначе первый доступный. */
+export function homeFor(role: Role) {
+  const allowed = sectionsFor(role);
+  return allowed.find((item) => item.key === HOME[role]) ?? allowed[0];
 }
 
 type Section = (typeof SECTIONS)[number];

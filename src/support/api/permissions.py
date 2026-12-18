@@ -42,24 +42,29 @@ class IsAuditor(IsActiveStaff):
         )
 
 
-class IsLead(IsActiveStaff):
-    """Только руководитель: отметки этапов 1–2 (решение Архитектора 17.12.2026)."""
+class CanMarkStages(IsActiveStaff):
+    """Руководитель и аккаунт-менеджер: ручные отметки этапов 1–2 (ADR-0012, ADR-0015).
 
-    message = "Отмечать этапы может только руководитель"
+    Чью компанию можно отмечать, решает область видимости (ADR-0002): аккаунт-менеджер —
+    своих клиентов и клиентов замещаемого. Инженер компании эскалаций видит, но не отмечает.
+    """
+
+    message = "Отмечать этапы может руководитель или аккаунт-менеджер компании"
 
     def has_permission(self, request: Request, view: APIView) -> bool:
-        return (
-            super().has_permission(request, view) and getattr(request.user, "role", None) == "lead"
+        return super().has_permission(request, view) and getattr(request.user, "role", None) in (
+            "lead",
+            "operator",
         )
 
 
 class IsDashboardViewer(IsActiveStaff):
-    """Руководитель (вся служба) и оператор (своя строка): дашборд по ТЗ — только им.
+    """Руководитель (вся служба) и аккаунт-менеджер (своя строка): дашборд по ТЗ — только им.
 
     Администратор и аудитор данных компаний не видят (ADR-0002), у L3 дашборда нет.
     """
 
-    message = "Дашборд доступен руководителю и операторам"
+    message = "Дашборд доступен руководителю и аккаунт-менеджерам"
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         return super().has_permission(request, view) and getattr(request.user, "role", None) in (

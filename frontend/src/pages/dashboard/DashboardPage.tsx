@@ -39,7 +39,7 @@ function OperatorsTable({ rows }: { rows: OperatorRow[] }) {
     <table className={styles.table}>
       <thead>
         <tr>
-          <th scope="col">Оператор</th>
+          <th scope="col">Аккаунт-менеджер</th>
           <th scope="col">Нагрузка</th>
           <th scope="col">Первый ответ</th>
           <th scope="col">Качество</th>
@@ -95,7 +95,7 @@ export function DashboardPage() {
     <>
       <h1>{own ? 'Мои показатели' : 'Дашборд службы'}</h1>
       <p className={styles.sub}>
-        Пилот: абсолютные числа и список случаев, без долей и рейтинга операторов.
+        Пилот: абсолютные числа и список случаев, без долей и рейтинга аккаунт-менеджеров.
       </p>
       <section aria-labelledby="summary">
         <h2 id="summary">{own ? 'Итог по моему портфелю' : 'Итог службы'}</h2>
@@ -127,7 +127,7 @@ export function DashboardPage() {
         )}
       </section>
       <section aria-labelledby="operators">
-        <h2 id="operators">{own ? 'Моя строка' : 'Операторы'}</h2>
+        <h2 id="operators">{own ? 'Моя строка' : 'Аккаунт-менеджеры'}</h2>
         <OperatorsTable rows={data.operators} />
       </section>
     </>
