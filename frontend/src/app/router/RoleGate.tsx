@@ -1,0 +1,50 @@
+import type { ReactNode } from 'react';
+import { Navigate } from 'react-router';
+
+import { useGetMeQuery } from '../api/consoleApi';
+import { ROLE_LABELS, section, sectionsFor, type SectionKey } from './access';
+
+function useMe() {
+  const { data: me, isError } = useGetMeQuery(undefined);
+  if (isError) {
+    // 401 уже увёл на вход (serverQuery); остальное — сервер недоступен.
+    return { state: 'error' } as const;
+  }
+  return me === undefined ? ({ state: 'loading' } as const) : ({ state: 'ready', me } as const);
+}
+
+/** Страница раздела монтируется, только если раздел доступен роли: иначе — объяснение, без запросов. */
+export function RoleGate({ section: key, children }: { section: SectionKey; children: ReactNode }) {
+  const me = useMe();
+  if (me.state === 'loading') {
+    return <p role="status">Загрузка…</p>;
+  }
+  if (me.state === 'error') {
+    return <p role="alert">Не удалось загрузить данные сотрудника.</p>;
+  }
+  const target = section(key);
+  if (!(target.roles as readonly string[]).includes(me.me.role)) {
+    return (
+      <p role="alert">
+        Раздел «{target.label}» недоступен для роли «{ROLE_LABELS[me.me.role]}».
+      </p>
+    );
+  }
+  return children;
+}
+
+/** С корня — в первый доступный раздел. */
+export function HomeRedirect() {
+  const me = useMe();
+  if (me.state === 'loading') {
+    return <p role="status">Загрузка…</p>;
+  }
+  if (me.state === 'error') {
+    return <p role="alert">Не удалось загрузить данные сотрудника.</p>;
+  }
+  const [first] = sectionsFor(me.me.role);
+  if (first === undefined) {
+    return <p role="alert">Для вашей роли в консоли нет доступных разделов.</p>;
+  }
+  return <Navigate to={first.to} replace />;
+}

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from './App';
+import { setOperatorLevel } from './api/fixtures/session';
 import { routes } from './router/routes.config';
 import { createStore } from './store/store';
 
@@ -13,9 +14,13 @@ function renderAt(path: string) {
 }
 
 describe('оболочка консоли', () => {
-  it('с корня ведёт в портфель', () => {
+  afterEach(() => {
+    setOperatorLevel('L2');
+  });
+
+  it('с корня ведёт в портфель', async () => {
     const router = renderAt('/');
-    expect(screen.getByRole('heading', { level: 1, name: 'Портфель' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Портфель' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/portfolio');
   });
 
@@ -23,11 +28,27 @@ describe('оболочка консоли', () => {
     ['/portfolio', 'Портфель'],
     ['/tickets', 'Обращения'],
     ['/dashboard', 'Мои показатели'],
-    ['/admin', 'Администрирование'],
     ['/companies/c1', 'СтройМонтаж-Север'],
   ])('маршрут %s показывает страницу «%s»', async (path, title) => {
     renderAt(path);
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+  });
+
+  it('руководителю доступно администрирование, оператору — нет', async () => {
+    setOperatorLevel('lead');
+    renderAt('/admin');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Администрирование' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Дашборд' })).toBeInTheDocument();
+  });
+
+  it('оператор по прямой ссылке на администрирование получает объяснение', async () => {
+    renderAt('/admin');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Раздел «Администрирование» недоступен для роли «оператор».',
+    );
+    expect(screen.queryByRole('link', { name: 'Администрирование' })).not.toBeInTheDocument();
   });
 
   it('неизвестный маршрут — «не найдено»', () => {
@@ -41,7 +62,10 @@ describe('оболочка консоли', () => {
     renderAt('/portfolio');
     const nav = screen.getByRole('navigation', { name: 'Разделы консоли' });
     expect(nav).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Портфель' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByRole('link', { name: 'Портфель' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     await userEvent.click(screen.getByRole('link', { name: 'Обращения' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Обращения' })).toBeInTheDocument();
   });

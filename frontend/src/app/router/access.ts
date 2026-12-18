@@ -1,0 +1,49 @@
+import type { Me } from '../api/consoleApi';
+
+export type Role = Me['role'];
+
+/**
+ * Разделы консоли и роли, которым они доступны. Один источник для меню, проверки маршрута и
+ * перехода с корня. Права всё равно проверяет сервер: здесь только не ведём туда, где будет отказ.
+ *
+ * - Портфель и обращения: администратор и аудитор не видят данных компаний (ADR-0002).
+ * - Дашборд: руководитель и операторы (ADR-0013, `IsDashboardViewer`).
+ * - Администрирование: сотрудники и роли, закрепление и замещения, журнал (#21). Какие вкладки
+ *   внутри видит каждая роль, решит #21; страница пока заглушка.
+ */
+export const SECTIONS = [
+  {
+    key: 'portfolio',
+    to: '/portfolio',
+    label: 'Портфель',
+    roles: ['operator', 'engineer', 'lead'],
+  },
+  { key: 'tickets', to: '/tickets', label: 'Обращения', roles: ['operator', 'engineer', 'lead'] },
+  { key: 'dashboard', to: '/dashboard', label: 'Дашборд', roles: ['operator', 'lead'] },
+  { key: 'admin', to: '/admin', label: 'Администрирование', roles: ['admin', 'lead', 'auditor'] },
+] as const satisfies readonly { key: string; to: string; label: string; roles: readonly Role[] }[];
+
+export type SectionKey = (typeof SECTIONS)[number]['key'];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  operator: 'оператор',
+  engineer: 'инженер',
+  lead: 'руководитель',
+  admin: 'администратор',
+  auditor: 'аудитор',
+};
+
+export function sectionsFor(role: Role) {
+  return SECTIONS.filter((section) => (section.roles as readonly Role[]).includes(role));
+}
+
+type Section = (typeof SECTIONS)[number];
+
+const BY_KEY = Object.fromEntries(SECTIONS.map((item) => [item.key, item])) as Record<
+  SectionKey,
+  Section
+>;
+
+export function section(key: SectionKey): Section {
+  return BY_KEY[key];
+}

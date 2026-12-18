@@ -4,22 +4,8 @@ import { useGetMeQuery, useLogoutMutation } from '../api/consoleApi';
 import { goToLogin } from '../api/navigation';
 import { useAppDispatch, useAppSelector } from '../store/store';
 import { toggleTheme } from '../store/uiSlice';
+import { ROLE_LABELS, sectionsFor } from './access';
 import styles from './Layout.module.scss';
-
-const SECTIONS = [
-  { to: '/portfolio', label: 'Портфель' },
-  { to: '/tickets', label: 'Обращения' },
-  { to: '/dashboard', label: 'Дашборд' },
-  { to: '/admin', label: 'Администрирование' },
-] as const;
-
-const ROLE_LABELS = {
-  operator: 'оператор',
-  engineer: 'инженер',
-  lead: 'руководитель',
-  admin: 'администратор',
-  auditor: 'аудитор',
-} as const;
 
 function Account() {
   const { data: me } = useGetMeQuery(undefined);
@@ -47,11 +33,14 @@ function Account() {
 
 export function Layout() {
   const dispatch = useAppDispatch();
+  const { data: me } = useGetMeQuery(undefined);
+  // Пока сотрудник не загружен, пунктов нет: лишние не мелькают.
+  const sections = me === undefined ? [] : sectionsFor(me.role);
   const theme = useAppSelector((state) => state.ui.theme);
   return (
     <div className={styles.layout}>
       <nav className={styles.nav} aria-label="Разделы консоли">
-        {SECTIONS.map((section) => (
+        {sections.map((section) => (
           <NavLink key={section.to} to={section.to} className={styles.link}>
             {section.label}
           </NavLink>
