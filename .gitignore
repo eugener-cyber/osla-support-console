@@ -9,3 +9,4 @@ tmp/
 .env
 stand/.env.local
 stand/.run/
+pypi.env

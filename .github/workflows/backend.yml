@@ -42,7 +42,51 @@ jobs:
           ASU_PYPI_USERNAME: ${{ secrets.ASU_PYPI_USERNAME }}
           ASU_PYPI_TOKEN: ${{ secrets.ASU_PYPI_TOKEN }}
         run: poetry config http-basic.gitlab-pypi "$ASU_PYPI_USERNAME" "$ASU_PYPI_TOKEN"
+      - name: Lock matches pyproject.toml
+        run: poetry check --lock
       - name: Install dependencies
         run: poetry install --no-root
       - name: Check
         run: make check
+
+  image-check:
+    # Образ Dockerfile.ci: сборка, секрет SDK не в образе, UID 10001, миграции, пробы (ADR-0014).
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: support
+          POSTGRES_PASSWORD: support-local-only
+          POSTGRES_DB: support
+        ports: ["127.0.0.1:5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U support" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["127.0.0.1:6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Write registry credentials for the builder stage
+        id: creds
+        env:
+          ASU_PYPI_USERNAME: ${{ secrets.ASU_PYPI_USERNAME }}
+          ASU_PYPI_TOKEN: ${{ secrets.ASU_PYPI_TOKEN }}
+        run: |
+          # Без секрета (например, PR из форка) проверку образа пропускаем; значения не печатаем.
+          if [ -z "$ASU_PYPI_USERNAME" ] || [ -z "$ASU_PYPI_TOKEN" ]; then
+            echo "Секрет реестра SDK недоступен: проверка образа пропущена"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          printf 'POETRY_HTTP_BASIC_GITLAB_PYPI_USERNAME=%s\nPOETRY_HTTP_BASIC_GITLAB_PYPI_PASSWORD=%s\n' \
+            "$ASU_PYPI_USERNAME" "$ASU_PYPI_TOKEN" > pypi.env
+      - name: Build and check the image
+        if: steps.creds.outputs.skip != 'true'
+        run: scripts/image_check.sh
+      - name: Remove registry credentials
+        if: always()
+        run: rm -f pypi.env

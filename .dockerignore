@@ -1,0 +1,11 @@
+# В контекст сборки — только то, что копирует Dockerfile.ci (и pypi.env для этапа builder).
+*
+!pyproject.toml
+!poetry.lock
+!README.md
+!pypi.env
+!src/manage.py
+!src/project/
+!src/support/
+**/__pycache__
+**/*.py[cod]

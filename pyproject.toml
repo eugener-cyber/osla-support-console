@@ -11,6 +11,7 @@ python = "3.14"
 asu-s-sdk = {version = "0.3.19", source = "gitlab-pypi"}
 psycopg = {version = "^3.2", extras = ["binary"]}
 redis = "^8.2.1"
+gunicorn = "27.0.1"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0"
