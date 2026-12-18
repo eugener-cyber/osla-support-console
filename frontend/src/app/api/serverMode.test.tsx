@@ -171,6 +171,41 @@ const CARD = {
   activity: [],
 };
 
+// Форма support/api/dashboard.py.
+const DASHBOARD = {
+  scope: 'own',
+  summary: { openTickets: 2, overdueTickets: 1, companiesWithoutOwner: 0, stuckCompanies: 0 },
+  operators: [
+    {
+      id: 'op1',
+      name: 'Оператор Анна',
+      companies: 1,
+      openTickets: 2,
+      firstResponseMedianMinutes: 45,
+      normMet: 1,
+      normTotal: 2,
+      resolvedFirstTime: 0,
+      reopened: 0,
+      escalated: 0,
+      ratingCount: 0,
+      ratingSum: 0,
+      companiesActivated: 0,
+      blockersRemoved: 0,
+      signalsReacted: 0,
+      signalsTotal: 0,
+    },
+  ],
+  attention: [
+    {
+      id: 'overdue_ticket:t1',
+      kind: 'overdue_ticket',
+      title: '№12 · СК Монолит',
+      link: '/tickets/t1',
+      operatorName: 'Оператор Анна',
+    },
+  ],
+};
+
 describe('консоль на настоящем API', () => {
   it('лента приходит с сервера: фильтр, обрезка, сессия без платформы', async () => {
     serve({ 'GET /api/v1/companies/c1/users/u1/feed/': { body: FEED } });
@@ -338,10 +373,22 @@ describe('консоль на настоящем API', () => {
     expect(screen.queryByText('Отметки руководителя')).not.toBeInTheDocument();
   });
 
-  it('/dashboard без сервера — «Дашборд: не подключён»', async () => {
-    serve({});
+  it('дашборд приходит с сервера', async () => {
+    serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/dashboard/': { body: DASHBOARD } });
     renderAt('/dashboard');
-    expect(await screen.findByText(/Дашборд: раздел ещё не подключён/)).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Мои показатели' })).toBeVisible();
+    expect(screen.getByRole('link', { name: '№12 · СК Монолит' })).toHaveAttribute(
+      'href',
+      '/tickets/t1',
+    );
+    expect(screen.getByRole('rowheader', { name: 'Оператор Анна' })).toBeVisible();
+    expect(calls.map((call) => call.url)).toContain('/api/v1/dashboard/');
+  });
+
+  it('дашборд без прав — понятная ошибка', async () => {
+    serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/dashboard/': { status: 403, body: {} } });
+    renderAt('/dashboard');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить дашборд.');
   });
 
   it('выход: POST с CSRF и переход на вход', async () => {
