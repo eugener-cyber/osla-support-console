@@ -180,8 +180,9 @@ def test_substitute_marks_only_while_the_substitution_lasts(company: ClientCompa
     assert api.put(url(company.id, 1), {"reachedAt": DAY}, format="json").status_code == 404
 
 
-def test_blocked_lead_is_refused(company: ClientCompany) -> None:
-    member = staff(StaffRole.LEAD)
+@pytest.mark.parametrize("role", [StaffRole.LEAD, StaffRole.OPERATOR])
+def test_blocked_staff_is_refused(role: StaffRole, company: ClientCompany) -> None:
+    member = owner_of(company) if role == StaffRole.OPERATOR else staff(role)
     member.is_blocked, member.blocked_at = True, timezone.now()
     member.save()
 
