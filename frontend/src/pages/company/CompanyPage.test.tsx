@@ -113,11 +113,11 @@ describe('карточка компании: сбои', () => {
     );
   });
 
-  it('руководитель отмечает этап 1 в имитации, оператор отметок не видит', async () => {
+  it('руководитель отмечает этап 1 в имитации, аккаунт-менеджер тоже видит отметки', async () => {
     setOperatorLevel('lead');
     try {
       renderCompany('c1');
-      const marks = await screen.findByRole('region', { name: 'Отметки руководителя' });
+      const marks = await screen.findByRole('region', { name: 'Ручные отметки этапов' });
       const [day] = within(marks).getAllByLabelText(/Заявка подана/);
       await userEvent.type(day as HTMLElement, '2026-11-20');
       await userEvent.click(
@@ -130,6 +130,6 @@ describe('карточка компании: сбои', () => {
     cleanup();
     renderCompany('c4');
     await screen.findByRole('heading', { level: 1, name: 'Балтийская инженерная компания' });
-    expect(screen.queryByRole('region', { name: 'Отметки руководителя' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Ручные отметки этапов' })).toBeInTheDocument();
   });
 });

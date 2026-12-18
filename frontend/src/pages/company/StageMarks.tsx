@@ -74,15 +74,18 @@ function StageMark({ card, stage }: { card: CompanyCard; stage: Stage }) {
   );
 }
 
-/** Отметки этапов 1–2: данных о заявке и проверке в ASU нет, их ставит руководитель. */
+/**
+ * Ручные отметки этапов 1–2: данных о заявке и проверке в ASU нет. Ставят руководитель и
+ * аккаунт-менеджер компании (ADR-0015); чья компания — проверяет сервер. Инженер не отмечает.
+ */
 export function StageMarks({ card }: { card: CompanyCard }) {
   const { data: me } = useGetMeQuery(undefined);
-  if (me?.role !== 'lead') {
+  if (me?.role !== 'lead' && me?.role !== 'operator') {
     return null;
   }
   return (
     <section aria-labelledby="stage-marks">
-      <h2 id="stage-marks">Отметки руководителя</h2>
+      <h2 id="stage-marks">Ручные отметки этапов</h2>
       {MANUAL_STAGES.map((stage) => (
         <StageMark key={stage} card={card} stage={stage} />
       ))}

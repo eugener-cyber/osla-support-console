@@ -503,11 +503,20 @@ describe('консоль на настоящем API', () => {
     expect(screen.queryByText(/дата не может быть в будущем/)).not.toBeInTheDocument();
   });
 
-  it('оператор отметок не видит; права пока не подключены', async () => {
+  it('права пока не подключены', async () => {
     serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/companies/c1/': { body: CARD } });
     renderAt('/companies/c1?tab=permissions');
     expect(await screen.findByText(/Права: раздел ещё не подключён/)).toBeVisible();
-    expect(screen.queryByText('Отметки руководителя')).not.toBeInTheDocument();
+  });
+
+  it('инженер видит карточку эскалации, но ручных отметок этапов не видит', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'engineer' } },
+      'GET /api/v1/companies/c1/': { body: CARD },
+    });
+    renderAt('/companies/c1');
+    expect(await screen.findByText(/Заявка подана/)).toBeInTheDocument();
+    expect(screen.queryByText('Ручные отметки этапов')).not.toBeInTheDocument();
   });
 
   it('дашборд приходит с сервера', async () => {
