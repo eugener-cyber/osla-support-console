@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from support import applications as ops
+from support.api import portfolio
 from support.models import (
     Application,
     AuditEntry,
@@ -368,3 +370,21 @@ def test_stage_one_without_a_linked_application_is_free_to_change() -> None:
 
     assert put.status_code == 200
     assert client.delete(stage_url).status_code == 204
+
+
+# --- карточка компании ---
+
+
+def test_company_card_lists_linked_applications_visible_to_the_staff() -> None:
+    manager = staff()
+    app = create()
+    company = free()
+    ops.link_application(app.pk, company.id, manager)
+
+    card = api(manager).get(f"/api/v1/companies/{company.id}/").json()
+    hidden = portfolio._applications(
+        SimpleNamespace(user=staff(StaffRole.ENGINEER)), company.id, timezone.now()  # type: ignore[arg-type]
+    )
+
+    assert card["applications"] == [{"id": str(app.pk), "number": app.number}]
+    assert hidden == []

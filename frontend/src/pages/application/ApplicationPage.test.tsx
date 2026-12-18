@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -140,5 +140,57 @@ describe('карточка заявки', () => {
   it('чужая или несуществующая заявка — «не найдена»', async () => {
     renderAt('/applications/a3');
     expect(await screen.findByRole('alert')).toHaveTextContent('Заявка не найдена.');
+  });
+});
+
+describe('связь с компанией Core', () => {
+  it('совпадение по ИНН связывается после подтверждения', async () => {
+    renderAt('/applications/a1');
+    const block = await screen.findByRole('region', { name: 'Компания' });
+    await userEvent.click(await within(block).findByRole('button', { name: 'Связать' }));
+    expect(within(block).getByText(/отменить нельзя/)).toBeInTheDocument();
+    await userEvent.click(
+      within(block).getByRole('button', { name: 'Подтвердить связь с «ООО «Северный мост»»' }),
+    );
+    expect(await within(block).findByRole('link', { name: 'ООО «Северный мост»' })).toHaveAttribute(
+      'href',
+      '/companies/f1',
+    );
+    expect(screen.getByText(/дальше клиент ведётся в карточке компании/)).toBeInTheDocument();
+  });
+
+  it('компанию другого АМ аккаунт-менеджер не видит и не связывает', async () => {
+    renderAt('/applications/a2');
+    const block = await screen.findByRole('region', { name: 'Компания' });
+    expect(
+      await within(block).findByText(/у другого аккаунт-менеджера: Оператор Борис/),
+    ).toBeInTheDocument();
+    expect(within(block).queryByText(/Смирнов и партнёры/)).not.toBeInTheDocument();
+    expect(within(block).queryByRole('button', { name: 'Связать' })).not.toBeInTheDocument();
+  });
+
+  it('руководитель видит компанию другого АМ и может связать', async () => {
+    setOperatorLevel('lead');
+    renderAt('/applications/a2');
+    const block = await screen.findByRole('region', { name: 'Компания' });
+    expect(await within(block).findByText(/Смирнов и партнёры/)).toBeInTheDocument();
+    expect(within(block).getByRole('button', { name: 'Связать' })).toBeEnabled();
+  });
+
+  it('поиск среди свободных компаний', async () => {
+    renderAt('/applications/a2');
+    const block = await screen.findByRole('region', { name: 'Компания' });
+    const find = within(block).getByRole('button', { name: 'Найти' });
+    await userEvent.type(within(block).getByLabelText(/без ответственного/), 'р');
+    expect(find).toBeDisabled();
+    await userEvent.type(within(block).getByLabelText(/без ответственного/), 'омашка');
+    await userEvent.click(find);
+    expect(await within(block).findByText(/ООО «Ромашка», ИНН 7736050003/)).toBeInTheDocument();
+  });
+
+  it('пометки в списке: ИНН у другого АМ и есть компания в Core', async () => {
+    renderAt('/applications');
+    expect(await screen.findByText('ИНН у другого АМ: Оператор Борис')).toBeInTheDocument();
+    expect(screen.getAllByText('Есть компания в Core')).toHaveLength(2);
   });
 });

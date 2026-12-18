@@ -157,7 +157,9 @@ def test_someone_elses_ticket_is_404(api: APIClient, home: ClientCompany) -> Non
     assert api.post(url(theirs, "reply/"), {"text": "Я тоже"}, format="json").status_code == 404
     assert api.post(url(theirs, "rating/"), {"value": 5}, format="json").status_code == 404
     assert api.get(LIST).json() == []
-    assert TicketMessage.objects.filter(ticket_id=theirs).count() == 1
+    # Только сообщения людей: вне рабочего времени система добавляет автоответ.
+    written = TicketMessage.objects.exclude(sender=TicketMessage.Sender.SYSTEM)
+    assert written.filter(ticket_id=theirs).count() == 1
 
 
 def test_company_not_yet_copied(me: ClientUser) -> None:

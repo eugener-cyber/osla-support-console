@@ -83,6 +83,8 @@ export interface CompanyCard extends PortfolioRow {
   threshold: StageThreshold;
   users: CompanyUser[];
   activity: ActivityCounter[];
+  /** Связанные заявки, видимые сотруднику (ADR-0015). */
+  applications: { id: string; number: number }[];
 }
 
 /** Отметка руководителя об этапе 1 или 2; ``reachedAt: null`` — снять отметку. */

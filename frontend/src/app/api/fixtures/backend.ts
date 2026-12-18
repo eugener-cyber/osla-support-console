@@ -32,6 +32,7 @@ import { TICKETS } from './tickets';
 import { ATTENTION, OPERATORS, OWN_SUMMARY, SERVICE_SUMMARY } from './dashboard';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 import type { Me } from '../consoleApi';
+import { linkedApplications } from './applications';
 import { ForbiddenError, ValidationError } from './errors';
 
 export { ForbiddenError, ValidationError };
@@ -40,9 +41,11 @@ export {
   contactApplication,
   createApplication,
   getApplication,
+  getApplicationCompanies,
   getApplications,
   getApplicationsCounter,
   getAssignees,
+  linkApplication,
   reassignApplication,
 } from './applications';
 
@@ -100,7 +103,7 @@ export function getCompany(id: string): CompanyCard | null {
           return technical ? { ...user, technical } : user;
         })
       : details.users;
-  return { ...row, ...details, users };
+  return { ...row, ...details, users, applications: linkedApplications(id) };
 }
 
 /** Отметка руководителя об этапе 1–2 в имитации; null — компании нет (404). */

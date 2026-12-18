@@ -116,7 +116,8 @@ def test_operator_sees_only_own_companies(
     ]
     assert [r.status_code for r in responses] == [404, 404, 404]
     other.refresh_from_db()
-    assert other.status == S.NEW and other.messages.count() == 1
+    human = other.messages.exclude(sender="system")  # автоответ вне рабочего времени не в счёт
+    assert other.status == S.NEW and human.count() == 1
     assert not audit(AuditAction.TICKET_VIEWED)
 
 

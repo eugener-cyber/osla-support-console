@@ -20,8 +20,10 @@ import type {
   ApplicationClose,
   ApplicationContact,
   ApplicationItem,
+  ApplicationLinked,
   ApplicationsFilter,
   AssigneeOption,
+  CompanyOption,
   NewApplication,
 } from '../../entities/application/model';
 import type { Dashboard } from '../../entities/dashboard/model';
@@ -307,6 +309,33 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: (_result, _error, { id }) => [{ type: 'Application', id }, 'Applications'],
     }),
+    getApplicationCompanies: build.query<CompanyOption[], { id: string; q?: string }>({
+      queryFn: endpoint(
+        (backend, { id, q }) => backend.getApplicationCompanies(id, q),
+        ({ id, q }) => ({
+          url: `applications/${id}/companies/`,
+          params: q === undefined ? undefined : { q },
+        }),
+      ),
+      providesTags: (_result, _error, { id }) => [{ type: 'Application', id }],
+    }),
+    linkApplication: build.mutation<ApplicationLinked, { id: string; company: string }>({
+      queryFn: endpoint(
+        (backend, { id, company }) => backend.linkApplication(id, company),
+        ({ id, company }) => ({
+          url: `applications/${id}/link/`,
+          method: 'POST',
+          body: { company },
+        }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: 'Application', id },
+        'Applications',
+        'Company',
+        'Portfolio',
+        'TicketQueue',
+      ],
+    }),
     getAssignees: build.query<AssigneeOption[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getAssignees(),
@@ -332,10 +361,12 @@ export const {
   useCloseApplicationMutation,
   useContactApplicationMutation,
   useCreateApplicationMutation,
+  useGetApplicationCompaniesQuery,
   useGetApplicationQuery,
   useGetApplicationsCounterQuery,
   useGetApplicationsQuery,
   useGetAssigneesQuery,
+  useLinkApplicationMutation,
   useReassignApplicationMutation,
   useAddNoteMutation,
   useContactUserMutation,

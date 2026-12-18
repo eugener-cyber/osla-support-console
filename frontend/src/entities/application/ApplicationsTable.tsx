@@ -43,6 +43,8 @@ export function ApplicationsTable({
             <td>
               {app.organization}
               <div>ИНН {app.inn}</div>
+              {app.innElsewhere !== null && <div>ИНН у другого АМ: {app.innElsewhere}</div>}
+              {app.companyMatch && app.companyId === null && <div>Есть компания в Core</div>}
             </td>
             <td>{APPLICATION_STATUS_LABELS[app.status]}</td>
             <td>
