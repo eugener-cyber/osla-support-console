@@ -16,6 +16,7 @@ from uuid import UUID
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from support.catalog.calendar import StoredCalendar
 from support.models import (
@@ -35,6 +36,7 @@ from support.services.business_time import (
     next_working_moment,
 )
 from support.services.tickets import (
+    FINAL_STATUSES,
     TicketRuleError,
     TicketStatus,
     TicketType,
@@ -157,10 +159,13 @@ def change_status(ticket_id: UUID, target: TicketStatus, reason: str | None) -> 
     """Оператор меняет статус; в «Решено» и «Закрыто» — с причиной."""
     with transaction.atomic():
         ticket = _locked(ticket_id)
-        check_operator_transition(TicketStatus(ticket.status), target, reason)
+        current = TicketStatus(ticket.status)
+        check_operator_transition(current, target, reason)
+        if target in FINAL_STATUSES and current not in FINAL_STATUSES:
+            ticket.resolved_at = timezone.now()
         ticket.status = target.value
         ticket.close_reason = reason
-        ticket.save(update_fields=["status", "close_reason", "updated_at"])
+        ticket.save(update_fields=["status", "close_reason", "resolved_at", "updated_at"])
         return ticket
 
 
@@ -206,8 +211,18 @@ def user_reply(ticket_id: UUID, user: ClientUser, text: str) -> TicketMessage:
             ticket.reopened += 1
             ticket.close_reason = None
             ticket.rating = None
+            ticket.resolved_at = None
         ticket.status = outcome.status.value
-        ticket.save(update_fields=["status", "reopened", "close_reason", "rating", "updated_at"])
+        ticket.save(
+            update_fields=[
+                "status",
+                "reopened",
+                "close_reason",
+                "rating",
+                "resolved_at",
+                "updated_at",
+            ]
+        )
         return TicketMessage.objects.create(
             ticket=ticket, sender=TicketMessage.Sender.USER, user=user, text=text
         )

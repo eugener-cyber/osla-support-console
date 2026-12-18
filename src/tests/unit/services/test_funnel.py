@@ -7,7 +7,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from support.services.business_time import CalendarDay, WorkingDays, WorkingMinutes, WorkSchedule
+from support.services.business_time import (
+    CalendarDay,
+    ProductionCalendar,
+    WorkingDays,
+    WorkingMinutes,
+    WorkSchedule,
+)
 from support.services.funnel import (
     CLOCK_SKEW,
     DEFAULT_THRESHOLDS,
@@ -16,11 +22,13 @@ from support.services.funnel import (
     DaysSinceStage,
     Signal,
     Stage,
+    StuckEpisode,
     Threshold,
     company_signal,
     funnel_position,
     portfolio_sort_key,
     stuck_check,
+    stuck_episodes,
 )
 from tests.unit.services.helpers import NoOffset, exactly
 
@@ -251,3 +259,101 @@ def test_unknown_time_on_stage_ranks_as_shortest() -> None:
         "one-second": portfolio_sort_key(Signal.STUCK, False, timedelta(seconds=1)),
     }
     assert sorted(rows, key=rows.__getitem__) == ["one-second", "half-second", "unknown"]
+
+
+# --- История застреваний ---
+
+
+class GapCalendar:
+    """Календарь без данных: срок в рабочем времени не рассчитать."""
+
+    def day(self, value: date) -> CalendarDay | None:
+        return None
+
+
+def episodes(
+    dates: dict[Stage, datetime], now: datetime, calendar: ProductionCalendar = CALENDAR
+) -> list[tuple[Stage, datetime]]:
+    found = stuck_episodes(dates, now, DEFAULT_THRESHOLDS, SCHEDULE, calendar)
+    assert all(isinstance(e, StuckEpisode) for e in found)
+    return [(e.stage, e.stuck_at) for e in found]
+
+
+def test_no_dates_no_episodes() -> None:
+    assert episodes({}, at(10, 10)) == []
+
+
+def test_left_stage_after_due_and_still_stuck_on_next() -> None:
+    dates = {Stage.SPACE_READY: at(1, 10), Stage.ADMIN_LOGGED_IN: at(3, 10)}
+
+    assert episodes(dates, at(3, 12)) == [(Stage.SPACE_READY, at(2, 10))]
+    assert episodes(dates, at(10, 10)) == [
+        (Stage.SPACE_READY, at(2, 10)),
+        (Stage.ADMIN_LOGGED_IN, at(4, 10)),
+    ]
+
+
+def test_leaving_exactly_at_due_is_not_stuck() -> None:
+    dates = {Stage.SPACE_READY: at(1, 10), Stage.ADMIN_LOGGED_IN: at(2, 10)}
+
+    assert episodes(dates, at(2, 11)) == []
+
+
+def test_still_on_stage_exactly_at_due_is_not_stuck() -> None:
+    assert episodes({Stage.SPACE_READY: at(1, 10)}, at(2, 10)) == []
+
+
+def test_stage_without_threshold_has_no_episodes() -> None:
+    assert episodes({Stage.REGULAR_WORK: at(1, 10)}, at(30, 10)) == []
+
+
+def test_late_manual_mark_of_lower_stage_never_becomes_current() -> None:
+    dates = {
+        Stage.ADMIN_LOGGED_IN: at(1, 12),
+        Stage.FIRST_VALUE: at(1, 13),
+        Stage.APPLICATION_SUBMITTED: at(1, 14),
+    }
+
+    assert episodes(dates, at(5, 10)) == [(Stage.FIRST_VALUE, at(3, 13))]
+
+
+def test_same_moment_goes_to_higher_stage() -> None:
+    dates = {Stage.SPACE_READY: at(1, 10), Stage.ADMIN_LOGGED_IN: at(1, 10)}
+
+    assert episodes(dates, at(3, 10)) == [(Stage.ADMIN_LOGGED_IN, at(2, 10))]
+
+
+def test_skipped_stage_ends_previous_stage() -> None:
+    dates = {Stage.SPACE_READY: at(1, 10), Stage.FIRST_VALUE: at(4, 10)}
+
+    assert episodes(dates, at(4, 11)) == [(Stage.SPACE_READY, at(2, 10))]
+
+
+def test_days_since_missing_anchor_gives_no_episode() -> None:
+    assert episodes({Stage.TEAM_CONNECTED: at(1, 10)}, at(20, 10)) == []
+
+
+def test_calendar_gap_skips_only_that_stage() -> None:
+    dates = {Stage.APPLICATION_SUBMITTED: at(1, 10), Stage.SPACE_READY: at(10, 10)}
+
+    assert episodes(dates, at(20, 10), GapCalendar()) == [(Stage.SPACE_READY, at(11, 10))]
+
+
+def test_future_dates_are_clamped_to_now() -> None:
+    now = at(3, 10)
+    dates = {Stage.SPACE_READY: at(1, 10), Stage.ADMIN_LOGGED_IN: now + timedelta(days=1)}
+
+    assert episodes(dates, now) == [(Stage.SPACE_READY, at(2, 10))]
+
+
+@pytest.mark.parametrize(
+    ("dates", "now"),
+    [
+        ({Stage.SPACE_READY: datetime(2026, 12, 1, 10)}, at(3, 10)),
+        ({}, datetime(2026, 12, 3, 10)),
+    ],
+    ids=["naive-stage-date", "naive-now"],
+)
+def test_episodes_reject_dates_without_offset(dates: dict[Stage, datetime], now: datetime) -> None:
+    with pytest.raises(ValueError, match="часовым поясом"):
+        episodes(dates, now)

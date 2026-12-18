@@ -221,6 +221,7 @@ def test_closed_and_resolved_tickets_are_not_open(lead: APIClient) -> None:
             type="blocking",
             status=status,
             close_reason="Исправлено",
+            resolved_at=NOW,
         )
     Ticket.objects.create(company=current, author=user, subject="x", type="question")
 
