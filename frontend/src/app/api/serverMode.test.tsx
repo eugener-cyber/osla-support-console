@@ -248,7 +248,7 @@ describe('консоль на настоящем API', () => {
     renderAt(`/tickets/${TICKET.id}`);
 
     expect(await screen.findByText('Смета не открывается')).toBeInTheDocument();
-    expect(await screen.findByText(/Оператор Ольга, оператор/)).toBeInTheDocument();
+    expect(await screen.findByText(/Оператор Ольга, аккаунт-менеджер/)).toBeInTheDocument();
     await userEvent.type(screen.getByRole('textbox', { name: /Ответ/ }), 'Обновите приложение');
     await userEvent.click(screen.getByRole('button', { name: /Отправить/ }));
 

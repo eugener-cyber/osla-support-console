@@ -37,7 +37,7 @@ class DashboardView(APIView):
     @extend_schema(
         operation_id="dashboard",
         summary="Дашборд руководителя",
-        description="Руководитель — вся служба, оператор — своя строка; остальным 403.",
+        description="Руководитель — вся служба, аккаунт-менеджер — своя строка; остальным 403.",
         tags=["dashboard"],
         responses=DashboardSchema,
     )

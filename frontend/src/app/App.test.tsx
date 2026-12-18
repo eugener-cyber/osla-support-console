@@ -46,7 +46,7 @@ describe('оболочка консоли', () => {
   it('оператор по прямой ссылке на администрирование получает объяснение', async () => {
     renderAt('/admin');
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Раздел «Администрирование» недоступен для роли «оператор».',
+      'Раздел «Администрирование» недоступен для роли «аккаунт-менеджер».',
     );
     expect(screen.queryByRole('link', { name: 'Администрирование' })).not.toBeInTheDocument();
   });
