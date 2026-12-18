@@ -53,6 +53,21 @@ class IsLead(IsActiveStaff):
         )
 
 
+class IsDashboardViewer(IsActiveStaff):
+    """Руководитель (вся служба) и оператор (своя строка): дашборд по ТЗ — только им.
+
+    Администратор и аудитор данных компаний не видят (ADR-0002), у L3 дашборда нет.
+    """
+
+    message = "Дашборд доступен руководителю и операторам"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and getattr(request.user, "role", None) in (
+            "lead",
+            "operator",
+        )
+
+
 class IsClientMember(BasePermission):
     """Пользователь OSLA с JWT ASU, который состоит в компании из токена (запрет по умолчанию).
 

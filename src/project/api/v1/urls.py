@@ -12,6 +12,7 @@ from support.api.client_tickets import (
     ClientTicketView,
 )
 from support.api.contacts import CompanyContactsView, CompanyNotesView
+from support.api.dashboard import DashboardView
 from support.api.feed import UserFeedView
 from support.api.portfolio import CompanyCardView, PortfolioView
 from support.api.stages import CompanyStageView
@@ -22,6 +23,7 @@ urlpatterns = [
     path("me/", MeView.as_view(), name="me"),
     path("audit/entries/", AuditEntriesView.as_view(), name="audit-entries"),
     path("portfolio/", PortfolioView.as_view(), name="portfolio"),
+    path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("companies/<uuid:company_id>/", CompanyCardView.as_view(), name="company-card"),
     path("tickets/", TicketQueueView.as_view(), name="tickets"),
     path("tickets/<uuid:ticket_id>/", TicketDetailView.as_view(), name="ticket"),
