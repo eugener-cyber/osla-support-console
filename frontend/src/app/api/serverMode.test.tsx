@@ -404,6 +404,12 @@ describe('консоль на настоящем API', () => {
     expect(screen.getByText('Оператор Ольга, contractor')).toBeVisible();
   });
 
+  it('роль с именем свойства объекта тоже показывается как есть', async () => {
+    serve({ 'GET /api/v1/me/': { body: { ...ME, role: 'constructor' } } });
+    renderAt('/admin');
+    expect(await screen.findByRole('alert')).toHaveTextContent('для роли «constructor».');
+  });
+
   it('роль без разделов — объяснение вместо переадресации', async () => {
     serve({ 'GET /api/v1/me/': { body: { ...ME, role: 'contractor' } } });
     const { router } = renderAt('/');

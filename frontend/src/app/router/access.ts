@@ -35,7 +35,8 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 /** Название роли; незнакомую серверу консоли роль показываем как есть, а не «undefined». */
 export function roleLabel(role: string): string {
-  return (ROLE_LABELS as Partial<Record<string, string>>)[role] ?? role;
+  // Только свои ключи: «constructor» и подобные не должны находить свойства Object.
+  return Object.hasOwn(ROLE_LABELS, role) ? ROLE_LABELS[role as Role] : role;
 }
 
 export function sectionsFor(role: Role) {
