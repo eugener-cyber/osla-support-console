@@ -41,6 +41,7 @@ export {
   createApplication,
   getApplication,
   getApplications,
+  getApplicationsCounter,
   getAssignees,
   reassignApplication,
 } from './applications';

@@ -25,6 +25,17 @@
   }
 }
 
+.badge {
+  float: right;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--osla-semantic-fill-accent-200);
+  color: var(--osla-semantic-text-accent);
+  font-weight: 600;
+  text-align: center;
+}
+
 .theme {
   margin-top: auto;
 }

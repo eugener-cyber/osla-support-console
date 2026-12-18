@@ -268,6 +268,13 @@ export const consoleApi = createApi({
       ),
       providesTags: ['Applications'],
     }),
+    getApplicationsCounter: build.query<{ waiting: number }, undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getApplicationsCounter(),
+        () => 'applications/counter/',
+      ),
+      providesTags: ['Applications'],
+    }),
     getApplication: build.query<ApplicationCard, string>({
       queryFn: endpoint(
         (backend, id) => backend.getApplication(id),
@@ -326,6 +333,7 @@ export const {
   useContactApplicationMutation,
   useCreateApplicationMutation,
   useGetApplicationQuery,
+  useGetApplicationsCounterQuery,
   useGetApplicationsQuery,
   useGetAssigneesQuery,
   useReassignApplicationMutation,
