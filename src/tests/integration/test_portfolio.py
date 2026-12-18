@@ -26,6 +26,7 @@ from support.models import (
     ProductEvent,
     StaffMember,
     Ticket,
+    TicketMessage,
 )
 from support.services.funnel import CalendarDays, CompanySignal, Position, Stage, StuckCheck
 from support.services.visibility import StaffRole
@@ -179,7 +180,13 @@ def test_actions_tickets_and_contacts_come_in_one_query_each(lead: APIClient) ->
         user = member(current, f"Пользователь {n}")
         completed(current, user.id, 1)
         Ticket.objects.create(company=current, author=user, subject="Вход", type="blocking")
-        ContactEntry.objects.create(company_id=current.id, author=author, channel="note", text="x")
+        ContactEntry.objects.create(
+            company_id=current.id,
+            author=author,
+            channel="operator_message",
+            recipient=user,
+            text="x",
+        )
         if n in (0, 4):
             counts.append(queries(lead))
 
@@ -279,3 +286,23 @@ def test_hint_and_threshold_without_dates_or_anchor() -> None:
     assert (hint(empty), threshold(empty)) == ("Нет дат этапов", {"kind": "none"})
     assert hint(no_anchor) == "Команда подключена: порог не рассчитан"
     assert threshold(no_anchor) == {"kind": "not_calculated"}
+
+
+def test_last_contact_is_contact_with_the_client_not_a_note(lead: APIClient) -> None:
+    # Решение Архитектора 18.12.2026: заметка — не контакт, ответ в обращении — контакт.
+    current = company("Монолит")
+    user = member(current, "Петров")
+    author = staff(StaffRole.OPERATOR)
+    call = ContactEntry.objects.create(
+        company_id=current.id, author=author, channel="operator_message", recipient=user, text="x"
+    )
+    ContactEntry.objects.create(company_id=current.id, author=author, channel="note", text="x")
+    ContactEntry.objects.filter(pk=call.pk).update(created_at=ago(3))
+    ticket = Ticket.objects.create(company=current, author=user, subject="x", type="question")
+    TicketMessage.objects.create(ticket=ticket, sender="user", user=user, text="?")
+
+    assert portfolio(lead)[0]["lastContact"] == ago(3).isoformat().replace("+00:00", "Z")
+
+    reply = TicketMessage.objects.create(ticket=ticket, sender="operator", staff=author, text="!")
+
+    assert portfolio(lead)[0]["lastContact"] == reply.created_at.isoformat().replace("+00:00", "Z")

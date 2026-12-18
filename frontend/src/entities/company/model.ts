@@ -85,6 +85,16 @@ export interface CompanyCard extends PortfolioRow {
   activity: ActivityCounter[];
 }
 
+/** Отметка руководителя об этапе 1 или 2; ``reachedAt: null`` — снять отметку. */
+export interface StageMark {
+  companyId: string;
+  stage: 1 | 2;
+  reachedAt: string | null;
+}
+
+/** Номера этапов, которые отмечает руководитель (как в ТЗ: 1 — «Заявка подана»). */
+export const MANUAL_STAGES = [1, 2] as const;
+
 export interface PortfolioQuery {
   signal?: Signal | undefined;
   stage?: StageIndex | undefined;

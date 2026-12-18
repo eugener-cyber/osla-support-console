@@ -1,9 +1,11 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
+import { setOperatorLevel } from '../../app/api/fixtures/session';
+import userEvent from '@testing-library/user-event';
 
 function renderCompany(id: string) {
   const router = createMemoryRouter(routes, { initialEntries: [`/companies/${id}`] });
@@ -109,5 +111,25 @@ describe('карточка компании: сбои', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Не удалось загрузить карточку компании.',
     );
+  });
+
+  it('руководитель отмечает этап 1 в имитации, оператор отметок не видит', async () => {
+    setOperatorLevel('lead');
+    try {
+      renderCompany('c1');
+      const marks = await screen.findByRole('region', { name: 'Отметки руководителя' });
+      const [day] = within(marks).getAllByLabelText(/Заявка подана/);
+      await userEvent.type(day as HTMLElement, '2026-11-20');
+      await userEvent.click(
+        within(marks).getAllByRole('button', { name: 'Отметить' })[0] as HTMLElement,
+      );
+      expect(await within(marks).findByText(/Заявка подана: 20\.11/)).toBeInTheDocument();
+    } finally {
+      setOperatorLevel('L2');
+    }
+    cleanup();
+    renderCompany('c4');
+    await screen.findByRole('heading', { level: 1, name: 'Балтийская инженерная компания' });
+    expect(screen.queryByRole('region', { name: 'Отметки руководителя' })).not.toBeInTheDocument();
   });
 });

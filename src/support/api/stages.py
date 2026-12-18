@@ -85,11 +85,10 @@ class CompanyStageView(APIView):
             raise ValidationError({"reachedAt": "Дата этапа не может быть в будущем"})
         assert isinstance(request.user, StaffMember)  # IsLead
         with transaction.atomic():
-            mark = (
-                CompanyStage.objects.select_for_update()
-                .filter(company_id=company_id, stage=stage)
-                .first()
-            )
+            # Строка компании под блокировкой: два первых PUT одной отметки идут по очереди,
+            # а не падают на уникальности (ревью #86).
+            ClientCompany.objects.select_for_update().filter(pk=company_id).first()
+            mark = CompanyStage.objects.filter(company_id=company_id, stage=stage).first()
             old = mark.reached_at if mark else None
             if mark is None:
                 mark = CompanyStage(

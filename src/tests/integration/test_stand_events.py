@@ -14,11 +14,12 @@ from django.utils import timezone
 from pytest_mock import MockerFixture
 from rest_framework.test import APIClient
 
-from stand import send_events
+from stand import recount_stages, send_events
 from stand.client_token import NotStand
 from stand.fake_asu.data import uid
-from support.models import ProductEvent
+from support.models import CompanyStage, ProductEvent
 from support.services.events import parse_event
+from support.services.funnel import Stage
 from tests.integration.webhook_client import token
 
 pytestmark = pytest.mark.django_db
@@ -75,6 +76,17 @@ def test_sent_events_reach_the_store_once(
     assert ProductEvent.objects.count() == len(bodies)
     petrov = ProductEvent.objects.filter(user_id=uid("user:petrov"))
     assert petrov.filter(type="action_failed").exists()
+    # Этапы воронки стенда (#84): разные этапы, «Север» застрял на «Администратор вошёл».
+    recount_stages.recount()
+    reached = {
+        key: max(CompanyStage.objects.filter(company_id=uid(f"company:{key}")).values_list(
+            "stage", flat=True), default=None)
+        for key in ("monolit", "sever", "podryad", "new")
+    }  # fmt: skip
+    assert reached == {
+        "monolit": Stage.ACTIVATED, "sever": Stage.ADMIN_LOGGED_IN,
+        "podryad": Stage.FIRST_VALUE, "new": None,
+    }  # fmt: skip
 
 
 @pytest.mark.parametrize("environment", ["", "test", "prod"])
@@ -94,3 +106,23 @@ def httpx_client() -> httpx.Client:
         raise AssertionError("событие ушло вне стенда")
 
     return httpx.Client(transport=httpx.MockTransport(refuse), base_url="http://console")
+
+
+def test_recount_refuses_outside_the_stand(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "prod")
+
+    with pytest.raises(NotStand):
+        recount_stages.recount()
+
+
+def test_recount_waits_for_pending_webhooks_but_not_forever(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "stand")
+    WebhookEvent.objects.create(body={"type": "user_login", "data": {}})
+    pauses: list[float] = []
+
+    assert recount_stages.wait_for_webhooks(timeout=2, sleep=pauses.append) is False
+    assert pauses == [recount_stages.PAUSE] * 4
+    assert recount_stages.recount(wait=lambda: False) == 0
+    assert "задача через 10 минут" in capsys.readouterr().err

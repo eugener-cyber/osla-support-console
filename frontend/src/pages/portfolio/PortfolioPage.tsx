@@ -106,7 +106,7 @@ export function PortfolioPage() {
                   <Link className={styles.link} to={`/companies/${row.id}`}>
                     {row.name}
                   </Link>
-                  <div className={styles.sub}>ИНН {row.inn}</div>
+                  <div className={styles.sub}>{row.inn ? `ИНН ${row.inn}` : 'ИНН не указан'}</div>
                 </td>
                 <td>
                   {row.stage === null ? '—' : STAGES[row.stage]}

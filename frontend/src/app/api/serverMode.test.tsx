@@ -129,6 +129,48 @@ const FEED = {
   ],
 };
 
+// Форма support/api/portfolio.py.
+const ROW = {
+  id: 'c1',
+  name: 'Север',
+  inn: '',
+  stage: 2,
+  daysOnStage: 3,
+  signal: 'stuck',
+  signalHint: 'Пространство готово: дольше порога',
+  actions7d: 0,
+  openTickets: 0,
+  hasBlockingTicket: false,
+  lastContact: null,
+};
+const CARD = {
+  ...ROW,
+  stageDates: [
+    null,
+    '2026-11-25T09:00:00Z',
+    '2026-12-01T09:00:00Z',
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  ],
+  threshold: { kind: 'due', dueAt: '2026-12-02T09:00:00Z', isStuck: true },
+  users: [
+    {
+      id: 'u1',
+      name: 'Орлов Олег',
+      role: 'Пользователь',
+      invite: 'none',
+      lastLoginAt: null,
+      platform: null,
+      progress: null,
+    },
+  ],
+  activity: [],
+};
+
 describe('консоль на настоящем API', () => {
   it('лента приходит с сервера: фильтр, обрезка, сессия без платформы', async () => {
     serve({ 'GET /api/v1/companies/c1/users/u1/feed/': { body: FEED } });
@@ -217,22 +259,89 @@ describe('консоль на настоящем API', () => {
     expect(goToLogin).not.toHaveBeenCalled();
   });
 
-  it('разделы без серверного API говорят, что не подключены', async () => {
-    serve({ 'GET /api/v1/me/': { body: ME } });
+  it('портфель приходит с сервера, фильтры уходят параметрами', async () => {
+    serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/portfolio/': { body: [ROW] } });
     renderAt('/portfolio');
-    expect(await screen.findByText(/Портфель: раздел ещё не подключён/)).toBeInTheDocument();
-    expect(calls.map((call) => call.url)).toEqual(['/api/v1/me/']);
+    expect(await screen.findByText('Север')).toBeInTheDocument();
+    expect(screen.getByText('ИНН не указан')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText(/Этап/), '2');
+    await vi.waitFor(() => {
+      expect(calls.map((call) => call.url)).toContain('/api/v1/portfolio/?stage=2');
+    });
   });
 
-  it.each([
-    ['/dashboard', 'Дашборд'],
-    ['/companies/c1', 'Карточка компании'],
-  ])('%s без сервера — «%s: не подключён»', async (path, section) => {
+  it('карточка с сервера; руководитель отмечает и снимает этап', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
+      'GET /api/v1/companies/c1/': { body: CARD },
+      'PUT /api/v1/companies/c1/stages/1/': {
+        body: { stage: 1, reachedAt: '2026-11-20T09:00:00Z' },
+      },
+      'DELETE /api/v1/companies/c1/stages/2/': { status: 204, body: null },
+    });
+    renderAt('/companies/c1');
+    expect(await screen.findByRole('heading', { name: 'Север' })).toBeInTheDocument();
+    expect(screen.getByText('нет данных')).toBeInTheDocument();
+    const forms = await screen.findAllByRole('button', { name: 'Отметить' });
+    const [dayInput] = screen.getAllByLabelText(/Заявка подана/);
+    await userEvent.type(dayInput as HTMLElement, '2026-11-20');
+    await userEvent.click(forms[0] as HTMLElement);
+    await userEvent.click(screen.getByRole('button', { name: 'Снять отметку' }));
+    const changes = calls.filter((call) => call.method !== 'GET');
+    expect(changes).toEqual([
+      {
+        url: '/api/v1/companies/c1/stages/1/',
+        method: 'PUT',
+        csrf: 'tok+1',
+        body: { reachedAt: '2026-11-20T12:00:00+03:00' },
+      },
+      { url: '/api/v1/companies/c1/stages/2/', method: 'DELETE', csrf: 'tok+1', body: null },
+    ]);
+  });
+
+  it('отказ сервера в отметке показывается', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
+      'GET /api/v1/companies/c1/': { body: CARD },
+      'PUT /api/v1/companies/c1/stages/1/': { status: 400, body: { reachedAt: ['будущее'] } },
+    });
+    renderAt('/companies/c1');
+    const [dayInput] = await screen.findAllByLabelText(/Заявка подана/);
+    await userEvent.type(dayInput as HTMLElement, '2026-11-19');
+    await userEvent.click(
+      (await screen.findAllByRole('button', { name: 'Отметить' }))[0] as HTMLElement,
+    );
+    expect(await screen.findByText(/дата не может быть в будущем/)).toBeInTheDocument();
+  });
+
+  it('другие ошибки отметки — общее сообщение, а не «дата в будущем»', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
+      'GET /api/v1/companies/c1/': { body: CARD },
+      'PUT /api/v1/companies/c1/stages/1/': { status: 403, body: { detail: 'нет' } },
+    });
+    renderAt('/companies/c1');
+    const [dayInput] = await screen.findAllByLabelText(/Заявка подана/);
+    expect(dayInput).toHaveAttribute('max');
+    await userEvent.type(dayInput as HTMLElement, '2026-11-20');
+    await userEvent.click(
+      (await screen.findAllByRole('button', { name: 'Отметить' }))[0] as HTMLElement,
+    );
+    expect(await screen.findByText(/Не удалось сохранить отметку/)).toBeInTheDocument();
+    expect(screen.queryByText(/дата не может быть в будущем/)).not.toBeInTheDocument();
+  });
+
+  it('оператор отметок не видит; права пока не подключены', async () => {
+    serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/companies/c1/': { body: CARD } });
+    renderAt('/companies/c1?tab=permissions');
+    expect(await screen.findByText(/Права: раздел ещё не подключён/)).toBeVisible();
+    expect(screen.queryByText('Отметки руководителя')).not.toBeInTheDocument();
+  });
+
+  it('/dashboard без сервера — «Дашборд: не подключён»', async () => {
     serve({});
-    renderAt(path);
-    expect(
-      await screen.findByText(new RegExp(`${section}: раздел ещё не подключён`)),
-    ).toBeVisible();
+    renderAt('/dashboard');
+    expect(await screen.findByText(/Дашборд: раздел ещё не подключён/)).toBeVisible();
   });
 
   it('выход: POST с CSRF и переход на вход', async () => {

@@ -1,6 +1,6 @@
 // Время в консоли — московское: по нему работает служба и считается норматив (ТЗ, «Обращения»).
 // Без явного пояса оператор в другом часовом поясе увидел бы сроки норматива со сдвигом.
-const TIME_ZONE = 'Europe/Moscow';
+export const TIME_ZONE = 'Europe/Moscow';
 
 export const dateTime = new Intl.DateTimeFormat('ru-RU', {
   day: '2-digit',

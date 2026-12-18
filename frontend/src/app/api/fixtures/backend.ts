@@ -6,6 +6,7 @@ import {
   type OperatorContact,
   type PortfolioQuery,
   type PortfolioRow,
+  type StageMark,
   SIGNALS,
   STAGES,
 } from '../../../entities/company/model';
@@ -84,6 +85,20 @@ export function getCompany(id: string): CompanyCard | null {
         })
       : details.users;
   return { ...row, ...details, users };
+}
+
+/** Отметка руководителя об этапе 1–2 в имитации; null — компании нет (404). */
+export function markStage(mark: StageMark): StageMark | null {
+  if (!isVisible(mark.companyId)) {
+    return null;
+  }
+  // Новые объекты, а не правка на месте: кэш RTK Query замораживает прежние ответы.
+  const details = DETAILS[mark.companyId] ?? EMPTY_DETAILS;
+  const stageDates = details.stageDates.map((value, index) =>
+    index === mark.stage - 1 ? mark.reachedAt : value,
+  );
+  DETAILS[mark.companyId] = { ...details, stageDates };
+  return mark;
 }
 
 function isVisible(id: string): boolean {
