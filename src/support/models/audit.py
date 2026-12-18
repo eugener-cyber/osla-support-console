@@ -46,6 +46,7 @@ class AuditAction(models.TextChoices):
     APPLICATION_VIEWED = "application_viewed", "Просмотр заявки"
     APPLICATION_CHANGED = "application_changed", "Изменение заявки"
     APPLICATIONS_DELETED = "applications_deleted", "Удаление заявок по сроку"
+    APPLICATION_LINKED = "application_linked", "Связь заявки с компанией"
 
 
 class AuditBypassError(RuntimeError):

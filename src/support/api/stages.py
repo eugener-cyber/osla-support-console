@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import Min
 from django.http import Http404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, inline_serializer
@@ -25,8 +26,9 @@ from rest_framework.views import APIView
 from support.api.permissions import CanMarkStages
 from support.audit import acting_as, record
 from support.funnel.stages import MANUAL_STAGES, stage_by_number
-from support.models import AuditAction, ClientCompany, CompanyStage, StaffMember
+from support.models import Application, AuditAction, ClientCompany, CompanyStage, StaffMember
 from support.scope import ensure_visible, scope_for
+from support.services.applications import ApplicationStatus
 from support.services.funnel import CLOCK_SKEW, Stage
 
 
@@ -64,6 +66,20 @@ def _journal(staff: StaffMember, company_id: UUID, number: int, old: Any, new: A
         )
 
 
+def _application_date(company_id: UUID, stage: int) -> datetime | None:
+    """Самое раннее поступление связанной заявки — нижняя граница этапа 1 (ADR-0015).
+
+    Правило — по самим заявкам, а не по источнику отметки: после ручного переноса раньше
+    отметка становится ручной, но заявка остаётся, и её дату нельзя потерять (ревью #116).
+    """
+    if stage != Stage.APPLICATION_SUBMITTED.value:
+        return None
+    first: datetime | None = Application.objects.filter(
+        company_id=company_id, status=ApplicationStatus.LINKED.value
+    ).aggregate(first=Min("received_at"))["first"]
+    return first
+
+
 class CompanyStageView(APIView):
     """Поставить, исправить или снять ручную отметку об этапе 1 или 2."""
 
@@ -74,7 +90,7 @@ class CompanyStageView(APIView):
         summary="Отметить этап 1 или 2",
         description=(
             "Руководитель или аккаунт-менеджер компании. Дата не позже текущего момента; "
-            "этап — 1 или 2."
+            "этап — 1 или 2. Дату этапа 1 по связанной заявке можно сдвинуть только раньше."
         ),
         tags=["funnel"],
         request=MarkSerializer,
@@ -94,6 +110,13 @@ class CompanyStageView(APIView):
             ClientCompany.objects.select_for_update().filter(pk=company_id).first()
             mark = CompanyStage.objects.filter(company_id=company_id, stage=stage).first()
             old = mark.reached_at if mark else None
+            applied = _application_date(company_id, stage)
+            if applied is not None and reached_at > applied:
+                raise ValidationError(
+                    {"reachedAt": "Этап 1 по заявке можно сдвинуть только раньше"}
+                )
+            if mark is not None and reached_at == old:
+                return Response({"stage": number, "reachedAt": reached_at})  # ничего не меняется
             if mark is None:
                 mark = CompanyStage(
                     company_id=company_id, stage=stage, source=CompanyStage.Source.MANUAL
@@ -116,11 +139,14 @@ class CompanyStageView(APIView):
         with transaction.atomic():
             mark = (
                 CompanyStage.objects.select_for_update()
-                .filter(company_id=company_id, stage=stage, source=CompanyStage.Source.MANUAL)
+                .filter(company_id=company_id, stage=stage)
+                .exclude(source=CompanyStage.Source.EVENTS)
                 .first()
             )
             if mark is None:
                 raise Http404
+            if _application_date(company_id, stage) is not None:
+                raise ValidationError({"detail": "Этап 1 по заявке снять нельзя"})
             mark.delete()
             _journal(request.user, company_id, number, mark.reached_at, None)
         return Response(status=status.HTTP_204_NO_CONTENT)

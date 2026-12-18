@@ -220,7 +220,7 @@ def test_cleanup_respects_periods_and_keeps_open_and_linked() -> None:
     ]
     linked = create()
     Application.objects.filter(pk=linked.pk).update(
-        status=S.LINKED.value, received_at=now - timedelta(days=4000)
+        status=S.LINKED.value, company_id=uuid4(), received_at=now - timedelta(days=4000)
     )
     gone = [closed(S.SPAM, 30.01, now), closed(S.REJECTED, 365.01, now)]
 

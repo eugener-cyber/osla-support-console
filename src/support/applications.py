@@ -32,6 +32,7 @@ from support.models import (
     CompanyStage,
     StaffMember,
     Substitution,
+    Ticket,
 )
 from support.notifications.tasks import notify_assignee_after_commit
 from support.services.applications import (
@@ -55,6 +56,7 @@ from support.services.business_time import (
     deadline,
 )
 from support.services.funnel import CLOCK_SKEW, Stage
+from support.services.tickets import FINAL_STATUSES
 from support.services.visibility import StaffRole
 
 logger = logging.getLogger(__name__)
@@ -382,3 +384,189 @@ def delete_expired_applications(now: datetime) -> dict[str, int]:
             record(AuditAction.APPLICATIONS_DELETED, object_type="support.application",
                    details=dict(counts))  # fmt: skip
     return counts
+
+
+# --- связь заявки с компанией Core (ADR-0015, #115) ---
+
+FREE_SEARCH_LIMIT = 20
+"""Сколько свободных компаний отдавать в ручном поиске."""
+
+
+@dataclass(frozen=True, slots=True)
+class CompanyMatch:
+    """Компания Core для связи и её ответственный по действующему закреплению (``None`` — свободна)."""
+
+    company_id: UUID
+    name: str
+    inn: str | None
+    owner: StaffMember | None
+
+
+def _owners(company_ids: list[UUID], now: datetime) -> dict[UUID, StaffMember]:
+    rows = CompanyAssignment.objects.filter(_active(now), company_id__in=company_ids)
+    return {row.company_id: row.operator for row in rows.select_related("operator")}
+
+
+def _companies_by_inn(inns: set[str]) -> dict[str, list[ClientCompany]]:
+    """Компании копии Core по нормализованному ИНН: там формат не проверен, сравниваем в памяти."""
+    found: dict[str, list[ClientCompany]] = {}
+    for company in ClientCompany.objects.exclude(inn__isnull=True).order_by("name"):
+        inn = normalize_inn(company.inn or "")
+        if inn in inns:
+            found.setdefault(inn, []).append(company)
+    return found
+
+
+def inn_matches(inn: str, now: datetime) -> list[CompanyMatch]:
+    """Компании Core с тем же ИНН и их ответственные."""
+    companies = _companies_by_inn({inn}).get(inn, [])
+    owners = _owners([c.id for c in companies], now)
+    return [CompanyMatch(c.id, c.name, c.inn, owners.get(c.id)) for c in companies]
+
+
+def free_companies(query: str, now: datetime) -> list[CompanyMatch]:
+    """Компании без действующего и запланированного закрепления: поиск по названию или ИНН."""
+    # Занятые — с действующим или запланированным закреплением: со вторыми связать нельзя.
+    taken = CompanyAssignment.objects.filter(
+        Q(ends_at__isnull=True) | Q(ends_at__gt=now)
+    ).values_list("company_id", flat=True)
+    text = query.strip()
+    digits = "".join(ch for ch in text if ch.isdigit())
+    match = Q(name__icontains=text) | (Q(inn__contains=digits) if len(digits) >= 3 else Q())
+    rows = ClientCompany.objects.exclude(pk__in=taken).filter(match).order_by("name")
+    return [CompanyMatch(c.id, c.name, c.inn, None) for c in rows[:FREE_SEARCH_LIMIT]]
+
+
+@dataclass(frozen=True, slots=True)
+class InnFlags:
+    elsewhere: str | None
+    """Имя другого АМ, у которого уже есть этот ИНН (компания или открытая заявка)."""
+    company_match: bool
+    """В копии Core есть компания с этим ИНН."""
+
+
+def inn_flags(apps: list[Application], now: datetime) -> dict[UUID, InnFlags]:
+    """Пометки для списка заявок за один проход: без запросов на каждую строку."""
+    inns = {app.inn for app in apps}
+    by_inn = _companies_by_inn(inns)
+    owners = _owners([c.id for group in by_inn.values() for c in group], now)
+    holders: dict[str, set[StaffMember]] = {}
+    for inn, group in by_inn.items():
+        holders[inn] = {owners[c.id] for c in group if c.id in owners}
+    for other in Application.objects.filter(
+        inn__in=inns, status__in=_OPEN, assignee__isnull=False
+    ).select_related("assignee"):
+        assert other.assignee is not None  # фильтр выше
+        holders.setdefault(other.inn, set()).add(other.assignee)
+    flags = {}
+    for app in apps:
+        others = sorted(
+            (p for p in holders.get(app.inn, set()) if p.pk != app.assignee_id),
+            key=lambda p: p.full_name,
+        )
+        flags[app.pk] = InnFlags(
+            elsewhere=others[0].full_name if others else None,
+            company_match=bool(by_inn.get(app.inn)),
+        )
+    return flags
+
+
+@dataclass(frozen=True, slots=True)
+class LinkResult:
+    application: Application
+    moved_tickets: int
+
+
+def _stage_one(app: Application, company_id: UUID, staff: StaffMember) -> None:
+    """Этап 1 — время поступления заявки; более ранняя отметка остаётся (ADR-0012)."""
+    stage = Stage.APPLICATION_SUBMITTED.value
+    mark = (
+        CompanyStage.objects.select_for_update().filter(company_id=company_id, stage=stage).first()
+    )
+    old = mark.reached_at if mark else None
+    if old is not None and old <= app.received_at:
+        return
+    if mark is None:
+        mark = CompanyStage(company_id=company_id, stage=stage)
+    mark.reached_at, mark.set_by = app.received_at, staff
+    mark.source = CompanyStage.Source.APPLICATION
+    mark.save()
+    record(AuditAction.COMPANY_STAGE_CHANGED, company_id=company_id,
+           object_type="support.companystage", object_id=str(mark.pk),
+           details={"stage": stage + 1, "from": old.isoformat() if old else None,
+                    "to": app.received_at.isoformat(), "source": "application"})  # fmt: skip
+
+
+def _move_tickets(company_id: UUID, previous: StaffMember, new: UUID) -> int:
+    """Открытые обращения компании прежнего АМ — к новому (решение Архитектора 18.12.2026)."""
+    tickets = (
+        Ticket.objects.select_for_update()
+        .filter(company_id=company_id, assignee=previous)
+        .exclude(status__in=[s.value for s in FINAL_STATUSES])
+    )
+    moved = 0
+    for ticket in tickets:
+        ticket.assignee_id = new
+        ticket.save(update_fields=["assignee", "updated_at"])
+        record(AuditAction.TICKET_CHANGED, company_id=company_id, object_type="support.ticket",
+               object_id=str(ticket.pk),
+               details={"assignee": str(new), "from": str(previous.pk), "reason": "link"})  # fmt: skip
+        moved += 1
+    return moved
+
+
+def link_application(application_id: UUID, company_id: UUID, staff: StaffMember) -> LinkResult:
+    """Связать открытую заявку с компанией Core после подтверждения АМ (ADR-0015).
+
+    - Компания закрепляется за АМ заявки; закрепление другого АМ закрывается, его открытые
+      обращения по компании переходят к АМ заявки. Компанию другого АМ связывает только
+      руководитель.
+    - Этап 1 — время поступления заявки, если оно раньше уже отмеченного.
+    - Журнал доступа: связь, смена закрепления, этап 1, каждое переданное обращение — в той же
+      транзакции. Отменить связь нельзя.
+    """
+    with transaction.atomic(), acting_as(staff):
+        app = _locked(application_id)
+        check_open(ApplicationStatus(app.status))
+        if app.assignee_id is None:
+            raise ApplicationRuleError("Сначала назначьте аккаунт-менеджера")
+        # Строка компании под блокировкой — тот же порядок, что у API отметки этапов: компания,
+        # затем этап (ревью #116).
+        company = ClientCompany.objects.select_for_update().filter(pk=company_id).first()
+        if company is None:
+            raise ApplicationRuleError("Компания не найдена")
+        now = timezone.now()
+        current = (
+            CompanyAssignment.objects.select_for_update()
+            .filter(_active(now), company_id=company_id)
+            .select_related("operator")
+            .first()
+        )
+        owner = current.operator if current else None
+        if owner is not None and owner.pk != app.assignee_id and staff.role != StaffRole.LEAD:
+            raise ApplicationRuleError(
+                "Компания закреплена за другим аккаунт-менеджером: связать может руководитель"
+            )
+        same_inn = normalize_inn(company.inn or "") == app.inn
+        moved = 0
+        if owner is None or owner.pk != app.assignee_id:
+            if CompanyAssignment.objects.filter(company_id=company_id, starts_at__gt=now).exists():
+                raise ApplicationRuleError("У компании запланировано закрепление")
+            if current is not None and owner is not None:
+                current.ends_at = now
+                current.save()
+                moved = _move_tickets(company_id, owner, app.assignee_id)
+            CompanyAssignment(company_id=company_id, operator_id=app.assignee_id,
+                              starts_at=now).save()  # fmt: skip
+        previous = app.status
+        app.status, app.company_id = ApplicationStatus.LINKED.value, company_id
+        app.full_clean(exclude=["number"])
+        app.save(update_fields=["status", "company_id", "updated_at"])
+        _stage_one(app, company_id, staff)
+        match = "inn" if same_inn else "manual"
+        _event(app, Event.STATUS, staff, **{"from": previous, "to": app.status,
+               "company": str(company_id), "match": match})  # fmt: skip
+        record(AuditAction.APPLICATION_LINKED, company_id=company_id,
+               object_type="support.application", object_id=str(app.pk),
+               details={"number": app.number, "match": match, "tickets": moved})  # fmt: skip
+        return LinkResult(app, moved)
