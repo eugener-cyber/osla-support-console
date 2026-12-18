@@ -2,25 +2,36 @@ import { type SyntheticEvent, useState } from 'react';
 
 import { useGetMeQuery, useMarkStageMutation } from '../../app/api/consoleApi';
 import { type CompanyCard, MANUAL_STAGES, STAGES } from '../../entities/company/model';
-import { date } from '../../shared/lib/format';
+import { TIME_ZONE, date } from '../../shared/lib/format';
 import styles from './CompanyPage.module.scss';
 
 type Stage = (typeof MANUAL_STAGES)[number];
 
-/** Дата из поля ввода — полдень по Москве, чтобы день не сдвигался из-за часового пояса. */
-function moscowNoon(day: string): string {
-  return `${day}T12:00:00+03:00`;
+const moscowDay = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE });
+
+/** Сегодня по Москве в виде YYYY-MM-DD — как значение поля даты. */
+export function todayInMoscow(now: Date = new Date()): string {
+  return moscowDay.format(now);
+}
+
+/**
+ * Момент для дня из поля ввода. Прошлый день — полдень по Москве, чтобы день не сдвигался
+ * из-за часового пояса. Сегодня — текущий момент: полдень мог ещё не наступить, а дату из
+ * будущего сервер отклоняет (ревью #88).
+ */
+export function reachedAtFor(day: string, now: Date = new Date()): string {
+  return day === todayInMoscow(now) ? now.toISOString() : `${day}T12:00:00+03:00`;
 }
 
 function StageMark({ card, stage }: { card: CompanyCard; stage: Stage }) {
   const [day, setDay] = useState('');
-  const [markStage, { isLoading, isError }] = useMarkStageMutation();
+  const [markStage, { isLoading, error }] = useMarkStageMutation();
   const reachedAt = card.stageDates[stage - 1] ?? null;
   const title = STAGES[stage - 1];
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = await markStage({ companyId: card.id, stage, reachedAt: moscowNoon(day) });
+    const result = await markStage({ companyId: card.id, stage, reachedAt: reachedAtFor(day) });
     if (!('error' in result)) {
       setDay('');
     }
@@ -33,6 +44,7 @@ function StageMark({ card, stage }: { card: CompanyCard; stage: Stage }) {
         <input
           type="date"
           value={day}
+          max={todayInMoscow()}
           required
           onChange={(event) => {
             setDay(event.target.value);
@@ -51,7 +63,13 @@ function StageMark({ card, stage }: { card: CompanyCard; stage: Stage }) {
           Снять отметку
         </button>
       )}
-      {isError && <p role="alert">Не удалось сохранить: дата не может быть в будущем.</p>}
+      {error && (
+        <p role="alert">
+          {'status' in error && error.status === 400
+            ? 'Не удалось сохранить: дата не может быть в будущем.'
+            : 'Не удалось сохранить отметку. Попробуйте ещё раз.'}
+        </p>
+      )}
     </form>
   );
 }
