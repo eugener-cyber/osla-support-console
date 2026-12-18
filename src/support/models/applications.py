@@ -72,6 +72,7 @@ class Application(BaseModel):
     created_by = models.ForeignKey(
         StaffMember, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
+    company_id = models.UUIDField("Компания Core", null=True, blank=True, db_index=True)
 
     class Meta:
         verbose_name = "Заявка"
@@ -102,6 +103,11 @@ class Application(BaseModel):
                 condition=Q(assignee__isnull=True, assigned_at__isnull=True)
                 | Q(assignee__isnull=False, assigned_at__isnull=False),
                 name="application_assigned_at_with_assignee",
+            ),
+            models.CheckConstraint(
+                condition=Q(status="linked", company_id__isnull=False, assignee__isnull=False)
+                | (~Q(status="linked") & Q(company_id__isnull=True)),
+                name="application_company_iff_linked",
             ),
         ]
 

@@ -28,7 +28,7 @@ from rest_framework.views import APIView
 from support import applications as ops
 from support.api.permissions import IsApplicationStaff
 from support.audit import acting_as, record
-from support.models import Application, AuditAction, StaffMember
+from support.models import Application, AuditAction, ClientCompany, StaffMember
 from support.scope import application_filter
 from support.services.applications import (
     CLOSING_STATUSES,
@@ -60,8 +60,8 @@ def _overdue(app: Application, now: datetime) -> bool:
     return app.first_contact_at is None and due is not None and due <= now
 
 
-def _item(app: Application, now: datetime) -> dict[str, Any]:
-    """Строка списка — без контактных данных клиента."""
+def _item(app: Application, now: datetime, flags: ops.InnFlags) -> dict[str, Any]:
+    """Строка списка — без контактных данных клиента; пометки по ИНН (ADR-0015)."""
     return {
         "id": str(app.id),
         "number": app.number,
@@ -73,12 +73,22 @@ def _item(app: Application, now: datetime) -> dict[str, Any]:
         "firstContactDueAt": app.first_contact_due_at,
         "firstContactAt": app.first_contact_at,
         "overdue": _overdue(app, now),
+        "innElsewhere": flags.elsewhere,
+        "companyMatch": flags.company_match,
+        "companyId": str(app.company_id) if app.company_id else None,
     }
 
 
 def _card(app: Application) -> dict[str, Any]:
     events = app.events.select_related("staff")
-    return _item(app, timezone.now()) | {
+    now = timezone.now()
+    company = (
+        ClientCompany.objects.filter(pk=app.company_id).values("id", "name").first()
+        if app.company_id
+        else None
+    )
+    return _item(app, now, ops.inn_flags([app], now)[app.pk]) | {
+        "company": None if company is None else {"id": str(company["id"]), "name": company["name"]},
         "channel": app.source,
         "contactName": app.contact_name,
         "contactPhone": app.contact_phone,
@@ -156,6 +166,11 @@ class ApplicationItemSchema(serializers.Serializer[Any]):
     firstContactDueAt = serializers.DateTimeField(allow_null=True)
     firstContactAt = serializers.DateTimeField(allow_null=True)
     overdue = serializers.BooleanField()
+    innElsewhere = serializers.CharField(
+        allow_null=True, help_text="Имя другого АМ, у которого уже есть этот ИНН"
+    )
+    companyMatch = serializers.BooleanField(help_text="В копии Core есть компания с этим ИНН")
+    companyId = serializers.UUIDField(allow_null=True, help_text="Связанная компания")
 
 
 class ApplicationCardSchema(ApplicationItemSchema):
@@ -167,6 +182,7 @@ class ApplicationCardSchema(ApplicationItemSchema):
     rejectReason = serializers.CharField(allow_null=True)
     duplicateOf = serializers.IntegerField(allow_null=True)
     closedAt = serializers.DateTimeField(allow_null=True)
+    company = serializers.DictField(allow_null=True, help_text="Связанная компания: id, name")
     events = serializers.ListField(child=serializers.DictField())
 
 
@@ -226,7 +242,8 @@ class ApplicationsView(APIView):
         rows = sorted(apps, key=_queue_key)
         with acting_as(request.user):
             record(AuditAction.APPLICATIONS_VIEWED, details={"status": wanted, "count": len(rows)})
-        return Response([_item(app, now) for app in rows])
+        flags = ops.inn_flags(rows, now)
+        return Response([_item(app, now, flags[app.pk]) for app in rows])
 
     @extend_schema(
         operation_id="applications_create",
@@ -297,6 +314,102 @@ class ApplicationCounterView(APIView):
             .count()
         )
         return Response({"waiting": waiting})
+
+
+class CompanyOptionSchema(serializers.Serializer[Any]):
+    id = serializers.UUIDField(allow_null=True)
+    name = serializers.CharField(allow_null=True)
+    inn = serializers.CharField(allow_null=True)
+    owner = serializers.CharField(allow_null=True, help_text="Ответственный АМ; пусто — свободна")
+    mine = serializers.BooleanField(help_text="Закреплена за ответственным заявки")
+
+
+class ApplicationLinkSerializer(serializers.Serializer[Any]):
+    company = serializers.UUIDField()
+
+
+class ApplicationLinkSchema(ApplicationCardSchema):
+    movedTickets = serializers.IntegerField(help_text="Сколько обращений прежнего АМ передано")
+
+
+def _option(match: ops.CompanyMatch, app: Application, lead: bool) -> dict[str, Any]:
+    """Компания для связи. По компании другого АМ аккаунт-менеджер видит только имя АМ."""
+    owner = match.owner
+    mine = owner is not None and owner.pk == app.assignee_id
+    if owner is not None and not mine and not lead:
+        return {"id": None, "name": None, "inn": None, "owner": owner.full_name, "mine": False}
+    return {
+        "id": str(match.company_id),
+        "name": match.name,
+        "inn": match.inn,
+        "owner": owner.full_name if owner else None,
+        "mine": mine,
+    }
+
+
+class ApplicationCompaniesView(APIView):
+    """GET …/companies/ — компании Core для связи: по ИНН заявки или поиск среди свободных."""
+
+    permission_classes = [IsApplicationStaff]
+
+    @extend_schema(
+        operation_id="applications_companies",
+        summary="Компании для связи с заявкой",
+        description="Без q — компании с тем же ИНН. С q (от 2 символов) — свободные компании по "
+        "названию или ИНН, только название и ИНН (исключение ADR-0015 из правила видимости). "
+        "Просмотр пишется в журнал доступа без текста запроса.",
+        tags=["applications"],
+        parameters=[OpenApiParameter("q", str, required=False)],
+        responses=CompanyOptionSchema(many=True),
+    )
+    def get(self, request: Request, application_id: UUID) -> Response:
+        app = _visible_app(request, application_id)
+        assert isinstance(request.user, StaffMember)  # IsApplicationStaff
+        now = timezone.now()
+        query = request.query_params.get("q")
+        if query is None:
+            matches, kind = ops.inn_matches(app.inn, now), "inn"
+        elif len(query.strip()) < 2:
+            raise ValidationError({"q": "Не меньше 2 символов"})
+        else:
+            matches, kind = ops.free_companies(query, now), "search"
+        lead = request.user.role == "lead"
+        rows = [_option(match, app, lead) for match in matches]
+        with acting_as(request.user):
+            record(
+                AuditAction.APPLICATION_VIEWED,
+                object_type="support.application",
+                object_id=str(app.id),
+                details={"number": app.number, "companies": kind, "found": len(rows)},
+            )
+        return Response(rows)
+
+
+class ApplicationLinkView(APIView):
+    """POST …/link/ — связать заявку с компанией Core после подтверждения АМ."""
+
+    permission_classes = [IsApplicationStaff]
+
+    @extend_schema(
+        operation_id="applications_link",
+        summary="Связать заявку с компанией",
+        description="Компания закрепляется за АМ заявки. Компанию другого АМ связывает только "
+        "руководитель; открытые обращения прежнего АМ переходят к АМ заявки. Отменить нельзя.",
+        tags=["applications"],
+        request=ApplicationLinkSerializer,
+        responses=ApplicationLinkSchema,
+    )
+    def post(self, request: Request, application_id: UUID) -> Response:
+        app = _visible_app(request, application_id)
+        body = ApplicationLinkSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        assert isinstance(request.user, StaffMember)  # IsApplicationStaff
+        try:
+            result = ops.link_application(app.id, body.validated_data["company"], request.user)
+        except ApplicationRuleError as error:
+            raise _rule(error) from None
+        card = _card(_visible_app(request, app.id))
+        return Response(card | {"movedTickets": result.moved_tickets})
 
 
 class ApplicationAssigneesView(APIView):

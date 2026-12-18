@@ -12,13 +12,15 @@ from django.db import models
 class CompanyStage(models.Model):
     """Дата достижения этапа компанией. Этап 3 не хранится: это ``core_created_at`` компании.
 
-    ``EVENTS`` пишет только задача пересчёта, и только раньше, чем было. ``MANUAL`` — отметка
-    руководителя (этапы 1–2), её задача не трогает.
+    ``EVENTS`` пишет только задача пересчёта, и только раньше, чем было. ``MANUAL`` — ручная
+    отметка (этапы 1–2), ``APPLICATION`` — этап 1 по связанной заявке (ADR-0015); их задача не
+    трогает.
     """
 
     class Source(models.TextChoices):
         MANUAL = "manual", "Отметка руководителя"
         EVENTS = "events", "По событиям продукта"
+        APPLICATION = "application", "По заявке"
 
     company_id = models.UUIDField()
     stage = models.PositiveSmallIntegerField()

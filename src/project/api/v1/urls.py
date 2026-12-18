@@ -6,8 +6,10 @@ from drf_spectacular.views import SpectacularAPIView
 from support.api.applications import (
     ApplicationAssigneesView,
     ApplicationAssigneeView,
+    ApplicationCompaniesView,
     ApplicationContactView,
     ApplicationCounterView,
+    ApplicationLinkView,
     ApplicationStatusView,
     ApplicationsView,
     ApplicationView,
@@ -65,6 +67,16 @@ urlpatterns = [
         name="application-assignees",
     ),
     path("applications/<uuid:application_id>/", ApplicationView.as_view(), name="application"),
+    path(
+        "applications/<uuid:application_id>/companies/",
+        ApplicationCompaniesView.as_view(),
+        name="application-companies",
+    ),
+    path(
+        "applications/<uuid:application_id>/link/",
+        ApplicationLinkView.as_view(),
+        name="application-link",
+    ),
     path(
         "applications/<uuid:application_id>/contacts/",
         ApplicationContactView.as_view(),

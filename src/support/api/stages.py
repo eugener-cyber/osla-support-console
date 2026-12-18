@@ -74,7 +74,7 @@ class CompanyStageView(APIView):
         summary="Отметить этап 1 или 2",
         description=(
             "Руководитель или аккаунт-менеджер компании. Дата не позже текущего момента; "
-            "этап — 1 или 2."
+            "этап — 1 или 2. Дату этапа 1 по связанной заявке можно сдвинуть только раньше."
         ),
         tags=["funnel"],
         request=MarkSerializer,
@@ -94,6 +94,11 @@ class CompanyStageView(APIView):
             ClientCompany.objects.select_for_update().filter(pk=company_id).first()
             mark = CompanyStage.objects.filter(company_id=company_id, stage=stage).first()
             old = mark.reached_at if mark else None
+            by_application = mark is not None and mark.source == CompanyStage.Source.APPLICATION
+            if by_application and old is not None and reached_at > old:
+                raise ValidationError(
+                    {"reachedAt": "Этап 1 по заявке можно сдвинуть только раньше"}
+                )
             if mark is None:
                 mark = CompanyStage(
                     company_id=company_id, stage=stage, source=CompanyStage.Source.MANUAL
@@ -116,11 +121,14 @@ class CompanyStageView(APIView):
         with transaction.atomic():
             mark = (
                 CompanyStage.objects.select_for_update()
-                .filter(company_id=company_id, stage=stage, source=CompanyStage.Source.MANUAL)
+                .filter(company_id=company_id, stage=stage)
+                .exclude(source=CompanyStage.Source.EVENTS)
                 .first()
             )
             if mark is None:
                 raise Http404
+            if mark.source == CompanyStage.Source.APPLICATION:
+                raise ValidationError({"detail": "Этап 1 по заявке снять нельзя"})
             mark.delete()
             _journal(request.user, company_id, number, mark.reached_at, None)
         return Response(status=status.HTTP_204_NO_CONTENT)
