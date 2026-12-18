@@ -242,8 +242,6 @@ function findTicket(id: string): Ticket | null {
   return ticket && isVisible(ticket.companyId) ? ticket : null;
 }
 
-/** Ошибка проверки данных: настоящий сервер отвечает 400. */
-
 /** Ответ оператора. Первый ответ закрывает норматив: срок соблюдён или нет, решает сервер. */
 export function replyTicket(id: string, text: string, at: Date = new Date()): Ticket | null {
   const ticket = findTicket(id);
