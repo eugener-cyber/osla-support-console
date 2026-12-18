@@ -471,3 +471,13 @@ def test_duplicates_are_deleted_with_their_original() -> None:
 
     assert not Application.objects.exists()
     assert not ApplicationEvent.objects.exists()
+
+
+def test_original_of_a_duplicate_must_not_be_closed() -> None:
+    manager = staff()
+    spam, app = create(), create()
+    ops.change_status(spam.pk, manager, S.SPAM)
+    spam.refresh_from_db()
+
+    with pytest.raises(ApplicationRuleError, match="открытая или связанная"):
+        ops.change_status(app.pk, manager, S.DUPLICATE, original=spam)

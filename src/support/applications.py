@@ -288,6 +288,9 @@ def change_status(
         check_transition(ApplicationStatus(app.status), target)
         if original is not None and (original.pk == app.pk or original.inn != app.inn):
             raise ApplicationRuleError("Основная заявка не найдена")
+        if original is not None and original.status in CLOSING_STATUSES:
+            # Без цепочек: основная — открытая или связанная, а не спам, дубль или отказ.
+            raise ApplicationRuleError("Основной может быть только открытая или связанная заявка")
         previous = app.status
         app.status = target.value
         app.reject_reason = reason.value if reason else None
