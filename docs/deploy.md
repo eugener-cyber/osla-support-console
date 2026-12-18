@@ -19,6 +19,8 @@ POETRY_HTTP_BASIC_GITLAB_PYPI_PASSWORD=<deploy token>
 /kaniko/executor --context . --dockerfile Dockerfile.ci --cache=false --destination <реестр>/osla-support-console:<tag>
 ```
 
+При локальной сборке слой с `pypi.env` остаётся в кэше Docker. `make image-check` сам удаляет промежуточный образ этапа builder (метка `osla-support-console.stage=builder`). Если собирали иначе, удалите его командой `docker image prune -f --filter label=osla-support-console.stage=builder`, а при сборке через BuildKit — `docker builder prune`.
+
 Локально и в CI образ собирает и проверяет `make image-check` (`scripts/image_check.sh`). Для этого нужны Postgres и Redis из `make services`. Скрипт проверяет:
 
 - процесс работает от UID 10001;
@@ -57,6 +59,8 @@ Gunicorn настраивается переменными окружения:
 TLS завершает ingress ASU. Схему запроса Django берёт из заголовка `X-Forwarded-Proto` (`SECURE_PROXY_SSL_HEADER`, ADR-0006). Поэтому ingress должен выставлять этот заголовок, иначе не будут работать кука сессии с флагом `Secure` и вход через Яндекс ID.
 
 ## Проверка после выкладки
+
+При первой выкладке за ingress войдите в консоль через Яндекс ID. Так проверяется, что `X-Forwarded-Proto` доходит до Django и кука сессии с флагом `Secure` работает. Образ этого проверить не может.
 
 ```
 curl --fail https://<хост>/health/

@@ -17,7 +17,13 @@ cd "$ROOT"
 [ -f pypi.env ] || { echo "нет pypi.env: учётные данные реестра SDK (см. docs/deploy.md)" >&2; exit 2; }
 
 fail() { echo "ОШИБКА: $*" >&2; exit 1; }
-cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -f "$LOG"; }
+SECRETS="$(mktemp)"
+cleanup() {
+  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  # Промежуточный образ этапа builder содержит слой с pypi.env: локально он не нужен.
+  docker image prune -f --filter label=osla-support-console.stage=builder >/dev/null 2>&1 || true
+  rm -f "$LOG" "$SECRETS"
+}
 trap cleanup EXIT
 
 docker build -q -f Dockerfile.ci -t "$IMAGE" . >/dev/null
@@ -28,13 +34,13 @@ run() { docker run --rm --network host --env-file cfg/test.env "$IMAGE" "$@"; }
 [ "$(docker run --rm "$IMAGE" id -u)" = 10001 ] || fail "процесс работает не от UID 10001"
 docker run --rm "$IMAGE" sh -c '! find / -xdev -name pypi.env 2>/dev/null | grep -q .' \
   || fail "pypi.env попал в образ"
-# Значения из pypi.env не должны встречаться в метаданных образа: grep -q ничего не печатает.
-while IFS='=' read -r key value; do
-  [ -n "$value" ] || continue
-  for meta in "docker history --no-trunc $IMAGE" "docker inspect $IMAGE"; do
-    if $meta | grep -qF -- "$value"; then fail "значение $key видно в: ${meta%% *} ${meta#* }"; fi
-  done
-done < <(grep -E '^[A-Z_]+=' pypi.env)
+# Значения из pypi.env не должны встречаться в метаданных образа. Значения передаются grep
+# файлом (-f), а не аргументом: так их не видно в списке процессов; grep -q ничего не печатает.
+grep -E '^[A-Z_]+=.' pypi.env | cut -d= -f2- >"$SECRETS"
+for meta in history inspect; do
+  if [ "$meta" = history ]; then out="$(docker history --no-trunc "$IMAGE")"; else out="$(docker inspect "$IMAGE")"; fi
+  if printf '%s' "$out" | grep -qFf "$SECRETS"; then fail "значение из pypi.env видно в docker $meta"; fi
+done
 echo "секрета в образе нет, пользователь 10001"
 
 expected="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["tool"]["poetry"]["version"])')"

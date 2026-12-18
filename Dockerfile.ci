@@ -8,6 +8,9 @@
 
 FROM python:3.14.0-slim AS builder
 
+# Метка, по которой scripts/image_check.sh удаляет промежуточный образ этапа с pypi.env.
+LABEL osla-support-console.stage=builder
+
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
     POETRY_NO_INTERACTION=1 \
