@@ -2,7 +2,6 @@ import { type SyntheticEvent, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import {
-  type ApiError,
   useCloseApplicationMutation,
   useContactApplicationMutation,
   useGetApplicationQuery,
@@ -26,13 +25,9 @@ import {
   type RejectReason,
 } from '../../entities/application/model';
 import { dateTime } from '../../shared/lib/format';
+import { CompanyLink } from './CompanyLink';
+import { failure } from './failure';
 import styles from '../ticket/TicketPage.module.scss';
-
-/** Текст ошибки сервера (400 — его объяснение), иначе общий. */
-export function failure(error: unknown, fallback: string): string {
-  const api = error as Partial<ApiError> | undefined;
-  return api?.status === 400 && api.message ? api.message : fallback;
-}
 
 function ContactForm({ id }: { id: string }) {
   const [channel, setChannel] = useState<ManualChannel>('phone');
@@ -275,6 +270,7 @@ export function ApplicationPage() {
           <Journal app={app} />
         </section>
         <section aria-label="Действия">
+          {(open || app.company !== null) && <CompanyLink app={app} lead={me?.role === 'lead'} />}
           {open ? (
             <>
               <ContactForm id={app.id} />
@@ -282,7 +278,11 @@ export function ApplicationPage() {
               {me?.role === 'lead' && <ReassignForm app={app} />}
             </>
           ) : (
-            <p>Заявка закрыта, действий нет.</p>
+            <p>
+              {app.status === 'linked'
+                ? 'Заявка связана с компанией: дальше клиент ведётся в карточке компании.'
+                : 'Заявка закрыта, действий нет.'}
+            </p>
           )}
         </section>
       </div>

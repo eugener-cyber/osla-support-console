@@ -4,8 +4,10 @@ import {
   type ApplicationClose,
   type ApplicationContact,
   type ApplicationItem,
+  type ApplicationLinked,
   type ApplicationsFilter,
   type AssigneeOption,
+  type CompanyOption,
   type NewApplication,
   OPEN_STATUSES,
   validInn,
@@ -28,6 +30,10 @@ function seed(): ApplicationCard[] {
     duplicateOf: null,
     closedAt: null,
     overdue: false,
+    innElsewhere: null,
+    companyMatch: false,
+    companyId: null,
+    company: null,
   };
   return [
     {
@@ -85,11 +91,32 @@ function seed(): ApplicationCard[] {
   ];
 }
 
+interface CoreCompany {
+  id: string;
+  name: string;
+  inn: string;
+  owner: { id: string; fullName: string } | null;
+}
+
+/**
+ * Компании копии Core для связи (#115): свободная с ИНН заявки №101, компания Бориса с ИНН
+ * заявки №102 и свободная для ручного поиска. Карточек этих компаний в имитации нет.
+ */
+function seedCore(): CoreCompany[] {
+  return [
+    { id: 'f1', name: 'ООО «Северный мост»', inn: '7707083893', owner: null },
+    { id: 'f2', name: 'ООО «Смирнов и партнёры»', inn: '500100732259', owner: BORIS },
+    { id: 'f3', name: 'ООО «Ромашка»', inn: '7736050003', owner: null },
+  ];
+}
+
 let store = seed();
+let core = seedCore();
 
 /** Только для тестов: вернуть заявки имитации в исходное состояние. */
 export function resetApplications(): void {
   store = seed();
+  core = seedCore();
 }
 
 function isLead(): boolean {
@@ -100,11 +127,24 @@ function visible(): ApplicationCard[] {
   return isLead() ? store : store.filter((app) => app.assignee?.id === CURRENT_OPERATOR_ID);
 }
 
+/** Пометки по ИНН, как у сервера: другой АМ с этим ИНН и есть ли компания в Core. */
+function flags(app: ApplicationCard): Pick<ApplicationItem, 'innElsewhere' | 'companyMatch'> {
+  const sameInn = core.filter((company) => company.inn === app.inn);
+  const holders = [
+    ...sameInn.map((company) => company.owner),
+    ...store
+      .filter((other) => other.inn === app.inn && OPEN_STATUSES.has(other.status))
+      .map((other) => other.assignee),
+  ].filter((person) => person !== null && person.id !== app.assignee?.id);
+  return { innElsewhere: holders[0]?.fullName ?? null, companyMatch: sameInn.length > 0 };
+}
+
 function item(app: ApplicationCard): ApplicationItem {
   const { id, number, receivedAt, organization, inn, status, assignee } = app;
   return {
     id, number, receivedAt, organization, inn, status, assignee, overdue: app.overdue,
     firstContactDueAt: app.firstContactDueAt, firstContactAt: app.firstContactAt,
+    companyId: app.companyId, ...flags(app),
   }; // prettier-ignore
 }
 
@@ -146,7 +186,76 @@ export function getApplicationsCounter(): { waiting: number } {
 }
 
 export function getApplication(id: string): ApplicationCard | null {
-  return visible().find((app) => app.id === id) ?? null;
+  const app = visible().find((one) => one.id === id);
+  return app === undefined ? null : { ...app, ...flags(app) };
+}
+
+function option(company: CoreCompany, app: ApplicationCard): CompanyOption {
+  const mine = company.owner !== null && company.owner.id === app.assignee?.id;
+  if (company.owner !== null && !mine && !isLead()) {
+    return { id: null, name: null, inn: null, owner: company.owner.fullName, mine: false };
+  }
+  const { id, name, inn } = company;
+  return { id, name, inn, owner: company.owner?.fullName ?? null, mine };
+}
+
+/** Компании для связи: без запроса — по ИНН заявки, с запросом — свободные по названию или ИНН. */
+export function getApplicationCompanies(id: string, q?: string): CompanyOption[] | null {
+  const app = getApplication(id);
+  if (app === null) {
+    return null;
+  }
+  if (q === undefined) {
+    return core.filter((company) => company.inn === app.inn).map((c) => option(c, app));
+  }
+  const text = q.trim().toLowerCase();
+  if (text.length < 2) {
+    throw new ValidationError('Не меньше 2 символов');
+  }
+  const digits = text.replace(/\D/g, '');
+  return core
+    .filter((company) => company.owner === null)
+    .filter(
+      (company) =>
+        company.name.toLowerCase().includes(text) ||
+        (digits.length >= 3 && company.inn.includes(digits)),
+    )
+    .map((company) => option(company, app));
+}
+
+export function linkApplication(id: string, companyId: string): ApplicationLinked | null {
+  const app = openOne(id);
+  if (app === null) {
+    return null;
+  }
+  const company = core.find((one) => one.id === companyId);
+  if (app.assignee === null) {
+    throw new ValidationError('Сначала назначьте аккаунт-менеджера');
+  }
+  if (company === undefined) {
+    throw new ValidationError('Компания не найдена');
+  }
+  if (company.owner !== null && company.owner.id !== app.assignee.id && !isLead()) {
+    throw new ValidationError(
+      'Компания закреплена за другим аккаунт-менеджером: связать может руководитель',
+    );
+  }
+  const assignee = app.assignee;
+  core = core.map((one) => (one.id === companyId ? { ...one, owner: assignee } : one));
+  const linked = replace({
+    ...app,
+    status: 'linked',
+    companyId,
+    company: { id: companyId, name: company.name },
+  });
+  return { ...linked, ...flags(linked), movedTickets: 0 };
+}
+
+/** Связанные заявки компании для её карточки — только видимые. */
+export function linkedApplications(companyId: string): { id: string; number: number }[] {
+  return visible()
+    .filter((app) => app.companyId === companyId)
+    .map(({ id, number }) => ({ id, number }));
 }
 
 function now(): string {
@@ -179,6 +288,10 @@ export function createApplication(data: NewApplication): ApplicationCard {
     rejectReason: null,
     duplicateOf: null,
     closedAt: null,
+    innElsewhere: null,
+    companyMatch: false,
+    companyId: null,
+    company: null,
     events: [
       { kind: 'created', at: receivedAt, staff: ANNA, channel: null, text: null, details: {} },
     ],

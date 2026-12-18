@@ -235,6 +235,16 @@ export function CompanyPage() {
       <p className={styles.sub}>
         {card.inn ? `ИНН ${card.inn}` : 'ИНН не указан'} · {card.signalHint}
       </p>
+      {card.applications.length > 0 && (
+        <p className={styles.sub}>
+          {card.applications.map((app, index) => (
+            <span key={app.id}>
+              {index > 0 && ', '}
+              <Link to={`/applications/${app.id}`}>Заявка №{app.number}</Link>
+            </span>
+          ))}
+        </p>
+      )}
       <div className={styles.tabs} role="tablist" aria-label="Разделы карточки">
         {TABS.map(([id, title]) => (
           <button

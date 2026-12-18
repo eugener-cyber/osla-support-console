@@ -182,6 +182,7 @@ const CARD = {
     },
   ],
   activity: [],
+  applications: [],
 };
 
 // Форма support/api/dashboard.py.
@@ -532,6 +533,53 @@ describe('консоль на настоящем API', () => {
     renderAt('/admin');
     await screen.findByRole('button', { name: 'Выйти' });
     expect(calls.some((call) => call.url.includes('counter'))).toBe(false);
+  });
+
+  it('карточка компании ссылается на её заявку', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/companies/c1/': {
+        body: { ...CARD, applications: [{ id: 'a-1', number: 101 }] },
+      },
+    });
+    renderAt('/companies/c1');
+    expect(await screen.findByRole('link', { name: 'Заявка №101' })).toHaveAttribute(
+      'href',
+      '/applications/a-1',
+    );
+  });
+
+  it('связь отправляет компанию и показывает переданные обращения', async () => {
+    const APP = {
+      id: 'a-1', number: 101, receivedAt: '2026-12-15T07:00:00Z', organization: 'ООО «Мост»',
+      inn: '7707083893', status: 'new', assignee: { id: 'op1', fullName: 'Анна' },
+      firstContactDueAt: null, firstContactAt: null, overdue: false, innElsewhere: 'Борис',
+      companyMatch: true, companyId: null, channel: 'site', contactName: 'Иванова',
+      contactPhone: '+7 900', contactEmail: '', services: '', rejectReason: null,
+      duplicateOf: null, closedAt: null, company: null, events: [],
+    }; // prettier-ignore
+    const LINKED = { ...APP, status: 'linked', company: { id: 'c9', name: 'ООО «Мост»' } };
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
+      'GET /api/v1/applications/a-1/': { body: APP },
+      'GET /api/v1/applications/a-1/companies/': {
+        body: [{ id: 'c9', name: 'ООО «Мост»', inn: '7707083893', owner: 'Борис', mine: false }],
+      },
+      'POST /api/v1/applications/a-1/link/': { body: { ...LINKED, movedTickets: 2 } },
+    });
+    renderAt('/applications/a-1');
+    const block = await screen.findByRole('region', { name: 'Компания' });
+    await userEvent.click(await within(block).findByRole('button', { name: 'Связать' }));
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
+      'GET /api/v1/applications/a-1/': { body: LINKED },
+      'POST /api/v1/applications/a-1/link/': { body: { ...LINKED, movedTickets: 2 } },
+    });
+    await userEvent.click(within(block).getByRole('button', { name: /Подтвердить связь/ }));
+    expect(
+      await screen.findByText('Передано обращений прежнего аккаунт-менеджера: 2'),
+    ).toBeInTheDocument();
+    expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ company: 'c9' });
   });
 
   it('инженер видит портфель без заявок и не запрашивает их', async () => {

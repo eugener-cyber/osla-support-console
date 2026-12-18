@@ -71,6 +71,11 @@ export interface ApplicationItem {
   firstContactDueAt: string | null;
   firstContactAt: string | null;
   overdue: boolean;
+  /** Имя другого АМ, у которого уже есть этот ИНН. */
+  innElsewhere: string | null;
+  /** В копии Core есть компания с этим ИНН — пора подтвердить связь. */
+  companyMatch: boolean;
+  companyId: string | null;
 }
 
 export interface ApplicationEvent {
@@ -91,7 +96,24 @@ export interface ApplicationCard extends ApplicationItem {
   rejectReason: RejectReason | null;
   duplicateOf: number | null;
   closedAt: string | null;
+  company: { id: string; name: string } | null;
   events: ApplicationEvent[];
+}
+
+/**
+ * Компания для связи. По компании другого АМ аккаунт-менеджер получает только ``owner``:
+ * id, название и ИНН — ``null`` (ADR-0015).
+ */
+export interface CompanyOption {
+  id: string | null;
+  name: string | null;
+  inn: string | null;
+  owner: string | null;
+  mine: boolean;
+}
+
+export interface ApplicationLinked extends ApplicationCard {
+  movedTickets: number;
 }
 
 export type ApplicationsFilter = 'open' | 'all' | ApplicationStatus;

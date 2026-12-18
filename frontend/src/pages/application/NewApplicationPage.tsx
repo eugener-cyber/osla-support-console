@@ -9,11 +9,15 @@ import {
   validInn,
 } from '../../entities/application/model';
 import styles from '../ticket/TicketPage.module.scss';
-import { failure } from './ApplicationPage';
+import { failure } from './failure';
 
-/** Значение поля datetime-local («2026-12-15T10:30») как время по Москве (UTC+3, без перехода). */
+/**
+ * Значение поля datetime-local («2026-12-15T10:30» или с секундами) как время по Москве
+ * (UTC+3, без перехода на летнее время).
+ */
 function moscow(value: string): Date {
-  return new Date(`${value}:00+03:00`);
+  const withSeconds = value.length === 16 ? `${value}:00` : value;
+  return new Date(`${withSeconds}+03:00`);
 }
 
 /**
@@ -94,6 +98,7 @@ export function NewApplicationPage() {
           Когда поступила, МСК{' '}
           <input
             type="datetime-local"
+            step={60}
             value={receivedAt}
             onChange={(e) => {
               const value = e.target.value;
