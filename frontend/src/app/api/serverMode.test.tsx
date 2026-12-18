@@ -336,9 +336,9 @@ describe('консоль на настоящем API', () => {
   });
 
   it.each([
-    ['operator', ['Портфель', 'Обращения', 'Дашборд']],
+    ['operator', ['Портфель', 'Обращения', 'Заявки', 'Дашборд']],
     ['engineer', ['Портфель', 'Обращения']],
-    ['lead', ['Портфель', 'Обращения', 'Дашборд', 'Администрирование']],
+    ['lead', ['Портфель', 'Обращения', 'Заявки', 'Дашборд', 'Администрирование']],
     ['admin', ['Администрирование']],
     ['auditor', ['Администрирование']],
   ])('меню роли %s — только её разделы', async (role, sections) => {
@@ -501,6 +501,17 @@ describe('консоль на настоящем API', () => {
     );
     expect(await screen.findByText(/Не удалось сохранить отметку/)).toBeInTheDocument();
     expect(screen.queryByText(/дата не может быть в будущем/)).not.toBeInTheDocument();
+  });
+
+  it('инженер видит портфель без заявок и не запрашивает их', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'engineer' } },
+      'GET /api/v1/portfolio/': { body: [ROW] },
+    });
+    renderAt('/portfolio');
+    await screen.findByRole('table', { name: 'Компании' });
+    expect(screen.queryByRole('region', { name: 'Заявки' })).not.toBeInTheDocument();
+    expect(calls.some((call) => call.url.startsWith('/api/v1/applications/'))).toBe(false);
   });
 
   it('права пока не подключены', async () => {

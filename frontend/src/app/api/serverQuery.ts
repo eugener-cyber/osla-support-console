@@ -38,6 +38,19 @@ function absolute(args: string | FetchArgs): FetchArgs {
   return { ...request, url: `${window.location.origin}${path}` };
 }
 
+/** Первая ошибка поля из ответа DRF 400 ({"inn": ["…"]}) — чтобы форма показала причину. */
+function firstFieldError(data: unknown): string | null {
+  if (data === null || typeof data !== 'object') {
+    return null;
+  }
+  for (const value of Object.values(data)) {
+    if (Array.isArray(value) && typeof value[0] === 'string') {
+      return value[0];
+    }
+  }
+  return null;
+}
+
 function message(error: FetchBaseQueryError): string {
   if (typeof error.status !== 'number') {
     return 'Сервер консоли недоступен';
@@ -51,6 +64,10 @@ function message(error: FetchBaseQueryError): string {
   }
   if (detail !== null) {
     return detail;
+  }
+  const field = error.status === 400 ? firstFieldError(error.data) : null;
+  if (field !== null) {
+    return field;
   }
   return error.status === 403 ? 'Недостаточно прав' : `Ошибка сервера (${String(error.status)})`;
 }

@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { useGetPortfolioQuery } from '../../app/api/consoleApi';
+import {
+  useGetApplicationsQuery,
+  useGetMeQuery,
+  useGetPortfolioQuery,
+} from '../../app/api/consoleApi';
+import { ApplicationsTable } from '../../entities/application/ApplicationsTable';
 import {
   SIGNAL_LABELS,
   SIGNALS,
@@ -23,7 +28,25 @@ function parseStage(value: string): StageIndex | undefined {
   return value !== '' && index in STAGES ? (index as StageIndex) : undefined;
 }
 
+/**
+ * Открытые заявки аккаунт-менеджера над компаниями: без первого контакта — первыми (ТЗ,
+ * «Портфель аккаунт-менеджера»). Инженеру заявки недоступны — блока нет и запроса тоже.
+ */
+function OpenApplications() {
+  const { data, isError } = useGetApplicationsQuery('open');
+  return (
+    <section aria-labelledby="open-applications">
+      <h2 id="open-applications">Заявки</h2>
+      {isError && <p role="alert">Не удалось загрузить заявки.</p>}
+      {data?.length === 0 && <p>Открытых заявок нет.</p>}
+      {data && data.length > 0 && <ApplicationsTable rows={data} className={styles.table} />}
+    </section>
+  );
+}
+
 export function PortfolioPage() {
+  const { data: me } = useGetMeQuery(undefined);
+  const withApplications = me?.role === 'operator' || me?.role === 'lead';
   const [signal, setSignal] = useState<Signal>();
   const [stage, setStage] = useState<StageIndex>();
   const [query, setQuery] = useState('');
@@ -36,6 +59,8 @@ export function PortfolioPage() {
   return (
     <>
       <h1>Портфель</h1>
+      {withApplications && <OpenApplications />}
+      <h2>Компании</h2>
       <div className={styles.filters}>
         <label>
           Сигнал{' '}
@@ -88,7 +113,7 @@ export function PortfolioPage() {
         isError && <p role="alert">Не удалось загрузить портфель.</p>
       )}
       {data && (
-        <table className={styles.table} aria-busy={isFetching}>
+        <table className={styles.table} aria-busy={isFetching} aria-label="Компании">
           <thead>
             <tr>
               <th scope="col">Компания</th>

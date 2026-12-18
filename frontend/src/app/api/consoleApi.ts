@@ -15,6 +15,7 @@ import type {
   PortfolioRow,
   StageMark,
 } from '../../entities/company/model';
+import type { ApplicationItem, ApplicationsFilter } from '../../entities/application/model';
 import type { Dashboard } from '../../entities/dashboard/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
 import type {
@@ -113,7 +114,7 @@ function withoutUndefined(query: object): Record<string, unknown> {
 export const consoleApi = createApi({
   reducerPath: 'consoleApi',
   baseQuery: serverQuery,
-  tagTypes: ['Company', 'Contacts', 'Portfolio', 'Ticket', 'TicketQueue'],
+  tagTypes: ['Applications', 'Company', 'Contacts', 'Portfolio', 'Ticket', 'TicketQueue'],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
       queryFn: endpoint(
@@ -241,10 +242,18 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
     }),
+    getApplications: build.query<ApplicationItem[], ApplicationsFilter>({
+      queryFn: endpoint(
+        (backend, status) => backend.getApplications(status),
+        (status) => ({ url: 'applications/', params: { status } }),
+      ),
+      providesTags: ['Applications'],
+    }),
   }),
 });
 
 export const {
+  useGetApplicationsQuery,
   useAddNoteMutation,
   useContactUserMutation,
   useGetCompanyContactsQuery,
