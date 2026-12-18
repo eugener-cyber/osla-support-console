@@ -21,7 +21,7 @@ from support.audit import SYSTEM, acting_as
 from support.models import Application, ApplicationEvent, AuditEntry
 from support.notifications import tasks
 from support.notifications.gateway import NotificationsGateway, NotificationsUnavailable
-from support.services.applications import ApplicationStatus, RejectReason
+from support.services.applications import ApplicationRuleError, ApplicationStatus, RejectReason
 from support.services.visibility import StaffRole
 from tests.integration.test_applications_service import create, staff
 
@@ -65,6 +65,9 @@ def test_reassign_notifies_the_new_assignee(
         ops.reassign(app.pk, lead, second.pk)
 
     delay.assert_called_once_with(str(app.pk), str(second.pk))
+    with pytest.raises(ApplicationRuleError, match="уже у этого"):
+        ops.reassign(app.pk, lead, second.pk)
+    assert app.events.filter(kind="reassigned").count() == 1
 
 
 def test_no_email_to_the_author_without_assignee_or_after_rollback(

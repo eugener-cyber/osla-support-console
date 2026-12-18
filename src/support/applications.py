@@ -319,7 +319,10 @@ def change_status(
 
 
 def reassign(application_id: UUID, lead: StaffMember, operator_id: UUID) -> Application:
-    """Переназначить открытую заявку на активного, не отсутствующего аккаунт-менеджера."""
+    """Переназначить открытую заявку на другого активного, не отсутствующего АМ.
+
+    Тот же АМ — отказ: иначе лишнее событие журнала и повторное письмо.
+    """
     with transaction.atomic():
         app = _locked(application_id)
         check_open(ApplicationStatus(app.status))
@@ -327,6 +330,8 @@ def reassign(application_id: UUID, lead: StaffMember, operator_id: UUID) -> Appl
         if operator_id not in {c.id for c in candidates(now)}:
             raise ApplicationRuleError("Назначить можно только активного аккаунт-менеджера")
         previous = app.assignee_id
+        if previous == operator_id:
+            raise ApplicationRuleError("Заявка уже у этого аккаунт-менеджера")
         app.assignee_id, app.assigned_at = operator_id, now
         app.save(update_fields=["assignee", "assigned_at", "updated_at"])
         _event(app, Event.REASSIGNED, lead,
