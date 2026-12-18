@@ -7,6 +7,7 @@ export type Role = Me['role'];
  * перехода с корня. Права всё равно проверяет сервер: здесь только не ведём туда, где будет отказ.
  *
  * - Портфель и обращения: администратор и аудитор не видят данных компаний (ADR-0002).
+ * - Заявки: руководитель и аккаунт-менеджеры (ADR-0015, `IsApplicationStaff`).
  * - Дашборд: руководитель и аккаунт-менеджеры (ADR-0013, `IsDashboardViewer`).
  * - Администрирование: сотрудники и роли, закрепление и замещения, журнал (#21). Какие вкладки
  *   внутри видит каждая роль, решит #21; страница пока заглушка.
@@ -19,6 +20,7 @@ export const SECTIONS = [
     roles: ['operator', 'engineer', 'lead'],
   },
   { key: 'tickets', to: '/tickets', label: 'Обращения', roles: ['operator', 'engineer', 'lead'] },
+  { key: 'applications', to: '/applications', label: 'Заявки', roles: ['operator', 'lead'] },
   { key: 'dashboard', to: '/dashboard', label: 'Дашборд', roles: ['operator', 'lead'] },
   { key: 'admin', to: '/admin', label: 'Администрирование', roles: ['admin', 'lead', 'auditor'] },
 ] as const satisfies readonly { key: string; to: string; label: string; roles: readonly Role[] }[];

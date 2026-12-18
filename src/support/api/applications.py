@@ -3,7 +3,8 @@
 ADR-0015. Права — ``IsApplicationStaff`` (руководитель и аккаунт-менеджер), какие заявки —
 ``application_filter``: чужая заявка отвечает так же, как несуществующая (404). В заявке
 персональные данные контактного лица: просмотр списка и карточки пишется в журнал доступа,
-детали журнала — без персональных данных; в списке их нет вовсе.
+детали журнала — без персональных данных; в списке нет контактных данных (ИНН и название ИП —
+тоже персональные данные, поэтому и список пишется в журнал).
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ def _overdue(app: Application, now: datetime) -> bool:
 
 
 def _item(app: Application, now: datetime) -> dict[str, Any]:
-    """Строка списка — без персональных данных контактного лица."""
+    """Строка списка — без контактных данных клиента."""
     return {
         "id": str(app.id),
         "number": app.number,
@@ -261,6 +262,36 @@ class ApplicationsView(APIView):
         except DjangoValidationError as error:
             raise _invalid(error) from None
         return Response(_card(_visible_app(request, app.id)), status=status.HTTP_201_CREATED)
+
+
+class AssigneeOptionSchema(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    fullName = serializers.CharField()
+    load = serializers.IntegerField()
+
+
+class ApplicationAssigneesView(APIView):
+    """GET /api/v1/applications/assignees/ — кому руководитель может переназначить заявку."""
+
+    permission_classes = [IsApplicationStaff]
+
+    @extend_schema(
+        operation_id="applications_assignees",
+        summary="Аккаунт-менеджеры для переназначения",
+        description="Только руководитель. Активные, не отсутствующие; нагрузка — как при "
+        "распределении.",
+        tags=["applications"],
+        responses=AssigneeOptionSchema(many=True),
+    )
+    def get(self, request: Request) -> Response:
+        assert isinstance(request.user, StaffMember)  # IsApplicationStaff
+        if request.user.role != "lead":
+            raise PermissionDenied("Список доступен только руководителю")
+        pool = {c.id: c.load for c in ops.candidates(timezone.now())}
+        people = StaffMember.objects.filter(pk__in=pool).order_by("full_name")
+        return Response(
+            [{"id": str(p.id), "fullName": p.full_name, "load": pool[p.id]} for p in people]
+        )
 
 
 class ApplicationView(APIView):

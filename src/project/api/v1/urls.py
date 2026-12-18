@@ -4,6 +4,7 @@ from django.urls import path
 from drf_spectacular.views import SpectacularAPIView
 
 from support.api.applications import (
+    ApplicationAssigneesView,
     ApplicationAssigneeView,
     ApplicationContactView,
     ApplicationStatusView,
@@ -52,6 +53,11 @@ urlpatterns = [
         name="company-stage",
     ),
     path("applications/", ApplicationsView.as_view(), name="applications"),
+    path(
+        "applications/assignees/",
+        ApplicationAssigneesView.as_view(),
+        name="application-assignees",
+    ),
     path("applications/<uuid:application_id>/", ApplicationView.as_view(), name="application"),
     path(
         "applications/<uuid:application_id>/contacts/",
