@@ -15,6 +15,15 @@ import type {
   PortfolioRow,
   StageMark,
 } from '../../entities/company/model';
+import type {
+  ApplicationCard,
+  ApplicationClose,
+  ApplicationContact,
+  ApplicationItem,
+  ApplicationsFilter,
+  AssigneeOption,
+  NewApplication,
+} from '../../entities/application/model';
 import type { Dashboard } from '../../entities/dashboard/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
 import type {
@@ -113,7 +122,15 @@ function withoutUndefined(query: object): Record<string, unknown> {
 export const consoleApi = createApi({
   reducerPath: 'consoleApi',
   baseQuery: serverQuery,
-  tagTypes: ['Company', 'Contacts', 'Portfolio', 'Ticket', 'TicketQueue'],
+  tagTypes: [
+    'Application',
+    'Applications',
+    'Company',
+    'Contacts',
+    'Portfolio',
+    'Ticket',
+    'TicketQueue',
+  ],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
       queryFn: endpoint(
@@ -241,10 +258,74 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
     }),
+    getApplications: build.query<ApplicationItem[], ApplicationsFilter>({
+      queryFn: endpoint(
+        (backend, status) => backend.getApplications(status),
+        (status) => ({ url: 'applications/', params: { status } }),
+      ),
+      providesTags: ['Applications'],
+    }),
+    getApplication: build.query<ApplicationCard, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getApplication(id),
+        (id) => `applications/${id}/`,
+      ),
+      providesTags: (_result, _error, id) => [{ type: 'Application', id }],
+    }),
+    createApplication: build.mutation<ApplicationCard, NewApplication>({
+      queryFn: endpoint(
+        (backend, data) => backend.createApplication(data),
+        (data) => ({ url: 'applications/', method: 'POST', body: withoutUndefined(data) }),
+      ),
+      invalidatesTags: ['Applications'],
+    }),
+    contactApplication: build.mutation<ApplicationCard, ApplicationContact>({
+      queryFn: endpoint(
+        (backend, contact) => backend.contactApplication(contact),
+        ({ id, ...body }) => ({ url: `applications/${id}/contacts/`, method: 'POST', body }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'Application', id }, 'Applications'],
+    }),
+    closeApplication: build.mutation<ApplicationCard, ApplicationClose>({
+      queryFn: endpoint(
+        (backend, close) => backend.closeApplication(close),
+        ({ id, ...body }) => ({
+          url: `applications/${id}/status/`,
+          method: 'POST',
+          body: withoutUndefined(body),
+        }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'Application', id }, 'Applications'],
+    }),
+    getAssignees: build.query<AssigneeOption[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getAssignees(),
+        () => 'applications/assignees/',
+      ),
+      providesTags: ['Applications'],
+    }),
+    reassignApplication: build.mutation<ApplicationCard, { id: string; assignee: string }>({
+      queryFn: endpoint(
+        (backend, { id, assignee }) => backend.reassignApplication(id, assignee),
+        ({ id, assignee }) => ({
+          url: `applications/${id}/assignee/`,
+          method: 'POST',
+          body: { assignee },
+        }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'Application', id }, 'Applications'],
+    }),
   }),
 });
 
 export const {
+  useCloseApplicationMutation,
+  useContactApplicationMutation,
+  useCreateApplicationMutation,
+  useGetApplicationQuery,
+  useGetApplicationsQuery,
+  useGetAssigneesQuery,
+  useReassignApplicationMutation,
   useAddNoteMutation,
   useContactUserMutation,
   useGetCompanyContactsQuery,

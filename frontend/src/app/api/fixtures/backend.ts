@@ -32,6 +32,18 @@ import { TICKETS } from './tickets';
 import { ATTENTION, OPERATORS, OWN_SUMMARY, SERVICE_SUMMARY } from './dashboard';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 import type { Me } from '../consoleApi';
+import { ValidationError } from './errors';
+
+export { ValidationError };
+export {
+  closeApplication,
+  contactApplication,
+  createApplication,
+  getApplication,
+  getApplications,
+  getAssignees,
+  reassignApplication,
+} from './applications';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.
@@ -239,7 +251,6 @@ function findTicket(id: string): Ticket | null {
 }
 
 /** Ошибка проверки данных: настоящий сервер отвечает 400. */
-export class ValidationError extends Error {}
 
 /** Ответ оператора. Первый ответ закрывает норматив: срок соблюдён или нет, решает сервер. */
 export function replyTicket(id: string, text: string, at: Date = new Date()): Ticket | null {

@@ -13,7 +13,7 @@ function renderPortfolio() {
 }
 
 function companyNames(): string[] {
-  return within(screen.getByRole('table'))
+  return within(screen.getByRole('table', { name: 'Компании' }))
     .getAllByRole('link')
     .map((link) => link.textContent);
 }
