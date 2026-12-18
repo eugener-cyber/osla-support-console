@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate } from 'react-router';
 
 import { useGetMeQuery } from '../api/consoleApi';
-import { ROLE_LABELS, section, sectionsFor, type SectionKey } from './access';
+import { roleLabel, section, sectionsFor, type SectionKey } from './access';
 
 function useMe() {
   const { data: me, isError } = useGetMeQuery(undefined);
@@ -26,7 +26,7 @@ export function RoleGate({ section: key, children }: { section: SectionKey; chil
   if (!(target.roles as readonly string[]).includes(me.me.role)) {
     return (
       <p role="alert">
-        Раздел «{target.label}» недоступен для роли «{ROLE_LABELS[me.me.role]}».
+        Раздел «{target.label}» недоступен для роли «{roleLabel(me.me.role)}».
       </p>
     );
   }
