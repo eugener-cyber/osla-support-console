@@ -3,6 +3,13 @@
 from django.urls import path
 from drf_spectacular.views import SpectacularAPIView
 
+from support.api.applications import (
+    ApplicationAssigneeView,
+    ApplicationContactView,
+    ApplicationStatusView,
+    ApplicationsView,
+    ApplicationView,
+)
 from support.api.audit import AuditEntriesView
 from support.api.auth import MeView
 from support.api.client_tickets import (
@@ -43,6 +50,23 @@ urlpatterns = [
         "companies/<uuid:company_id>/stages/<int:number>/",
         CompanyStageView.as_view(),
         name="company-stage",
+    ),
+    path("applications/", ApplicationsView.as_view(), name="applications"),
+    path("applications/<uuid:application_id>/", ApplicationView.as_view(), name="application"),
+    path(
+        "applications/<uuid:application_id>/contacts/",
+        ApplicationContactView.as_view(),
+        name="application-contacts",
+    ),
+    path(
+        "applications/<uuid:application_id>/status/",
+        ApplicationStatusView.as_view(),
+        name="application-status",
+    ),
+    path(
+        "applications/<uuid:application_id>/assignee/",
+        ApplicationAssigneeView.as_view(),
+        name="application-assignee",
     ),
     path("client/tickets/", ClientTicketsView.as_view(), name="client-tickets"),
     path("client/tickets/<uuid:ticket_id>/", ClientTicketView.as_view(), name="client-ticket"),

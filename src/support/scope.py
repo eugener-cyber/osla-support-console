@@ -59,6 +59,24 @@ def scope_for(staff: object, now: datetime) -> Scope:
     return visible_companies(record, now, assignments, substitutions, escalations)
 
 
+def application_filter(staff: object, now: datetime) -> Q | None:
+    """Какие заявки видит сотрудник (ADR-0015); ``None`` — никакие.
+
+    Руководитель — все, включая очередь без ответственного. Аккаунт-менеджер — свои и заявки
+    тех, кого сейчас замещает. Заблокированный и остальные роли — никакие.
+    """
+    if not isinstance(staff, StaffMember) or staff.is_blocked:
+        return None
+    if staff.role == StaffRole.LEAD:
+        return Q()
+    if staff.role != StaffRole.OPERATOR:
+        return None
+    absent = Substitution.objects.filter(
+        _active(now, open_end=False), substitute=staff
+    ).values_list("absent_id", flat=True)
+    return Q(assignee_id__in={staff.id, *absent})
+
+
 def filter_by_scope[M: Model](
     queryset: QuerySet[M], scope: Scope, field: str = "company_id"
 ) -> QuerySet[M]:
