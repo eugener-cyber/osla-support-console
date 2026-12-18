@@ -297,6 +297,7 @@ def test_inn_is_stored_normalized() -> None:
         {"contact_name": "И" * 151},
         {"contact_phone": "8" * 33},
         {"contact_phone": "звоните"},
+        {"contact_phone": "()", "contact_email": ""},
         {"contact_email": "не почта"},
         {"services": "С" * 2001},
         {"contact_phone": "", "contact_email": ""},

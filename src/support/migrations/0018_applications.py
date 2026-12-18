@@ -95,7 +95,7 @@ class Migration(migrations.Migration):
                         max_length=32,
                         validators=[
                             django.core.validators.RegexValidator(
-                                "^[0-9+()\\- ]+$", "Телефон: цифры и знаки + ( ) -"
+                                "^(?=.*[0-9])[0-9+()\\- ]+$", "Телефон: цифры и знаки + ( ) -"
                             )
                         ],
                         verbose_name="Телефон",

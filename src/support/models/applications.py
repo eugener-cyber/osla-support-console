@@ -22,7 +22,7 @@ from support.services.applications import (
 
 NUMBER_SEQUENCE = "support_application_number"
 _CLOSED = sorted(s.value for s in CLOSING_STATUSES)
-PHONE = RegexValidator(r"^[0-9+()\- ]+$", "Телефон: цифры и знаки + ( ) -")
+PHONE = RegexValidator(r"^(?=.*[0-9])[0-9+()\- ]+$", "Телефон: цифры и знаки + ( ) -")
 
 
 def _choices(
