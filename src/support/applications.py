@@ -271,22 +271,30 @@ def change_status(
     target: ApplicationStatus,
     *,
     reason: RejectReason | None = None,
-    original: Application | None = None,
+    original_id: UUID | None = None,
 ) -> Application:
     """Закрыть заявку: отказ с причиной, дубль со ссылкой на основную того же ИНН, спам.
 
-    Видимость основной заявки проверяет API до вызова: здесь — только правила.
+    Видимость основной заявки проверяет API до вызова; сама основная перечитывается здесь, под
+    той же блокировкой, чтобы её статус не устарел (ревью #106).
     """
     if target not in CLOSING_STATUSES:
         raise ApplicationRuleError("Такой переход статуса недопустим")
     if (target is ApplicationStatus.REJECTED) != (reason is not None):
         raise ApplicationRuleError("Причина указывается только при отказе и для него обязательна")
-    if (target is ApplicationStatus.DUPLICATE) != (original is not None):
+    if (target is ApplicationStatus.DUPLICATE) != (original_id is not None):
         raise ApplicationRuleError("Для дубля нужна основная заявка")
     with transaction.atomic():
         app = _locked(application_id)
         check_transition(ApplicationStatus(app.status), target)
-        if original is not None and (original.pk == app.pk or original.inn != app.inn):
+        original = (
+            Application.objects.select_for_update().filter(pk=original_id).first()
+            if original_id is not None
+            else None
+        )
+        if original_id is not None and (
+            original is None or original.pk == app.pk or original.inn != app.inn
+        ):
             raise ApplicationRuleError("Основная заявка не найдена")
         if original is not None and original.status in CLOSING_STATUSES:
             # Без цепочек: основная — открытая или связанная, а не спам, дубль или отказ.

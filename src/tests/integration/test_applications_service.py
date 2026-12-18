@@ -391,13 +391,15 @@ def test_duplicate_needs_an_original_with_the_same_inn() -> None:
 
     with pytest.raises(ApplicationRuleError, match="основная"):
         ops.change_status(app.pk, manager, S.DUPLICATE)
+    with pytest.raises(ApplicationRuleError, match="не найдена"):
+        ops.change_status(app.pk, manager, S.DUPLICATE, original_id=uuid4())
     for wrong in (other, app):
         with pytest.raises(ApplicationRuleError, match="не найдена"):
-            ops.change_status(app.pk, manager, S.DUPLICATE, original=wrong)
+            ops.change_status(app.pk, manager, S.DUPLICATE, original_id=wrong.pk)
     with pytest.raises(ApplicationRuleError, match="основная"):
-        ops.change_status(app.pk, manager, S.SPAM, original=original)
+        ops.change_status(app.pk, manager, S.SPAM, original_id=original.pk)
 
-    ops.change_status(app.pk, manager, S.DUPLICATE, original=original)
+    ops.change_status(app.pk, manager, S.DUPLICATE, original_id=original.pk)
 
     app.refresh_from_db()
     assert app.duplicate_of == original
@@ -465,7 +467,7 @@ def test_duplicates_are_deleted_with_their_original() -> None:
     """ADR-0015: дубль хранится, пока хранится основная заявка (удаление по сроку — часть 2)."""
     manager = staff()
     original, app = create(), create()
-    ops.change_status(app.pk, manager, S.DUPLICATE, original=original)
+    ops.change_status(app.pk, manager, S.DUPLICATE, original_id=original.pk)
 
     original.delete()
 
@@ -477,7 +479,6 @@ def test_original_of_a_duplicate_must_not_be_closed() -> None:
     manager = staff()
     spam, app = create(), create()
     ops.change_status(spam.pk, manager, S.SPAM)
-    spam.refresh_from_db()
 
     with pytest.raises(ApplicationRuleError, match="открытая или связанная"):
-        ops.change_status(app.pk, manager, S.DUPLICATE, original=spam)
+        ops.change_status(app.pk, manager, S.DUPLICATE, original_id=spam.pk)
