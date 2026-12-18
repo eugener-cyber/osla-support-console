@@ -223,11 +223,24 @@ def test_strange_content_length_is_400(length: str) -> None:
         intake._body(request)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("raw", [b"{", b"\xff", b"[1, 2]", b'"text"'])
+DEEP = intake.MAX_BODY_BYTES // 2 - 1  # самая глубокая вложенность, что влезает в лимит
+
+
+@pytest.mark.parametrize("raw", [b"{", b"\xff", b"[1, 2]", b'"text"', b"[" * DEEP + b"]" * DEEP])
 def test_body_must_be_a_json_object(raw: bytes) -> None:
     response = post(raw)
 
     assert response.status_code == 400
+
+
+def test_too_deep_json_is_400_not_500(mocker: MockerFixture) -> None:
+    # C-сканер CPython 3.14 справляется с любой вложенностью в 16 КиБ, а сканер на чистом
+    # Python (сборка без _json) поднимает RecursionError — его и подменяем.
+    mocker.patch("support.api.intake.json.loads", side_effect=RecursionError)
+    request = SimpleNamespace(_request=SimpleNamespace(META={}, read=lambda size: b"[]"))
+
+    with pytest.raises(ParseError, match="вложенность"):
+        intake._body(request)  # type: ignore[arg-type]
 
 
 def test_unknown_field_is_400() -> None:

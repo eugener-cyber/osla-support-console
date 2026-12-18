@@ -149,6 +149,9 @@ def _body(request: Request) -> Any:
         return json.loads(raw)
     except (ValueError, UnicodeDecodeError):
         raise ParseError("Тело — не JSON") from None
+    except RecursionError:
+        # «[[[[…» укладывается в 16 КиБ, но json.loads не справляется с такой глубиной.
+        raise ParseError("Слишком глубокая вложенность JSON") from None
 
 
 class TooLarge(Exception):
