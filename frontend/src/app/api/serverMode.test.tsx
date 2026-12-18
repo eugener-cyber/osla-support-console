@@ -307,11 +307,28 @@ describe('консоль на настоящем API', () => {
     });
     renderAt('/companies/c1');
     const [dayInput] = await screen.findAllByLabelText(/Заявка подана/);
-    await userEvent.type(dayInput as HTMLElement, '2030-01-01');
+    await userEvent.type(dayInput as HTMLElement, '2026-11-19');
     await userEvent.click(
       (await screen.findAllByRole('button', { name: 'Отметить' }))[0] as HTMLElement,
     );
     expect(await screen.findByText(/дата не может быть в будущем/)).toBeInTheDocument();
+  });
+
+  it('другие ошибки отметки — общее сообщение, а не «дата в будущем»', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
+      'GET /api/v1/companies/c1/': { body: CARD },
+      'PUT /api/v1/companies/c1/stages/1/': { status: 403, body: { detail: 'нет' } },
+    });
+    renderAt('/companies/c1');
+    const [dayInput] = await screen.findAllByLabelText(/Заявка подана/);
+    expect(dayInput).toHaveAttribute('max');
+    await userEvent.type(dayInput as HTMLElement, '2026-11-20');
+    await userEvent.click(
+      (await screen.findAllByRole('button', { name: 'Отметить' }))[0] as HTMLElement,
+    );
+    expect(await screen.findByText(/Не удалось сохранить отметку/)).toBeInTheDocument();
+    expect(screen.queryByText(/дата не может быть в будущем/)).not.toBeInTheDocument();
   });
 
   it('оператор отметок не видит; права пока не подключены', async () => {
