@@ -81,6 +81,7 @@ class Application(BaseModel):
             models.CheckConstraint(
                 condition=~Q(contact_phone="", contact_email=""),
                 name="application_has_phone_or_email",
+                violation_error_message="Укажите телефон или почту контактного лица",
             ),
             models.CheckConstraint(
                 condition=Q(status="rejected", reject_reason__isnull=False)

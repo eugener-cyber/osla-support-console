@@ -222,22 +222,38 @@ def test_lead_creates_an_application_that_is_distributed() -> None:
 
 
 @pytest.mark.parametrize(
-    ("over", "field"),
+    ("over", "expected"),
     [
-        ({"inn": "7707083894"}, "detail"),
-        ({"channel": "site"}, "channel"),
-        ({"contactPhone": ""}, "detail"),
-        ({"contactPhone": "()"}, "contactPhone"),
-        ({"organization": "О" * 256}, "organization"),
-        ({"receivedAt": "2099-01-01T10:00:00+03:00"}, "detail"),
+        ({"inn": "7707083894"}, {"detail": "Неверный ИНН"}),
+        ({"channel": "site"}, {"channel": "допустимых"}),
+        ({"contactPhone": ""}, {"detail": "Укажите телефон или почту"}),
+        ({"contactPhone": "()"}, {"contactPhone": "Телефон: цифры"}),
+        ({"organization": "О" * 256}, {"organization": "255"}),
+        ({"receivedAt": "2099-01-01T10:00:00+03:00"}, {"detail": "в будущем"}),
     ],
 )
-def test_bad_input_is_400(over: dict[str, Any], field: str) -> None:
+def test_bad_input_is_400(over: dict[str, Any], expected: dict[str, str]) -> None:
     response = api(staff()).post(URL, body(**over), format="json")
 
     assert response.status_code == 400
-    assert field in response.json() or field in str(response.json())
+    [(field, fragment)] = expected.items()
+    assert fragment in str(response.json()[field])
     assert not Application.objects.exists()
+
+
+def test_only_the_lead_lists_assignees_with_their_load() -> None:
+    busy, free = staff(), staff()
+    site_app()
+    staff(is_blocked=True)
+    lead = staff(StaffRole.LEAD)
+
+    refused = api(busy).get(f"{URL}assignees/")
+    rows = api(lead).get(f"{URL}assignees/").json()
+
+    assert refused.status_code == 403
+    assert sorted((r["id"], r["load"]) for r in rows) == sorted(
+        [(str(busy.id), Application.objects.filter(assignee=busy).count()),
+         (str(free.id), Application.objects.filter(assignee=free).count())])  # fmt: skip
 
 
 # --- контакт ---
