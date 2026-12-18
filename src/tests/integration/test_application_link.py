@@ -79,6 +79,9 @@ def test_free_companies_search_by_name_or_inn_without_taken_ones() -> None:
     alpha = free(name="Альфа свободная", inn=INN2)
     beta = free(name="Бета", inn="7707083893")
 
+    planned = free(name="Альфа запланирована", inn=None)
+    CompanyAssignment.objects.create(company_id=planned.id, operator=staff(),
+                                     starts_at=timezone.now() + timedelta(days=1))  # fmt: skip
     by_name = ops.free_companies("альфа", timezone.now())
     by_inn = ops.free_companies("770 708", timezone.now())
 

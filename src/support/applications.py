@@ -425,8 +425,11 @@ def inn_matches(inn: str, now: datetime) -> list[CompanyMatch]:
 
 
 def free_companies(query: str, now: datetime) -> list[CompanyMatch]:
-    """Компании без действующего закрепления: поиск по названию или ИНН (ручной выбор АМ)."""
-    taken = CompanyAssignment.objects.filter(_active(now)).values_list("company_id", flat=True)
+    """Компании без действующего и запланированного закрепления: поиск по названию или ИНН."""
+    # Занятые — с действующим или запланированным закреплением: со вторыми связать нельзя.
+    taken = CompanyAssignment.objects.filter(
+        Q(ends_at__isnull=True) | Q(ends_at__gt=now)
+    ).values_list("company_id", flat=True)
     text = query.strip()
     digits = "".join(ch for ch in text if ch.isdigit())
     match = Q(name__icontains=text) | (Q(inn__contains=digits) if len(digits) >= 3 else Q())
