@@ -19,6 +19,7 @@ from enum import IntEnum, StrEnum
 from typing import Final
 
 from support.services.business_time import (
+    CalendarGapError,
     ProductionCalendar,
     WorkingDays,
     WorkingMinutes,
@@ -204,6 +205,53 @@ def stuck_check(
     return StuckCheck(
         threshold=threshold, due_at=due_at, is_stuck=due_at is not None and now > due_at
     )
+
+
+@dataclass(frozen=True, slots=True)
+class StuckEpisode:
+    """Компания застряла на этапе ``stage`` в момент ``stuck_at`` — когда наступил его срок."""
+
+    stage: Stage
+    stuck_at: datetime
+
+
+def stuck_episodes(
+    dates: Mapping[Stage, datetime],
+    now: datetime,
+    thresholds: Mapping[Stage, Threshold],
+    schedule: WorkSchedule,
+    calendar: ProductionCalendar,
+) -> list[StuckEpisode]:
+    """История застреваний по датам этапов, по порядку.
+
+    Текущий этап в момент ``t`` — самый большой по номеру этап с датой не позже ``t``, как в
+    ``funnel_position``: этап с поздней ручной отметкой, у которого уже есть этап выше, текущим
+    не становится. Этап текущий с своей даты до даты первого этапа выше. Компания застряла,
+    если его срок (``_due_at``, как в ``stuck_check``) наступил строго раньше перехода дальше
+    или раньше ``now``. Срок не рассчитан (нет опорного этапа или дат календаря) — эпизода нет.
+    Даты из будущего прижимаются к ``now``.
+    """
+    _check_aware(now, "now")
+    for stage, reached_at in dates.items():
+        _check_aware(reached_at, f"stage_dates[{stage.name}]")
+    normalized = {stage: min(reached_at, now) for stage, reached_at in dates.items()}
+    episodes = []
+    for stage, entered_at in sorted(normalized.items(), key=lambda item: (item[1], item[0])):
+        higher = [moment for other, moment in normalized.items() if other > stage]
+        if any(moment <= entered_at for moment in higher):
+            continue
+        threshold = thresholds.get(stage)
+        if threshold is None:
+            continue
+        position = Position(stage=stage, entered_at=entered_at, time_on_stage=now - entered_at)
+        try:
+            due_at = _due_at(threshold, position, normalized, schedule, calendar)
+        except CalendarGapError:
+            continue
+        left_at = min(higher, default=now)
+        if due_at is not None and due_at < left_at:
+            episodes.append(StuckEpisode(stage=stage, stuck_at=due_at))
+    return episodes
 
 
 def company_signal(
