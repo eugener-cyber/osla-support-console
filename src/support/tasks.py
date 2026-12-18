@@ -42,10 +42,15 @@ def clear_sessions_task() -> None:
 
 
 # Задачи уведомлений живут в своём модуле; импорт здесь — чтобы их нашёл autodiscover_tasks.
-from support.notifications.tasks import send_email, send_in_app  # noqa: E402
+from support.notifications.tasks import (  # noqa: E402
+    send_application_notice,
+    send_email,
+    send_in_app,
+)
 
 __all__ = [
     "clear_sessions_task",
+    "send_application_notice",
     "send_email",
     "send_in_app",
     "sync_calendar_task",
@@ -67,3 +72,11 @@ def update_company_stages_task() -> int | None:
     from support.funnel.stages import update_stages
 
     return update_stages()
+
+
+@shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
+def delete_expired_applications_task() -> dict[str, int]:
+    """Удалить закрытые заявки старше срока хранения (ADR-0015)."""
+    from support.applications import delete_expired_applications
+
+    return delete_expired_applications(timezone.now())

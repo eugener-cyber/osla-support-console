@@ -169,6 +169,13 @@ FUNNEL_REGULAR_WEEKS = _positive("FUNNEL_REGULAR_WEEKS", 3)
 # Очередь обращений (#68): решённые и закрытые за последние N дней видны без фильтра статуса.
 QUEUE_FINAL_DAYS = _positive("QUEUE_FINAL_DAYS", 30)
 
+# Заявки (ADR-0015, #111): сроки хранения закрытых, дней (решение Архитектора 18.12.2026),
+# письмо ответственному АМ и адрес консоли для ссылки в письме (пусто — письмо без ссылки).
+APPLICATION_SPAM_RETENTION_DAYS = _positive("APPLICATION_SPAM_RETENTION_DAYS", 30)
+APPLICATION_REJECTED_RETENTION_DAYS = _positive("APPLICATION_REJECTED_RETENTION_DAYS", 365)
+APPLICATION_EMAIL_ENABLED = _flag("APPLICATION_EMAIL_ENABLED", default=True)
+CONSOLE_PUBLIC_URL = os.environ.get("CONSOLE_PUBLIC_URL", "").strip().rstrip("/")
+
 # Сессия консоли: кука только для HTTP, по HTTPS, без отправки с чужих сайтов (ADR-0002).
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_NAME = "osla_console_session"
@@ -280,6 +287,11 @@ CELERY_BEAT_SCHEDULE = {
     "update_company_stages_task": {
         "task": "support.tasks.update_company_stages_task",
         "schedule": crontab(minute="*/10"),
+    },
+    # Закрытые заявки старше срока хранения (ADR-0015). 02:45 UTC — 05:45 МСК.
+    "delete_expired_applications_task": {
+        "task": "support.tasks.delete_expired_applications_task",
+        "schedule": crontab(hour=2, minute=45),
     },
     # Просроченные сессии консоли. 02:00 UTC — 05:00 МСК.
     "clear_sessions_task": {

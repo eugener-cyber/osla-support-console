@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.conf import settings
@@ -21,16 +21,19 @@ from django.db import connection, transaction
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
+from support.audit import SYSTEM, acting_as, record
 from support.catalog.calendar import StoredCalendar
 from support.models import (
     Application,
     ApplicationEvent,
+    AuditAction,
     ClientCompany,
     CompanyAssignment,
     CompanyStage,
     StaffMember,
     Substitution,
 )
+from support.notifications.tasks import notify_assignee_after_commit
 from support.services.applications import (
     CLOSING_STATUSES,
     FIRST_CONTACT_NORM,
@@ -223,6 +226,8 @@ def create_application(
                received_at=data.received_at.isoformat())  # fmt: skip
         if assignee is not None:
             _event(app, Event.ASSIGNED, None, assignee=str(assignee), reason=reason)
+        if assignee is not None and reason != "author":
+            notify_assignee_after_commit(app.pk, assignee)
         if app.first_contact_at is not None:
             ApplicationEvent.objects.create(
                 application=app, kind=Event.CONTACT, staff=by, channel=data.source.value
@@ -326,4 +331,49 @@ def reassign(application_id: UUID, lead: StaffMember, operator_id: UUID) -> Appl
         app.save(update_fields=["assignee", "assigned_at", "updated_at"])
         _event(app, Event.REASSIGNED, lead,
                **{"from": str(previous) if previous else None, "to": str(operator_id)})  # fmt: skip
+        notify_assignee_after_commit(app.pk, operator_id)
         return app
+
+
+CLEANUP_BATCH = 500
+"""Сколько заявок удалять за один запрос очистки."""
+
+
+def _delete_closed(status: ApplicationStatus, cutoff: datetime) -> tuple[int, int]:
+    """Удалить заявки статуса, закрытые до ``cutoff``, пачками; вернуть (заявок, их дублей)."""
+    own = duplicates = 0
+    while True:
+        batch = list(
+            Application.objects.filter(status=status.value, closed_at__lt=cutoff).values_list(
+                "pk", flat=True
+            )[:CLEANUP_BATCH]
+        )
+        if not batch:
+            return own, duplicates
+        deleted = Application.objects.filter(pk__in=batch).delete()[1]
+        own += len(batch)
+        duplicates += deleted.get(Application._meta.label, 0) - len(batch)
+
+
+def delete_expired_applications(now: datetime) -> dict[str, int]:
+    """Удалить закрытые заявки старше срока хранения (ADR-0015); вернуть число по видам.
+
+    - Спам — через ``APPLICATION_SPAM_RETENTION_DAYS``, отказ — через
+      ``APPLICATION_REJECTED_RETENTION_DAYS`` после закрытия.
+    - Своего срока у дубля нет: он уходит каскадом вместе с основной. Журнал заявки — тоже.
+    - Открытые и связанные не удаляются.
+    - Если что-то удалено — одна запись журнала аудита с числами, от имени SYSTEM.
+    """
+    spam, spam_dups = _delete_closed(
+        ApplicationStatus.SPAM, now - timedelta(days=settings.APPLICATION_SPAM_RETENTION_DAYS)
+    )
+    rejected, rejected_dups = _delete_closed(
+        ApplicationStatus.REJECTED,
+        now - timedelta(days=settings.APPLICATION_REJECTED_RETENTION_DAYS),
+    )
+    counts = {"spam": spam, "rejected": rejected, "duplicate": spam_dups + rejected_dups}
+    if any(counts.values()):
+        with acting_as(SYSTEM):
+            record(AuditAction.APPLICATIONS_DELETED, object_type="application",
+                   details=dict(counts))  # fmt: skip
+    return counts

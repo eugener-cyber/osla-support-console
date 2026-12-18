@@ -155,7 +155,8 @@ def test_event_retention_from_environment(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 FUNNEL = ["FUNNEL_TEAM_USERS", "FUNNEL_ACTIVE_USERS", "FUNNEL_ACTIVE_WINDOW_DAYS",
-          "FUNNEL_REGULAR_WEEKS", "QUEUE_FINAL_DAYS"]  # fmt: skip
+          "FUNNEL_REGULAR_WEEKS", "QUEUE_FINAL_DAYS", "APPLICATION_SPAM_RETENTION_DAYS",
+          "APPLICATION_REJECTED_RETENTION_DAYS"]  # fmt: skip
 
 
 @pytest.mark.parametrize("name", FUNNEL)
@@ -169,5 +170,19 @@ def test_bad_funnel_rule_stops_startup(
 
 def test_funnel_rules_default_and_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     defaults = load(monkeypatch)
-    assert [defaults[name] for name in FUNNEL] == [3, 3, 7, 3, 30]
+    assert [defaults[name] for name in FUNNEL] == [3, 3, 7, 3, 30, 30, 365]
     assert load(monkeypatch, FUNNEL_REGULAR_WEEKS=" 4 ")["FUNNEL_REGULAR_WEEKS"] == 4
+
+
+def test_application_email_and_console_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    defaults = load(monkeypatch)
+    assert (defaults["APPLICATION_EMAIL_ENABLED"], defaults["CONSOLE_PUBLIC_URL"]) == (True, "")
+    custom = load(
+        monkeypatch, APPLICATION_EMAIL_ENABLED="false", CONSOLE_PUBLIC_URL=" https://c.test/ "
+    )
+    assert (custom["APPLICATION_EMAIL_ENABLED"], custom["CONSOLE_PUBLIC_URL"]) == (
+        False,
+        "https://c.test",
+    )
+    with pytest.raises(ImproperlyConfigured, match="APPLICATION_EMAIL_ENABLED"):
+        load(monkeypatch, APPLICATION_EMAIL_ENABLED="нет")
