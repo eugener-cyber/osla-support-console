@@ -194,3 +194,9 @@ describe('связь с компанией Core', () => {
     expect(screen.getAllByText('Есть компания в Core')).toHaveLength(2);
   });
 });
+
+it('у заявки с сайта видно согласие, у ручной — нет', async () => {
+  renderAt('/applications/a1');
+  expect(await screen.findByText('Согласие на обработку данных')).toBeInTheDocument();
+  expect(screen.getByText(/версия 2026-12/)).toBeInTheDocument();
+});

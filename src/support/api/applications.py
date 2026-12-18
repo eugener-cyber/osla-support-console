@@ -97,6 +97,11 @@ def _card(app: Application) -> dict[str, Any]:
         "rejectReason": app.reject_reason,
         "duplicateOf": app.duplicate_of.number if app.duplicate_of else None,
         "closedAt": app.closed_at,
+        "consent": (
+            None
+            if app.consent_at is None
+            else {"version": app.consent_version, "at": app.consent_at}
+        ),
         "events": [
             {
                 "kind": e.kind,
@@ -182,6 +187,9 @@ class ApplicationCardSchema(ApplicationItemSchema):
     rejectReason = serializers.CharField(allow_null=True)
     duplicateOf = serializers.IntegerField(allow_null=True)
     closedAt = serializers.DateTimeField(allow_null=True)
+    consent = serializers.DictField(
+        allow_null=True, help_text="Согласие с сайта: version, at; у ручной заявки — null"
+    )
     company = serializers.DictField(allow_null=True, help_text="Связанная компания: id, name")
     events = serializers.ListField(child=serializers.DictField())
 

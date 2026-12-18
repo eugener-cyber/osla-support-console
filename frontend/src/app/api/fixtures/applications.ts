@@ -34,6 +34,7 @@ function seed(): ApplicationCard[] {
     companyMatch: false,
     companyId: null,
     company: null,
+    consent: { version: '2026-12', at: '2026-12-15T06:59:00Z' },
   };
   return [
     {
@@ -135,7 +136,12 @@ function flags(app: ApplicationCard): Pick<ApplicationItem, 'innElsewhere' | 'co
     ...store
       .filter((other) => other.inn === app.inn && OPEN_STATUSES.has(other.status))
       .map((other) => other.assignee),
-  ].filter((person) => person !== null && person.id !== app.assignee?.id);
+  ]
+    .filter(
+      (person): person is { id: string; fullName: string } =>
+        person !== null && person.id !== app.assignee?.id,
+    )
+    .sort((a, b) => a.fullName.localeCompare(b.fullName)); // как на сервере: первый по имени
   return { innElsewhere: holders[0]?.fullName ?? null, companyMatch: sameInn.length > 0 };
 }
 
@@ -292,6 +298,7 @@ export function createApplication(data: NewApplication): ApplicationCard {
     companyMatch: false,
     companyId: null,
     company: null,
+    consent: null,
     events: [
       { kind: 'created', at: receivedAt, staff: ANNA, channel: null, text: null, details: {} },
     ],

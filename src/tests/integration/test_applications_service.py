@@ -74,7 +74,16 @@ def data(**over: Any) -> NewApplication:
         "contact_email": "anna@example.test",
         "services": "Задачник и Диск",
     }
-    return NewApplication(**(fields | over))
+    return NewApplication(**with_consent(fields | over))
+
+
+def with_consent(fields: dict[str, Any]) -> dict[str, Any]:
+    """Заявке с сайта — подтверждение согласия и id сайта, как их передаёт сервер сайта."""
+    if fields["source"] != SRC.SITE:
+        return fields
+    consent = {"consent_version": "2026-12", "consent_at": timezone.now(),
+               "site_request_id": uuid4().hex}  # fmt: skip
+    return consent | fields
 
 
 def create(by: StaffMember | None = None, calendar: Any = None, **over: Any) -> Application:
@@ -317,7 +326,8 @@ def test_events_hold_no_personal_data() -> None:
     ops.change_status(app.pk, manager, S.REJECTED, reason=RejectReason.NO_ANSWER)
 
     stored = repr(list(ApplicationEvent.objects.values("details", "text", "channel")))
-    for value in ("Иванова", "anna@", "900", "Ромашка"):
+    # «(900)», а не «900»: эти цифры бывают в UUID исполнителя, а скобки — нет.
+    for value in ("Иванова", "anna@", "(900)", "Ромашка"):
         assert value not in stored
 
 

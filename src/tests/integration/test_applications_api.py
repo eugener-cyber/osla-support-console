@@ -15,6 +15,7 @@ from support.models import Application, AuditAction, AuditEntry, StaffMember, Su
 from support.scope import application_filter
 from support.services.applications import ApplicationSource
 from support.services.visibility import StaffRole
+from tests.integration.test_applications_service import with_consent
 
 pytestmark = pytest.mark.django_db
 
@@ -47,7 +48,7 @@ def site_app(**over: Any) -> Application:
         "contact_phone": "+7 900 123-45-67",
         "contact_email": "anna@example.test",
     }
-    return create_application(NewApplication(**(fields | over)), None)
+    return create_application(NewApplication(**with_consent(fields | over)), None)
 
 
 def body(**over: Any) -> dict[str, Any]:

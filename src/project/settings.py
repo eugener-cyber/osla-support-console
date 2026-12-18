@@ -174,6 +174,31 @@ QUEUE_FINAL_DAYS = _positive("QUEUE_FINAL_DAYS", 30)
 APPLICATION_SPAM_RETENTION_DAYS = _positive("APPLICATION_SPAM_RETENTION_DAYS", 30)
 APPLICATION_REJECTED_RETENTION_DAYS = _positive("APPLICATION_REJECTED_RETENTION_DAYS", 365)
 APPLICATION_EMAIL_ENABLED = _flag("APPLICATION_EMAIL_ENABLED", default=True)
+
+
+MAX_SITE_TOKENS = 2
+
+
+def _site_tokens(name: str) -> tuple[str, ...]:
+    """Сервисные токены сервера сайта (ADR-0015): до двух, чтобы менять токен без простоя.
+
+    Пусто — приём заявок с сайта выключен. Слабый или повторённый токен останавливает запуск.
+    """
+    raw = os.environ.get(name, "").strip()
+    tokens = tuple(token.strip() for token in raw.split(",")) if raw else ()
+    if len(tokens) > MAX_SITE_TOKENS:
+        raise ImproperlyConfigured(f"{name}: не больше {MAX_SITE_TOKENS} токенов")
+    if len(set(tokens)) != len(tokens):
+        raise ImproperlyConfigured(f"{name}: токены не должны повторяться")
+    for token in tokens:
+        if len(token) < MIN_SECRET_KEY_LENGTH or any(char.isspace() for char in token):
+            raise ImproperlyConfigured(
+                f"{name}: токен — не короче {MIN_SECRET_KEY_LENGTH} символов, без пробелов"
+            )
+    return tokens
+
+
+SITE_INTAKE_TOKENS = _site_tokens("SITE_INTAKE_TOKENS")
 CONSOLE_PUBLIC_URL = os.environ.get("CONSOLE_PUBLIC_URL", "").strip().rstrip("/")
 
 # Сессия консоли: кука только для HTTP, по HTTPS, без отправки с чужих сайтов (ADR-0002).

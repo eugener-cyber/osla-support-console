@@ -556,7 +556,7 @@ describe('консоль на настоящем API', () => {
       firstContactDueAt: null, firstContactAt: null, overdue: false, innElsewhere: 'Борис',
       companyMatch: true, companyId: null, channel: 'site', contactName: 'Иванова',
       contactPhone: '+7 900', contactEmail: '', services: '', rejectReason: null,
-      duplicateOf: null, closedAt: null, company: null, events: [],
+      duplicateOf: null, closedAt: null, company: null, consent: null, events: [],
     }; // prettier-ignore
     const LINKED = { ...APP, status: 'linked', company: { id: 'c9', name: 'ООО «Мост»' } };
     serve({
