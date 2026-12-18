@@ -34,6 +34,7 @@ function seed(): ApplicationCard[] {
     companyMatch: false,
     companyId: null,
     company: null,
+    consent: { version: '2026-12', at: '2026-12-15T06:59:00Z' },
   };
   return [
     {
@@ -292,6 +293,7 @@ export function createApplication(data: NewApplication): ApplicationCard {
     companyMatch: false,
     companyId: null,
     company: null,
+    consent: null,
     events: [
       { kind: 'created', at: receivedAt, staff: ANNA, channel: null, text: null, details: {} },
     ],

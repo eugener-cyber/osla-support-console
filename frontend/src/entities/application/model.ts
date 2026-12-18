@@ -97,6 +97,8 @@ export interface ApplicationCard extends ApplicationItem {
   duplicateOf: number | null;
   closedAt: string | null;
   company: { id: string; name: string } | null;
+  /** Согласие на обработку данных, переданное сервером сайта; у ручной заявки — null. */
+  consent: { version: string; at: string } | null;
   events: ApplicationEvent[];
 }
 

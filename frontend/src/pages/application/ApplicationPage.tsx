@@ -265,6 +265,14 @@ export function ApplicationPage() {
             </dd>
             <dt>Ответственный</dt>
             <dd>{app.assignee?.fullName ?? 'не назначена — очередь руководителя'}</dd>
+            {app.consent !== null && (
+              <>
+                <dt>Согласие на обработку данных</dt>
+                <dd>
+                  версия {app.consent.version}, {dateTime.format(new Date(app.consent.at))}
+                </dd>
+              </>
+            )}
           </dl>
           <h2>Журнал</h2>
           <Journal app={app} />
