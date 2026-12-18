@@ -18,14 +18,17 @@ from typing import Final
 from uuid import UUID
 
 from celery import shared_task
+from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
-from support.models import ContactEntry, TicketMessage
+from support.models import Application, ContactEntry, StaffMember, TicketMessage
 from support.notifications.gateway import (
     NotificationsGateway,
     NotificationsRejected,
     NotificationsUnavailable,
 )
+from support.services.applications import OPEN_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -109,3 +112,60 @@ def notify_after_commit(kind: Kind, object_id: UUID) -> None:
         send_email.delay(kind.value, str(object_id))
 
     transaction.on_commit(enqueue)
+
+
+# --- Письмо аккаунт-менеджеру о назначенной заявке (ADR-0015, #111) ---
+
+CHANNELS: Final = {"site": "сайт", "phone": "звонок", "email": "письмо", "other": "другое"}
+
+
+def application_notice(app: Application, console_url: str) -> tuple[str, str]:
+    """Тема и текст письма АМ: номер, канал, срок первого контакта, ссылка.
+
+    Организации, ИНН и контактов нет: название ИП и ИНН — тоже персональные данные, а почта
+    сотрудника — внешний канал.
+    """
+    if app.first_contact_due_at is None:
+        due = "срок первого контакта не рассчитан (нет производственного календаря)"
+    else:
+        local = timezone.localtime(app.first_contact_due_at, settings.SUPPORT_SCHEDULE.timezone)
+        due = f"первый контакт — до {local:%d.%m.%Y %H:%M} МСК"
+    lines = [
+        f"Вам назначена заявка №{app.number} (канал: {CHANNELS.get(app.source, app.source)}).",
+        due[0].upper() + due[1:] + ".",
+    ]
+    if console_url:
+        lines.append(f"Открыть: {console_url}/applications/{app.id}")
+    return f"Заявка №{app.number} в консоли OSLA", "\n".join(lines)
+
+
+@shared_task(**RETRY)  # type: ignore[untyped-decorator]  # у celery нет типов
+def send_application_notice(application_id: str, staff_id: str) -> None:
+    """Письмо ответственному АМ на его адрес в домене организации (``yandex_login``).
+
+    Выключатель ``APPLICATION_EMAIL_ENABLED`` читается при отправке: выключенный не шлёт и уже
+    поставленные письма. Не шлём, если заявку закрыли или переназначили, пока письмо ждало
+    очереди. В лог — только номер заявки, id сотрудника и класс ошибки: текст ответа
+    NOTIFICATIONS может содержать адрес.
+    """
+    if not settings.APPLICATION_EMAIL_ENABLED:
+        return
+    app = Application.objects.filter(pk=application_id).first()
+    if app is None or str(app.assignee_id) != staff_id or app.status not in OPEN_STATUSES:
+        return
+    staff = StaffMember.objects.get(pk=staff_id)
+    title, text = application_notice(app, settings.CONSOLE_PUBLIC_URL)
+    try:
+        NotificationsGateway().email(staff.yandex_login, title, text)
+    except NotificationsRejected as error:
+        logger.error(
+            "NOTIFICATIONS отклонил письмо о заявке №%s сотруднику %s: %s",
+            app.number,
+            staff_id,
+            type(error).__name__,
+        )
+
+
+def notify_assignee_after_commit(application_id: UUID, staff_id: UUID) -> None:
+    """После фиксации транзакции поставить письмо ответственному (откат — письма нет)."""
+    transaction.on_commit(lambda: send_application_notice.delay(str(application_id), str(staff_id)))
