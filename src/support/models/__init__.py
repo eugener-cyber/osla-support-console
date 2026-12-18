@@ -1,5 +1,6 @@
 """Модели консоли поддержки."""
 
+from support.models.applications import Application, ApplicationEvent
 from support.models.audit import AuditAction, AuditEntry
 from support.models.calendar import CalendarDayCopy, CalendarYear
 from support.models.contacts import ContactEntry
@@ -16,6 +17,8 @@ from support.models.staff import (
 from support.models.tickets import Ticket, TicketMessage
 
 __all__ = (
+    "Application",
+    "ApplicationEvent",
     "AuditAction",
     "AuditEntry",
     "CalendarDayCopy",
