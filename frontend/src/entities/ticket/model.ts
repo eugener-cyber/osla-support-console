@@ -93,7 +93,19 @@ export interface Ticket extends TicketQueueItem {
 
 export interface TicketQueueQuery {
   status?: TicketStatus | undefined;
+  /** Сколько первых обращений очереди отдать: по умолчанию 50, не больше QUEUE_MAX_LIMIT. */
+  limit?: number | undefined;
 }
+
+/** Страница очереди: первые обращения и сколько всего подходит под фильтр. */
+export interface TicketQueuePage {
+  count: number;
+  results: TicketQueueItem[];
+}
+
+/** Размер страницы и потолок сервера (support/api/tickets.py, QueuePagination). */
+export const QUEUE_PAGE = 50;
+export const QUEUE_MAX_LIMIT = 200;
 
 /** Статусы, которые завершают работу с обращением: для них причина обязательна. */
 export const FINAL_STATUSES: ReadonlySet<TicketStatus> = new Set(['resolved', 'closed']);

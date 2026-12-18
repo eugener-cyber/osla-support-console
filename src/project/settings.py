@@ -166,6 +166,9 @@ FUNNEL_ACTIVE_USERS = _positive("FUNNEL_ACTIVE_USERS", 3)
 FUNNEL_ACTIVE_WINDOW_DAYS = _positive("FUNNEL_ACTIVE_WINDOW_DAYS", 7)
 FUNNEL_REGULAR_WEEKS = _positive("FUNNEL_REGULAR_WEEKS", 3)
 
+# Очередь обращений (#68): решённые и закрытые за последние N дней видны без фильтра статуса.
+QUEUE_FINAL_DAYS = _positive("QUEUE_FINAL_DAYS", 30)
+
 # Сессия консоли: кука только для HTTP, по HTTPS, без отправки с чужих сайтов (ADR-0002).
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_NAME = "osla_console_session"
