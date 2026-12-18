@@ -376,7 +376,7 @@ describe('консоль на настоящем API', () => {
   it.each([
     ['auditor', '/admin'],
     ['admin', '/admin'],
-    ['engineer', '/portfolio'],
+    ['engineer', '/tickets'],
   ])('с корня %s попадает в %s', async (role, path) => {
     serve({ 'GET /api/v1/me/': { body: { ...ME, role } } });
     const { router } = renderAt('/');

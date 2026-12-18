@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate } from 'react-router';
 
 import { useGetMeQuery } from '../api/consoleApi';
-import { roleLabel, section, sectionsFor, type SectionKey } from './access';
+import { homeFor, roleLabel, section, type SectionKey } from './access';
 
 function useMe() {
   const { data: me, isError } = useGetMeQuery(undefined);
@@ -33,7 +33,7 @@ export function RoleGate({ section: key, children }: { section: SectionKey; chil
   return children;
 }
 
-/** С корня — в первый доступный раздел. */
+/** С корня — в стартовый раздел роли (`homeFor`): у инженера «Обращения», у остальных первый доступный. */
 export function HomeRedirect() {
   const me = useMe();
   if (me.state === 'loading') {
@@ -42,7 +42,7 @@ export function HomeRedirect() {
   if (me.state === 'error') {
     return <p role="alert">Не удалось загрузить данные сотрудника.</p>;
   }
-  const [first] = sectionsFor(me.me.role);
+  const first = homeFor(me.me.role);
   if (first === undefined) {
     return <p role="alert">Для вашей роли в консоли нет доступных разделов.</p>;
   }

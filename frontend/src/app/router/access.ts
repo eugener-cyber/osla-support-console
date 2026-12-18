@@ -43,6 +43,18 @@ export function sectionsFor(role: Role) {
   return SECTIONS.filter((section) => (section.roles as readonly Role[]).includes(role));
 }
 
+/**
+ * Стартовый раздел роли, если это не первый раздел меню. Инженер (L3) работает с обращениями
+ * эскалаций, поэтому после входа сразу попадает в «Обращения» (решение Архитектора 18.12.2026).
+ */
+export const HOME: Partial<Record<Role, SectionKey>> = { engineer: 'tickets' };
+
+/** Куда вести с корня: стартовый раздел роли, если он ей доступен, иначе первый доступный. */
+export function homeFor(role: Role) {
+  const allowed = sectionsFor(role);
+  return allowed.find((item) => item.key === HOME[role]) ?? allowed[0];
+}
+
 type Section = (typeof SECTIONS)[number];
 
 const BY_KEY = Object.fromEntries(SECTIONS.map((item) => [item.key, item])) as Record<
