@@ -33,7 +33,9 @@ import type {
   AssignRequest,
   AssignResult,
   CompanyAssignment,
+  NewSubstitution,
   Person,
+  Substitution,
 } from '../../entities/staffing/model';
 import type {
   Ticket,
@@ -142,6 +144,7 @@ export const consoleApi = createApi({
     'Contacts',
     'Portfolio',
     'Staff',
+    'Substitutions',
     'Ticket',
     'TicketQueue',
   ],
@@ -328,6 +331,27 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: ['Assignments', 'Portfolio', 'Company', 'Ticket', 'TicketQueue'],
     }),
+    getSubstitutions: build.query<Substitution[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getSubstitutions(),
+        () => 'substitutions/',
+      ),
+      providesTags: ['Substitutions'],
+    }),
+    createSubstitution: build.mutation<Substitution, NewSubstitution>({
+      queryFn: endpoint(
+        (backend, data) => backend.createSubstitution(data),
+        (body) => ({ url: 'substitutions/', method: 'POST', body }),
+      ),
+      invalidatesTags: ['Substitutions'],
+    }),
+    endSubstitution: build.mutation<Substitution, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.endSubstitution(id),
+        (id) => ({ url: `substitutions/${id}/end/`, method: 'POST' }),
+      ),
+      invalidatesTags: ['Substitutions'],
+    }),
     getApplications: build.query<ApplicationItem[], ApplicationsFilter>({
       queryFn: endpoint(
         (backend, status) => backend.getApplications(status),
@@ -453,6 +477,9 @@ export const {
   useSetStaffBlockedMutation,
   useUpdateStaffMutation,
   useAssignCompanyMutation,
+  useCreateSubstitutionMutation,
+  useEndSubstitutionMutation,
   useGetAssignmentsQuery,
   useGetManagersQuery,
+  useGetSubstitutionsQuery,
 } = consoleApi;

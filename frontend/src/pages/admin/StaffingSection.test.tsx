@@ -23,6 +23,12 @@ function row(table: HTMLElement, text: string) {
   return found;
 }
 
+/** Поле datetime-local по Москве через N дней от сейчас. */
+function moscowIn(days: number): string {
+  const shifted = new Date(Date.now() + days * 86_400_000 + 3 * 3_600_000);
+  return shifted.toISOString().slice(0, 16);
+}
+
 beforeEach(() => {
   resetStaffing();
   setOperatorLevel('lead');
@@ -50,7 +56,7 @@ describe('администрирование руководителя: закр�
     const beta = row(table, 'ООО «Бета»');
     await user.selectOptions(within(beta).getByLabelText('Закрепить за'), 'am3');
     await user.click(within(beta).getByRole('button', { name: 'Закрепить' }));
-    expect(await within(beta).findByRole('status')).toHaveTextContent('Передано обращений: 0');
+    expect(await within(beta).findByRole('status')).toHaveTextContent('Закреплено');
     await waitFor(() => {
       expect(row(table, 'ООО «Бета»')).toHaveTextContent('Вера Ким');
     });
@@ -72,10 +78,56 @@ describe('администрирование руководителя: закр�
       name: 'Нажмите ещё раз: открытые обращения перейдут новому',
     });
     await user.click(confirm);
-    expect(await within(alpha).findByRole('status')).toHaveTextContent('Передано обращений: 2');
+    expect(await within(alpha).findByRole('status')).toHaveTextContent('Обращений перешло: 2');
     await waitFor(() => {
       expect(row(table, 'ООО «Альфа»')).toHaveTextContent('Борис Петров');
     });
+  });
+});
+
+describe('администрирование руководителя: замещения', () => {
+  async function openTab() {
+    const user = userEvent.setup();
+    renderAdmin();
+    await user.click(await screen.findByRole('button', { name: 'Замещения' }));
+    const section = screen.getByRole('region', { name: 'Замещения' });
+    const form = within(section).getByRole('form', { name: 'Новое замещение' });
+    return { user, section, form };
+  }
+
+  async function fill(
+    user: ReturnType<typeof userEvent.setup>,
+    form: HTMLElement,
+    [absent, substitute, from, to]: [string, string, number, number],
+  ) {
+    await waitFor(() => {
+      expect(within(form).getAllByRole('option', { name: 'Анна Смирнова' })).toHaveLength(2);
+    });
+    await user.selectOptions(within(form).getByLabelText('Отсутствует'), absent);
+    await user.selectOptions(within(form).getByLabelText('Замещает'), substitute);
+    await user.type(within(form).getByLabelText('С (МСК)'), moscowIn(from));
+    await user.type(within(form).getByLabelText('По (МСК)'), moscowIn(to));
+    await user.click(within(form).getByRole('button', { name: 'Назначить' }));
+  }
+
+  it('назначает будущее замещение и отменяет его вторым нажатием', async () => {
+    const { user, section, form } = await openTab();
+    expect(await within(section).findByText('Идущих и будущих замещений нет.')).toBeVisible();
+    await fill(user, form, ['am1', 'am2', 1, 3]);
+    const table = await within(section).findByRole('table');
+    expect(row(table, 'Анна Смирнова')).toHaveTextContent('Борис Петров');
+
+    await user.click(within(table).getByRole('button', { name: 'Отменить' }));
+    await user.click(within(table).getByRole('button', { name: 'Нажмите ещё раз: отменить' }));
+    expect(await within(section).findByText('Идущих и будущих замещений нет.')).toBeVisible();
+  });
+
+  it('показывает отказ сервера: отсутствующий сам замещает другого', async () => {
+    const { user, section, form } = await openTab();
+    await fill(user, form, ['am1', 'am2', 1, 3]);
+    await within(section).findByRole('table');
+    await fill(user, form, ['am2', 'am3', 2, 4]);
+    expect(await within(form).findByRole('alert')).toHaveTextContent('сам замещает другого');
   });
 });
 

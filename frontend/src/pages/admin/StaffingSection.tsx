@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { type SyntheticEvent, useState } from 'react';
 
 import {
   useAssignCompanyMutation,
+  useCreateSubstitutionMutation,
+  useEndSubstitutionMutation,
   useGetAssignmentsQuery,
   useGetManagersQuery,
+  useGetSubstitutionsQuery,
 } from '../../app/api/consoleApi';
-import type { CompanyAssignment, Person } from '../../entities/staffing/model';
-import { dateTime } from '../../shared/lib/format';
+import type { CompanyAssignment, Person, Substitution } from '../../entities/staffing/model';
+import { dateTime, fromMoscowInput } from '../../shared/lib/format';
 import styles from '../portfolio/PortfolioPage.module.scss';
 import panel from '../ticket/TicketPage.module.scss';
 import { failure, SERVER_DOWN } from './failure';
@@ -47,7 +50,8 @@ function ManagerSelect({
  * нажатием: открытые обращения прежнего АМ переходят новому (решение Архитектора 20.12.2026).
  */
 function AssignCell({ row, managers }: { row: CompanyAssignment; managers: Person[] }) {
-  const [assign, { isLoading, error, data, reset }] = useAssignCompanyMutation();
+  const [assign, { isLoading, error, reset }] = useAssignCompanyMutation();
+  const [notice, setNotice] = useState('');
   const [operator, setOperator] = useState('');
   const [confirming, setConfirming] = useState(false);
   const choices = managers.filter((person) => person.id !== row.operator?.id);
@@ -59,9 +63,16 @@ function AssignCell({ row, managers }: { row: CompanyAssignment; managers: Perso
       return;
     }
     setConfirming(false);
+    // Текст — на момент отправки: после обновления списка компания уже не свободна (ревью #132).
+    const wasTransfer = transfer;
     void assign({ company: row.companyId, operator }).then((result) => {
-      if ('data' in result) {
+      if (result.data !== undefined) {
         setOperator('');
+        setNotice(
+          wasTransfer
+            ? `Передано. Обращений перешло: ${String(result.data.movedTickets)}`
+            : 'Закреплено',
+        );
       }
     });
   }
@@ -75,6 +86,7 @@ function AssignCell({ row, managers }: { row: CompanyAssignment; managers: Perso
         onChange={(id) => {
           setOperator(id);
           setConfirming(false);
+          setNotice('');
           reset();
         }}
       />{' '}
@@ -85,7 +97,7 @@ function AssignCell({ row, managers }: { row: CompanyAssignment; managers: Perso
             ? 'Передать'
             : 'Закрепить'}
       </button>
-      {data && <p role="status">Передано обращений: {data.movedTickets}</p>}
+      {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{failure(error, `Не удалось закрепить: ${SERVER_DOWN}`)}</p>}
     </>
   );
@@ -107,11 +119,11 @@ function AssignmentsTab({ managers }: { managers: Person[] }) {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Компания</th>
-              <th>ИНН</th>
-              <th>Аккаунт-менеджер</th>
-              <th>С</th>
-              <th>Действие</th>
+              <th scope="col">Компания</th>
+              <th scope="col">ИНН</th>
+              <th scope="col">Аккаунт-менеджер</th>
+              <th scope="col">С</th>
+              <th scope="col">Действие</th>
             </tr>
           </thead>
           <tbody>
@@ -133,8 +145,187 @@ function AssignmentsTab({ managers }: { managers: Person[] }) {
   );
 }
 
-/** Раздел руководителя: закрепления компаний (#21, часть 2; #128). */
+/** Новое замещение: время по Москве, как все даты консоли; не задним числом. */
+function NewSubstitutionForm({ managers }: { managers: Person[] }) {
+  const [create, { isLoading, error, reset }] = useCreateSubstitutionMutation();
+  const [form, setForm] = useState({ absent: '', substitute: '', startsAt: '', endsAt: '' });
+  const ready = Object.values(form).every((value) => value !== '');
+
+  function change(field: keyof typeof form, value: string) {
+    setForm({ ...form, [field]: value });
+    reset();
+  }
+
+  async function submit(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = await create({
+      absent: form.absent,
+      substitute: form.substitute,
+      startsAt: fromMoscowInput(form.startsAt).toISOString(),
+      endsAt: fromMoscowInput(form.endsAt).toISOString(),
+    });
+    if ('data' in result) {
+      setForm({ absent: '', substitute: '', startsAt: '', endsAt: '' });
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(event) => void submit(event)}
+      className={panel.panel}
+      aria-label="Новое замещение"
+    >
+      <h3>Новое замещение</h3>
+      <ManagerSelect
+        label="Отсутствует"
+        managers={managers}
+        value={form.absent}
+        onChange={(id) => {
+          change('absent', id);
+        }}
+      />{' '}
+      <ManagerSelect
+        label="Замещает"
+        managers={managers}
+        value={form.substitute}
+        onChange={(id) => {
+          change('substitute', id);
+        }}
+      />{' '}
+      <label>
+        С (МСК){' '}
+        <input
+          type="datetime-local"
+          value={form.startsAt}
+          onChange={(e) => {
+            change('startsAt', e.target.value);
+          }}
+        />
+      </label>{' '}
+      <label>
+        По (МСК){' '}
+        <input
+          type="datetime-local"
+          value={form.endsAt}
+          onChange={(e) => {
+            change('endsAt', e.target.value);
+          }}
+        />
+      </label>{' '}
+      <button type="submit" disabled={isLoading || !ready}>
+        Назначить
+      </button>
+      {error && (
+        <p role="alert">{failure(error, `Не удалось назначить замещение: ${SERVER_DOWN}`)}</p>
+      )}
+    </form>
+  );
+}
+
+/** Идущее завершается сейчас, будущее отменяется — вторым нажатием. */
+function EndButton({ row }: { row: Substitution }) {
+  const [end, { isLoading, error }] = useEndSubstitutionMutation();
+  const [confirming, setConfirming] = useState(false);
+  // Идёт ли замещение — на момент показа строки; окончательно решает сервер.
+  const [running] = useState(() => Date.parse(row.startsAt) < Date.now());
+  const action = running ? 'Завершить' : 'Отменить';
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={isLoading}
+        onClick={() => {
+          if (confirming) {
+            setConfirming(false);
+            void end(row.id);
+          } else {
+            setConfirming(true);
+          }
+        }}
+      >
+        {confirming ? `Нажмите ещё раз: ${action.toLowerCase()}` : action}
+      </button>
+      {error && <p role="alert">{failure(error, `Не удалось: ${SERVER_DOWN}`)}</p>}
+    </>
+  );
+}
+
+function SubstitutionsTab({ managers }: { managers: Person[] }) {
+  const { data, isLoading, isError, error } = useGetSubstitutionsQuery(undefined);
+
+  return (
+    <section aria-label="Замещения">
+      <NewSubstitutionForm managers={managers} />
+      {isLoading && <p>Загрузка…</p>}
+      {isError && (
+        <p role="alert">{failure(error, `Не удалось загрузить замещения: ${SERVER_DOWN}`)}</p>
+      )}
+      {data?.length === 0 && <p>Идущих и будущих замещений нет.</p>}
+      {data && data.length > 0 && (
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th scope="col">Отсутствует</th>
+              <th scope="col">Замещает</th>
+              <th scope="col">С</th>
+              <th scope="col">По</th>
+              <th scope="col">Действие</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((row) => (
+              <tr key={row.id}>
+                <td>{row.absent.fullName}</td>
+                <td>{row.substitute.fullName}</td>
+                <td>{dateTime.format(new Date(row.startsAt))}</td>
+                <td>{dateTime.format(new Date(row.endsAt))}</td>
+                <td>
+                  <EndButton row={row} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+type Tab = 'assignments' | 'substitutions';
+
+/** Раздел руководителя: закрепления компаний и замещения (#21, часть 2; #128). */
 export function StaffingSection() {
+  const [tab, setTab] = useState<Tab>('assignments');
   const { data: managers = [] } = useGetManagersQuery(undefined);
-  return <AssignmentsTab managers={managers} />;
+
+  return (
+    <>
+      <div role="group" aria-label="Раздел">
+        <button
+          type="button"
+          aria-pressed={tab === 'assignments'}
+          onClick={() => {
+            setTab('assignments');
+          }}
+        >
+          Закрепления
+        </button>{' '}
+        <button
+          type="button"
+          aria-pressed={tab === 'substitutions'}
+          onClick={() => {
+            setTab('substitutions');
+          }}
+        >
+          Замещения
+        </button>
+      </div>
+      {tab === 'assignments' ? (
+        <AssignmentsTab managers={managers} />
+      ) : (
+        <SubstitutionsTab managers={managers} />
+      )}
+    </>
+  );
 }

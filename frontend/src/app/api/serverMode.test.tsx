@@ -736,16 +736,19 @@ describe('консоль на настоящем API', () => {
     );
   });
 
-  it('закрепления руководителя: список и передача с телом запроса', async () => {
+  it('закрепления и замещения руководителя: пути, тела и тексты отказов', async () => {
     const LEAD = { ...ME, role: 'lead' };
     const ANNA = { id: 'a-1', fullName: 'Анна' };
     const BORIS = { id: 'b-1', fullName: 'Борис' };
     const ALPHA = { companyId: 'c-1', name: 'Альфа', inn: null, operator: ANNA,
                     since: '2026-12-01T09:00:00Z' }; // prettier-ignore
+    const SUB = { id: 'sb-1', absent: ANNA, substitute: BORIS, startsAt: '2027-01-10T06:00:00Z',
+                  endsAt: '2027-01-20T06:00:00Z' }; // prettier-ignore
     const base = {
       'GET /api/v1/me/': { body: LEAD },
       'GET /api/v1/staffing/managers/': { body: [ANNA, BORIS] },
       'GET /api/v1/assignments/': { body: [ALPHA] },
+      'GET /api/v1/substitutions/': { body: [SUB] },
     };
     serve({
       ...base,
@@ -768,13 +771,60 @@ describe('консоль на настоящем API', () => {
       }),
     );
     expect(await within(assignments).findByRole('status')).toHaveTextContent(
-      'Передано обращений: 3',
+      'Обращений перешло: 3',
     );
     expect(calls.find((call) => call.method === 'POST')).toEqual({
       url: '/api/v1/assignments/',
       method: 'POST',
       csrf: 'tok+1',
       body: { company: 'c-1', operator: 'b-1' },
+    });
+
+    // Сервер присылает detail и строкой, и списком (ошибка модели, ревью #130).
+    serve({
+      ...base,
+      'POST /api/v1/substitutions/': {
+        status: 400,
+        body: { detail: ['Замещающий сам отсутствует в эти даты'] },
+      },
+      'POST /api/v1/substitutions/sb-1/end/': { body: SUB },
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Замещения' }));
+    const substitutions = screen.getByRole('region', { name: 'Замещения' });
+    const form = within(substitutions).getByRole('form', { name: 'Новое замещение' });
+    await userEvent.selectOptions(within(form).getByLabelText('Отсутствует'), 'b-1');
+    await userEvent.selectOptions(within(form).getByLabelText('Замещает'), 'a-1');
+    fireEvent.change(within(form).getByLabelText('С (МСК)'), {
+      target: { value: '2027-01-12T09:00' },
+    });
+    fireEvent.change(within(form).getByLabelText('По (МСК)'), {
+      target: { value: '2027-01-15T18:00' },
+    });
+    await userEvent.click(within(form).getByRole('button', { name: 'Назначить' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'Замещающий сам отсутствует в эти даты',
+    );
+    expect(calls.find((call) => call.method === 'POST')).toEqual({
+      url: '/api/v1/substitutions/',
+      method: 'POST',
+      csrf: 'tok+1',
+      body: {
+        absent: 'b-1',
+        substitute: 'a-1',
+        startsAt: '2027-01-12T06:00:00.000Z', // 09:00 МСК при любом поясе браузера
+        endsAt: '2027-01-15T15:00:00.000Z',
+      },
+    });
+
+    const table = await within(substitutions).findByRole('table');
+    await userEvent.click(within(table).getByRole('button', { name: 'Отменить' }));
+    await userEvent.click(within(table).getByRole('button', { name: 'Нажмите ещё раз: отменить' }));
+    await waitFor(() => {
+      expect(calls.some((call) => call.url === '/api/v1/substitutions/sb-1/end/')).toBe(true);
+    });
+    expect(calls.find((call) => call.url === '/api/v1/substitutions/sb-1/end/')).toMatchObject({
+      method: 'POST',
+      body: null,
     });
   });
 
