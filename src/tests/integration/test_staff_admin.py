@@ -77,7 +77,9 @@ def test_name_that_only_starts_the_same_is_not_a_duplicate(admin: StaffMember) -
     assert ops.create_staff(admin, "Аннабель", "annabel@osla.example", "operator").pk
 
 
-@pytest.mark.parametrize("login", ["anna", "anna@", "@osla.example", "an na@osla.example", " "])
+@pytest.mark.parametrize(
+    "login", ["anna", "anna@", "@osla.example", "an na@osla.example", " ", "anna@b@osla.example"]
+)
 def test_login_needs_name_and_domain(admin: StaffMember, login: str) -> None:
     with pytest.raises(ops.StaffRuleError, match="имя@домен"):
         ops.create_staff(admin, "Анна", login, "operator")

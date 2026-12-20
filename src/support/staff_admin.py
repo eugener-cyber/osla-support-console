@@ -84,7 +84,7 @@ def _login(value: str, *, exclude: UUID | None = None) -> str:
         login = Login.parse(cleaned)
     except ValueError:
         raise StaffRuleError("Логин — адрес в домене организации: имя@домен") from None
-    if login.domain is None or " " in cleaned:
+    if login.domain is None or "@" in login.domain or " " in cleaned:
         raise StaffRuleError("Логин — адрес в домене организации: имя@домен")
     taken = StaffMember.objects.filter(
         Q(yandex_login__iexact=login.name) | Q(yandex_login__istartswith=f"{login.name}@")
