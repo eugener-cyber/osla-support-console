@@ -50,6 +50,7 @@ export {
   reassignApplication,
 } from './applications';
 export { createStaff, getStaff, setStaffBlocked, updateStaff } from './staff';
+export { checkAuditChain, getAuditView } from './audit';
 export {
   assignCompany,
   createSubstitution,
