@@ -17,15 +17,25 @@ function Source({ hours }: { hours: WorkHours }) {
   );
 }
 
-function HoursForm({ hours }: { hours: WorkHours }) {
+function HoursForm({
+  hours,
+  onSaved,
+  onEdit,
+}: {
+  hours: WorkHours;
+  onSaved: () => void;
+  onEdit: () => void;
+}) {
   const [start, setStart] = useState(hours.dayStart);
   const [end, setEnd] = useState(hours.dayEnd);
-  const [change, { isLoading, error, isSuccess, reset }] = useChangeWorkHoursMutation();
+  const [change, { isLoading, error, reset }] = useChangeWorkHoursMutation();
   const unchanged = start === hours.dayStart && end === hours.dayEnd;
 
   function submit(event: SyntheticEvent) {
     event.preventDefault();
-    void change({ dayStart: start, dayEnd: end });
+    void change({ dayStart: start, dayEnd: end })
+      .unwrap()
+      .then(onSaved, () => undefined);
   }
 
   return (
@@ -38,6 +48,7 @@ function HoursForm({ hours }: { hours: WorkHours }) {
           value={start}
           onChange={(e) => {
             reset();
+            onEdit();
             setStart(e.target.value);
           }}
         />
@@ -50,6 +61,7 @@ function HoursForm({ hours }: { hours: WorkHours }) {
           value={end}
           onChange={(e) => {
             reset();
+            onEdit();
             setEnd(e.target.value);
           }}
         />
@@ -61,7 +73,6 @@ function HoursForm({ hours }: { hours: WorkHours }) {
         Новые часы применяются к обращениям и заявкам, поступившим после сохранения. Сроки уже
         поступивших не меняются.
       </p>
-      {isSuccess && <p role="status">Сохранено.</p>}
       {error && <p role="alert">{failure(error, `Не удалось сохранить часы: ${SERVER_DOWN}`)}</p>}
     </form>
   );
@@ -73,6 +84,8 @@ function HoursForm({ hours }: { hours: WorkHours }) {
  */
 export function WorkHoursSection() {
   const { data, isError, error } = useGetWorkHoursQuery(undefined);
+  // Подтверждение живёт в разделе: форма после сохранения пересоздаётся по новым часам (#159).
+  const [saved, setSaved] = useState(false);
 
   return (
     <section aria-label="Рабочие часы службы">
@@ -85,7 +98,17 @@ export function WorkHoursSection() {
             производственного календаря.
           </p>
           <Source hours={data} />
-          <HoursForm key={`${data.dayStart}-${data.dayEnd}`} hours={data} />
+          <HoursForm
+            key={`${data.dayStart}-${data.dayEnd}`}
+            hours={data}
+            onSaved={() => {
+              setSaved(true);
+            }}
+            onEdit={() => {
+              setSaved(false);
+            }}
+          />
+          {saved && <p role="status">Сохранено.</p>}
         </>
       )}
     </section>
