@@ -22,7 +22,6 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from django.conf import settings
 from django.db.models import Count, Min, Q
 
 from support.applications import waiting_contact
@@ -44,6 +43,7 @@ from support.scope import application_filter, scope_for
 from support.services.applications import OPEN_STATUSES, ApplicationStatus
 from support.services.business_time import (
     CalendarGapError,
+    WorkSchedule,
     deadline,
     elapsed_working_minutes,
 )
@@ -59,6 +59,7 @@ from support.services.dashboard import (
 from support.services.funnel import DEFAULT_THRESHOLDS, Signal, Stage, stuck_episodes
 from support.services.tickets import FINAL_STATUSES, TicketType
 from support.services.visibility import StaffRole
+from support.work_hours import current_schedule
 
 _FINAL = [status.value for status in FINAL_STATUSES]
 # Спам и дубли не входят в показатели (ADR-0015), по текущему статусу.
@@ -141,9 +142,12 @@ def _empty_row(member: StaffMember) -> dict[str, Any]:
 
 
 def _ticket_metrics(
-    row: dict[str, Any], tickets: list[_TicketFacts], period: Period, calendar: StoredCalendar
+    row: dict[str, Any],
+    tickets: list[_TicketFacts],
+    period: Period,
+    schedule: WorkSchedule,
+    calendar: StoredCalendar,
 ) -> None:
-    schedule = settings.SUPPORT_SCHEDULE
     minutes = []
     for ticket in tickets:
         resolved = ticket.resolved_at in period
@@ -172,9 +176,9 @@ def _company_metrics(
     rows: dict[UUID, dict[str, Any]],
     spans: list[AssignmentSpan],
     period: Period,
+    schedule: WorkSchedule,
     calendar: StoredCalendar,
 ) -> None:
-    schedule = settings.SUPPORT_SCHEDULE
     companies = ClientCompany.objects.filter(
         pk__in={span.company_id for span in spans}, removed_at=None
     )
@@ -291,6 +295,7 @@ def _application_metrics(rows: dict[UUID, dict[str, Any]], period: Period) -> No
 def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str, Any]]:
     rows = {member.pk: _empty_row(member) for member in members}
     calendar = StoredCalendar()  # один на расчёт: годы календаря читаются один раз
+    schedule = current_schedule()  # история часов — тоже один раз (#139)
     spans = _spans(Q(operator__in=rows))
     current = ClientCompany.objects.filter(removed_at=None).values_list("pk", flat=True)
     live = set(current.filter(pk__in={span.company_id for span in spans}))
@@ -310,7 +315,7 @@ def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str,
     for ticket in tickets:
         by_assignee[ticket.assignee_id].append(ticket)
     for operator_id, row in rows.items():
-        _ticket_metrics(row, by_assignee[operator_id], period, calendar)
+        _ticket_metrics(row, by_assignee[operator_id], period, schedule, calendar)
     escalations = (
         Escalation.objects.filter(
             opened_by__in=rows, opened_at__gt=period.since, opened_at__lte=period.now
@@ -320,7 +325,7 @@ def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str,
     )
     for operator_id, count in escalations:
         rows[operator_id]["escalated"] = count
-    _company_metrics(rows, spans, period, calendar)
+    _company_metrics(rows, spans, period, schedule, calendar)
     _application_metrics(rows, period)
     return sorted(rows.values(), key=lambda row: (row["name"], row["id"]))
 

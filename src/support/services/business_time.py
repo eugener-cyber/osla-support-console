@@ -1,6 +1,7 @@
 """Нормативы в рабочем времени службы поддержки.
 
-Рабочие часы службы задаёт :class:`WorkSchedule` (часовой пояс, начало и конец дня), а какой
+Рабочие часы службы задаёт :class:`WorkSchedule` (часовой пояс, начало и конец дня, история
+изменений часов по датам — :class:`HoursChange`, #139), а какой
 день рабочий и насколько он сокращён — производственный календарь (:class:`ProductionCalendar`).
 Если календарь не знает дату, расчёт останавливается с :class:`CalendarGapError`: подставлять
 обычную неделю нельзя, иначе праздники посчитаются рабочими днями.
@@ -53,19 +54,54 @@ class ProductionCalendar(Protocol):
         ...
 
 
-@dataclass(frozen=True, slots=True)
-class WorkSchedule:
-    """Рабочие часы службы: часовой пояс, начало и конец обычного рабочего дня."""
+def _check_hours(day_start: time, day_end: time) -> None:
+    if day_start.tzinfo is not None or day_end.tzinfo is not None:
+        raise ValueError("day_start, day_end: время без часового пояса, пояс задаёт timezone")
+    if day_end <= day_start:
+        raise ValueError("day_end: конец рабочего дня должен быть позже начала")
 
-    timezone: ZoneInfo
+
+@dataclass(frozen=True, slots=True)
+class HoursChange:
+    """Рабочие часы, действующие с даты ``effective_from`` (весь день, в поясе службы)."""
+
+    effective_from: date
     day_start: time
     day_end: time
 
     def __post_init__(self) -> None:
-        if self.day_start.tzinfo is not None or self.day_end.tzinfo is not None:
-            raise ValueError("day_start, day_end: время без часового пояса, пояс задаёт timezone")
-        if self.day_end <= self.day_start:
-            raise ValueError("day_end: конец рабочего дня должен быть позже начала")
+        _check_hours(self.day_start, self.day_end)
+
+
+@dataclass(frozen=True, slots=True)
+class WorkSchedule:
+    """Рабочие часы службы: часовой пояс, начало и конец обычного рабочего дня.
+
+    ``changes`` — изменения часов по возрастанию даты (#139). День считается по часам
+    последнего изменения не позже этого дня, а до первого изменения — по ``day_start`` и
+    ``day_end``. Так сроки и метрики за прошлые дни не пересчитываются по новым часам
+    (решения Архитектора 20.12.2026); точность — календарный день (ADR-0009).
+    """
+
+    timezone: ZoneInfo
+    day_start: time
+    day_end: time
+    changes: tuple[HoursChange, ...] = ()
+
+    def __post_init__(self) -> None:
+        _check_hours(self.day_start, self.day_end)
+        dates = [change.effective_from for change in self.changes]
+        if dates != sorted(dates):
+            raise ValueError("changes: изменения часов должны идти по возрастанию даты")
+
+    def hours_on(self, day: date) -> tuple[time, time]:
+        """Начало и конец обычного рабочего дня ``day`` с учётом истории изменений."""
+        hours = (self.day_start, self.day_end)
+        for change in self.changes:
+            if change.effective_from > day:
+                break
+            hours = (change.day_start, change.day_end)
+        return hours
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,10 +160,9 @@ class _Clock:
         if not calendar_day.is_working:
             return None
         tz = self._schedule.timezone
-        start = datetime.combine(day, self._schedule.day_start, tz)
-        end = datetime.combine(day, self._schedule.day_end, tz) - timedelta(
-            minutes=calendar_day.shortened_minutes
-        )
+        day_start, day_end = self._schedule.hours_on(day)
+        start = datetime.combine(day, day_start, tz)
+        end = datetime.combine(day, day_end, tz) - timedelta(minutes=calendar_day.shortened_minutes)
         return _Window(start, end) if end > start else None
 
     def windows_from(self, day: date) -> Iterator[_Window]:

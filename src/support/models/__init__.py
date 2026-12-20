@@ -15,6 +15,7 @@ from support.models.staff import (
     Substitution,
 )
 from support.models.tickets import Ticket, TicketMessage
+from support.models.work_hours import WorkHoursChange
 
 __all__ = (
     "Application",
@@ -39,4 +40,5 @@ __all__ = (
     "Substitution",
     "Ticket",
     "TicketMessage",
+    "WorkHoursChange",
 )

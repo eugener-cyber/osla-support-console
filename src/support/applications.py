@@ -58,6 +58,7 @@ from support.services.business_time import (
 from support.services.funnel import CLOCK_SKEW, Stage
 from support.services.tickets import FINAL_STATUSES
 from support.services.visibility import StaffRole
+from support.work_hours import current_schedule
 
 logger = logging.getLogger(__name__)
 
@@ -262,7 +263,7 @@ def _prepare(
         created_by=by,
         first_contact_due_at=_due(
             data.received_at,
-            schedule or settings.SUPPORT_SCHEDULE,
+            schedule or current_schedule(),
             calendar or StoredCalendar(),
         ),
     )

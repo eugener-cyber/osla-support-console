@@ -13,7 +13,6 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -48,6 +47,7 @@ from support.services.tickets import (
     operator_reply_status,
     user_reply_outcome,
 )
+from support.work_hours import current_schedule
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ def due_for(
     schedule: WorkSchedule | None = None, calendar: ProductionCalendar | None = None
 ) -> DueFor:
     """Срок первого ответа по графику службы и копии производственного календаря."""
-    schedule = schedule or settings.SUPPORT_SCHEDULE
+    schedule = schedule or current_schedule()
     calendar = calendar or StoredCalendar()
     return lambda ticket_type, created_at: first_response_due(
         ticket_type, created_at, schedule, calendar
@@ -82,7 +82,7 @@ def open_ticket(
     Нет календаря на нужные даты — обращение всё равно создаётся: срок пустой («не рассчитан»),
     в журнал приложения — номер обращения, без текста и персональных данных.
     """
-    schedule = schedule or settings.SUPPORT_SCHEDULE
+    schedule = schedule or current_schedule()
     calendar = calendar or StoredCalendar()
     with transaction.atomic():
         ticket = Ticket.objects.create(
