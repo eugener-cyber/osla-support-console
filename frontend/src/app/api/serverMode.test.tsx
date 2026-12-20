@@ -230,6 +230,15 @@ const DASHBOARD = {
   ],
 };
 
+const HOURS = {
+  dayStart: '10:00',
+  dayEnd: '19:00',
+  timezone: 'Europe/Moscow',
+  source: 'environment',
+  changedAt: null,
+  changedBy: null,
+};
+
 describe('консоль на настоящем API', () => {
   it('лента приходит с сервера: фильтр, обрезка, сессия без платформы', async () => {
     serve({
@@ -734,11 +743,39 @@ describe('консоль на настоящем API', () => {
         status: 403,
         body: { detail: 'Сотрудниками управляет администратор консоли' },
       },
+      'GET /api/v1/work-hours/': { body: HOURS },
     });
     renderAt('/admin');
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Сотрудниками управляет администратор консоли',
     );
+  });
+
+  it('рабочие часы: путь, тело PUT и текст отказа сервера (#139)', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
+      'GET /api/v1/assignments/': { body: [] },
+      'GET /api/v1/staffing/managers/': { body: [] },
+      'GET /api/v1/substitutions/': { body: [] },
+      'GET /api/v1/work-hours/': { body: HOURS },
+      'PUT /api/v1/work-hours/': {
+        status: 400,
+        body: { detail: ['Время задаётся с шагом 15 минут'] },
+      },
+    });
+    renderAt('/admin');
+    const region = await screen.findByRole('region', { name: 'Рабочие часы службы' });
+    fireEvent.change(await within(region).findByLabelText('С'), { target: { value: '09:10' } });
+    await userEvent.click(within(region).getByRole('button', { name: 'Сохранить' }));
+    expect(await within(region).findByRole('alert')).toHaveTextContent(
+      'Время задаётся с шагом 15 минут',
+    );
+    expect(calls.filter((call) => call.method === 'PUT')).toEqual([
+      expect.objectContaining({
+        url: '/api/v1/work-hours/',
+        body: { dayStart: '09:10', dayEnd: '19:00' },
+      }),
+    ]);
   });
 
   it('закрепления и замещения руководителя: пути, тела и тексты отказов', async () => {

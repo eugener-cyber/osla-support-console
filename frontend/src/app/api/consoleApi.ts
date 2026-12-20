@@ -38,6 +38,7 @@ import type {
   Person,
   Substitution,
 } from '../../entities/staffing/model';
+import type { WorkHours, WorkHoursChange } from '../../entities/workHours/model';
 import type {
   Ticket,
   TicketQueuePage,
@@ -148,6 +149,7 @@ export const consoleApi = createApi({
     'Substitutions',
     'Ticket',
     'TicketQueue',
+    'WorkHours',
   ],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
@@ -347,6 +349,20 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: ['Assignments', 'Portfolio', 'Company', 'Ticket', 'TicketQueue'],
     }),
+    getWorkHours: build.query<WorkHours, undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getWorkHours(),
+        () => 'work-hours/',
+      ),
+      providesTags: ['WorkHours'],
+    }),
+    changeWorkHours: build.mutation<WorkHours, WorkHoursChange>({
+      queryFn: endpoint(
+        (backend, change) => backend.changeWorkHours(change),
+        (body) => ({ url: 'work-hours/', method: 'PUT', body }),
+      ),
+      invalidatesTags: ['WorkHours'],
+    }),
     getSubstitutions: build.query<Substitution[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getSubstitutions(),
@@ -495,6 +511,8 @@ export const {
   useAssignCompanyMutation,
   useCreateSubstitutionMutation,
   useEndSubstitutionMutation,
+  useGetWorkHoursQuery,
+  useChangeWorkHoursMutation,
   useGetAssignmentsQuery,
   useGetManagersQuery,
   useGetSubstitutionsQuery,
