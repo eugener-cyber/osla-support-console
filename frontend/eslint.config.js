@@ -5,7 +5,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage'] },
+  { ignores: ['dist', 'coverage', 'e2e/.out'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   jsxA11y.flatConfigs.recommended,
@@ -18,6 +18,8 @@ export default tseslint.config(
     rules: { ...reactHooks.configs.recommended.rules },
   },
   { files: ['eslint.config.js'], ...tseslint.configs.disableTypeChecked },
+  // Сквозные тесты (#141) работают в Node, а не в браузере: свой tsconfig в e2e/.
+  { files: ['e2e/**/*.ts'], languageOptions: { globals: globals.node } },
   {
     files: ['scripts/**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,

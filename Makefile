@@ -2,7 +2,7 @@ POETRY ?= poetry
 # Переменные из cfg/test.env для тестов и локального запуска (заглушки, не секреты).
 WITH_TEST_ENV = set -a && . cfg/test.env && set +a &&
 
-.PHONY: install lint typecheck test docs check services run migrate worker image-check stand-env stand-up stand-down stand-logs
+.PHONY: install lint typecheck test docs check services run migrate worker image-check stand-env stand-up stand-down stand-logs e2e
 
 install:
 	$(POETRY) install --no-root
@@ -53,3 +53,8 @@ stand-down:
 
 stand-logs:
 	stand/run.sh logs
+
+# Сквозные тесты (#141): сброс стенда к данным заглушки, затем Playwright. Стенд остаётся работать.
+e2e:
+	POETRY=$(POETRY) stand/run.sh reset
+	cd frontend && E2E_PYTHON="$$($(POETRY) env info -p)/bin/python" npx playwright test -c e2e
