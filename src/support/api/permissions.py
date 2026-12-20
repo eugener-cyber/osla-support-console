@@ -64,6 +64,18 @@ class IsLead(IsActiveStaff):
         )
 
 
+class CanChangeWorkHours(IsActiveStaff):
+    """Рабочие часы службы — руководителю и администратору (решение Архитектора 20.12.2026, #139)."""
+
+    message = "Рабочие часы службы меняют руководитель и администратор"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and getattr(request.user, "role", None) in (
+            "lead",
+            "admin",
+        )
+
+
 class CanMarkStages(IsActiveStaff):
     """Руководитель и аккаунт-менеджер: ручные отметки этапов 1–2 (ADR-0012, ADR-0015).
 

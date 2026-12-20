@@ -37,6 +37,7 @@ from support.audit import SYSTEM, acting_as, record
 from support.catalog.calendar import StoredCalendar
 from support.models import AuditAction, StaffMember
 from support.services.staff_login import login_matches, session_expiry
+from support.work_hours import current_schedule
 from support.yandex.gateway import (
     Pkce,
     Profile,
@@ -158,7 +159,7 @@ def _admit(code: str, verifier: str) -> tuple[StaffMember, Any]:
         raise Denied("blocked", profile.login)
     expiry = session_expiry(
         timezone.now(),
-        settings.SUPPORT_SCHEDULE,
+        current_schedule(),
         StoredCalendar(),
         allow_outside_hours=settings.STAFF_LOGIN_OUTSIDE_HOURS,
     )

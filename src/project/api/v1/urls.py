@@ -35,6 +35,7 @@ from support.api.staffing import (
 )
 from support.api.stages import CompanyStageView
 from support.api.tickets import TicketDetailView, TicketQueueView, TicketReplyView
+from support.api.work_hours import WorkHoursView
 
 urlpatterns = [
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
@@ -56,6 +57,7 @@ urlpatterns = [
     ),
     path("portfolio/", PortfolioView.as_view(), name="portfolio"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
+    path("work-hours/", WorkHoursView.as_view(), name="work-hours"),
     path("companies/<uuid:company_id>/", CompanyCardView.as_view(), name="company-card"),
     path("tickets/", TicketQueueView.as_view(), name="tickets"),
     path("tickets/<uuid:ticket_id>/", TicketDetailView.as_view(), name="ticket"),
