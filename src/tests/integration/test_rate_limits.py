@@ -152,3 +152,15 @@ def test_staff_session_opens_the_api_docs(path: str) -> None:
     )
     api.force_authenticate(user=blocked)  # type: ignore[arg-type]
     assert api.get(path).status_code == 403
+
+
+def test_login_rate_comes_from_settings(ya: FakeYandex, settings: Any) -> None:
+    rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+    settings.REST_FRAMEWORK = {
+        **settings.REST_FRAMEWORK,
+        "DEFAULT_THROTTLE_RATES": {**rates, "staff_login": "3/min"},
+    }
+    client = APIClient()
+    for _ in range(3):
+        assert "too_many" not in client.get(LOGIN)["Location"]
+    assert client.get(LOGIN)["Location"] == "/login?error=too_many"
