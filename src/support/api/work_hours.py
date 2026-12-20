@@ -10,14 +10,14 @@ from typing import Any
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support.api.permissions import CanChangeWorkHours
 from support.models import StaffMember
-from support.work_hours import WorkHoursError, change_hours, current_hours
+from support.work_hours import NotAllowedError, WorkHoursError, change_hours, current_hours
 
 WorkHoursSchema = inline_serializer(
     "WorkHours",
@@ -100,4 +100,6 @@ class WorkHoursView(APIView):
             )
         except WorkHoursError as error:
             raise ValidationError({"detail": str(error)}) from None
+        except NotAllowedError as error:
+            raise PermissionDenied(str(error)) from None
         return Response(_body())

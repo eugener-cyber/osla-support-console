@@ -23,6 +23,7 @@ from django.utils import timezone
 from support.audit import acting_as
 from support.models import StaffMember, WorkHoursChange
 from support.services.business_time import HoursChange, WorkSchedule
+from support.services.visibility import StaffRole
 
 WORK_HOURS_LOCK = 0x05A11C49
 STEP_MINUTES = 15
@@ -30,6 +31,10 @@ STEP_MINUTES = 15
 
 class WorkHoursError(ValueError):
     """Часы нельзя сохранить: текст объясняет почему."""
+
+
+class NotAllowedError(PermissionError):
+    """Автор уже не руководитель и не администратор или заблокирован."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +87,12 @@ def change_hours(
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [WORK_HOURS_LOCK])
+        # Роль и блокировка — по базе под замком, а не по объекту запроса (как в #125).
+        fresh = StaffMember.objects.filter(
+            pk=actor.pk, role__in=(StaffRole.LEAD, StaffRole.ADMIN), is_blocked=False
+        ).first()
+        if fresh is None:
+            raise NotAllowedError("Рабочие часы службы меняют руководитель и администратор")
         current = current_hours()
         if (current.day_start, current.day_end) == (day_start, day_end):
             return None
@@ -91,8 +102,8 @@ def change_hours(
             day_start=day_start,
             day_end=day_end,
             changed_at=now or timezone.now(),
-            changed_by=actor,
+            changed_by=fresh,
         )
-        with acting_as(actor):
+        with acting_as(fresh):
             change.save()
         return change

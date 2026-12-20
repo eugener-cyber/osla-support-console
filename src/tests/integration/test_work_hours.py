@@ -34,7 +34,7 @@ from support.services.business_time import (
 )
 from support.services.tickets import TicketType, first_response_due
 from support.services.visibility import StaffRole
-from support.work_hours import WorkHoursError, change_hours, current_schedule
+from support.work_hours import NotAllowedError, WorkHoursError, change_hours, current_schedule
 from tests.integration.test_applications_service import data
 
 pytestmark = pytest.mark.django_db
@@ -258,3 +258,20 @@ def test_history_out_of_date_order_still_builds_a_schedule() -> None:
     today = timezone.localdate(now, settings.SUPPORT_SCHEDULE.timezone)
     assert schedule.hours_on(today) == (time(11), time(17))
     assert api(StaffRole.LEAD).get(URL).json()["dayStart"] == "11:00"
+
+
+def test_author_is_rechecked_under_the_lock() -> None:
+    # Объект запроса мог устареть: роль и блокировку проверяем по базе (как в #125).
+    lead = member(StaffRole.LEAD)
+    stale = StaffMember.objects.get(pk=lead.pk)
+    with acting_as(member(StaffRole.ADMIN)):
+        lead.role = StaffRole.OPERATOR
+        lead.save()
+    with pytest.raises(NotAllowedError):
+        change_hours(stale, time(9), time(18))
+    client = APIClient()
+    client.force_authenticate(user=stale)  # type: ignore[arg-type]
+    response = client.put(URL, {"dayStart": "09:00", "dayEnd": "18:00"}, format="json")
+    assert response.status_code == 403
+    assert "меняют руководитель и администратор" in str(response.json())
+    assert not WorkHoursChange.objects.exists()
