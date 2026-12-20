@@ -5,6 +5,7 @@
 !README.md
 !pypi.env
 !src/manage.py
+!src/gunicorn.conf.py
 !src/project/
 !src/support/
 **/__pycache__
