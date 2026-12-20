@@ -205,7 +205,12 @@ class PortfolioView(APIView):
         with acting_as(request.user):
             record(
                 AuditAction.PORTFOLIO_VIEWED,
-                details={"signal": signal, "stage": stage, "query": query or None},
+                # Текст поиска — это ФИО или ИНН ИП: в журнал только длина (#147).
+                details={
+                    "signal": signal,
+                    "stage": stage,
+                    "query_length": len(query) if query else None,
+                },
             )
         return Response([_public(row) for row in rows])
 
