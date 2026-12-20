@@ -40,6 +40,8 @@ POETRY_HTTP_BASIC_GITLAB_PYPI_PASSWORD=<deploy token>
 | Worker | `celery -A project worker -l info` | одна и больше |
 | Beat | `celery -A project beat -l info -s /tmp/celerybeat-schedule` | **строго одна** |
 
+Журнал запросов gunicorn пишется в stdout в формате из `src/gunicorn.conf.py`: адрес клиента, время, метод, путь без строки запроса, протокол, статус, размер, User-Agent, длительность. Строку запроса и Referer он не пишет: в них бывают код входа через Яндекс и поисковые запросы (#153). Не меняйте формат на стандартный `%(r)s` и не включайте журнал запросов с параметрами на ingress.
+
 Рабочий каталог образа — `/app/src`. Миграции в startup процессов не дублируются.
 
 Gunicorn настраивается переменными окружения:

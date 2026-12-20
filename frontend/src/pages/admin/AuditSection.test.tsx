@@ -74,7 +74,7 @@ describe('журнал доступа аудитора', () => {
     });
   });
 
-  it('фильтрует по действию и периоду по Москве; ссылка CSV несёт период', async () => {
+  it('фильтрует по действию и периоду по Москве; CSV — только за полный период', async () => {
     const user = userEvent.setup();
     renderAdmin();
     const region = await section();
@@ -92,9 +92,15 @@ describe('журнал доступа аудитора', () => {
     await waitFor(async () => {
       expect(await seqs(region)).toEqual(['5', '4']);
     });
-    expect(within(region).getByRole('link', { name: 'Выгрузить CSV' })).toHaveAttribute(
+    expect(within(region).queryByRole('link', { name: 'Выгрузить CSV' })).toBeNull();
+    expect(region).toHaveTextContent('Для выгрузки CSV задайте период не длиннее 366 дней.');
+    fireEvent.change(within(region).getByLabelText('По (МСК)'), {
+      target: { value: '2026-12-21T06:30' },
+    });
+    await user.click(within(region).getByRole('button', { name: 'Показать' }));
+    expect(await within(region).findByRole('link', { name: 'Выгрузить CSV' })).toHaveAttribute(
       'href',
-      '/api/v1/audit/entries/?output=csv&from=2026-12-20T03%3A30%3A00.000Z',
+      '/api/v1/audit/entries/?output=csv&from=2026-12-20T03%3A30%3A00.000Z&to=2026-12-21T03%3A30%3A00.000Z',
     );
   });
 
@@ -104,5 +110,17 @@ describe('журнал доступа аудитора', () => {
     const region = await section();
     await user.click(within(region).getByRole('button', { name: 'Проверить цепочку' }));
     expect(await within(region).findByRole('status')).toHaveTextContent('Цепочка цела: записей 5');
+  });
+});
+
+describe('ссылка CSV', () => {
+  it('только за период с обоими концами, не длиннее 366 дней', async () => {
+    const { csvLink } = await import('./AuditSection');
+    const from = '2025-01-01T00:00:00.000Z';
+    expect(csvLink(undefined, from)).toBeNull();
+    expect(csvLink(from, undefined)).toBeNull();
+    expect(csvLink(from, '2026-01-02T00:00:00.000Z')).toContain('output=csv');
+    expect(csvLink(from, '2026-01-02T00:00:01.000Z')).toBeNull();
+    expect(csvLink(from, from)).toBeNull();
   });
 });

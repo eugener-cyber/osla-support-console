@@ -156,14 +156,23 @@ def client_for(role: StaffRole) -> APIClient:
     return client
 
 
-def test_auditor_gets_entries_with_chain_state_and_export_is_logged() -> None:
+def csv_period() -> dict[str, str]:
+    now = datetime.now(UTC)
+    return {
+        "from": (now - timedelta(days=1)).isoformat(),
+        "to": (now + timedelta(days=1)).isoformat(),
+    }
+
+
+def test_auditor_gets_entries_and_export_is_logged(mocker: MockerFixture) -> None:
     record(AuditAction.COMPANY_VIEWED, company_id=uuid4())
     client = client_for(StaffRole.AUDITOR)
+    verify = mocker.patch("support.api.audit.verify_log")
 
     body = client.get(URL, {"limit": 50}).json()
 
-    assert body["chain"]["ok"] is True
-    assert body["chain"]["last_seq"] == body["count"]
+    assert "chain" not in body
+    verify.assert_not_called()  # полный проход журнала — только для CSV (#153)
     assert [e["seq"] for e in body["results"]] == list(range(1, body["count"] + 1))
     export = AuditEntry.objects.order_by("seq").last()
     assert export is not None and export.action == AuditAction.EXPORT
@@ -227,11 +236,48 @@ def test_period_is_half_open(mocker: MockerFixture) -> None:
         {"from": "вчера"},
         {"from": "2026-12-02T00:00:00Z", "to": "2026-12-01T00:00:00Z"},
         {"output": "xlsx"},
+        {"output": "csv"},
+        {"output": "csv", "from": "2026-01-01T00:00:00Z"},
+        {"output": "csv", "to": "2026-01-01T00:00:00Z"},
+        {"output": "csv", "from": "2025-01-01T00:00:00Z", "to": "2026-01-02T00:00:01Z"},
     ],
-    ids=["naive-from", "naive-date-to", "not-a-date", "reversed", "unknown-output"],
+    ids=[
+        "naive-from",
+        "naive-date-to",
+        "not-a-date",
+        "reversed",
+        "unknown-output",
+        "csv-no-period",
+        "csv-no-end",
+        "csv-no-start",
+        "csv-over-366-days",
+    ],
 )
 def test_bad_parameters_are_400(params: dict[str, str]) -> None:
     assert client_for(StaffRole.AUDITOR).get(URL, params).status_code == 400
+
+
+def test_csv_period_of_exactly_366_days_is_allowed() -> None:
+    period = {"from": "2025-01-01T00:00:00Z", "to": "2026-01-02T00:00:00Z"}
+    response = client_for(StaffRole.AUDITOR).get(URL, {"output": "csv", **period})
+    assert response.status_code == 200
+
+
+def test_csv_refusal_explains_the_period_limit() -> None:
+    period = {"from": "2025-01-01T00:00:00Z", "to": "2026-06-01T00:00:00Z"}
+    response = client_for(StaffRole.AUDITOR).get(URL, {"output": "csv", **period})
+    assert "не больше 366 дней" in str(response.json())
+    missing = client_for(StaffRole.AUDITOR).get(URL, {"output": "csv"})
+    assert "задайте начало и конец периода" in str(missing.json())
+
+
+def test_json_page_is_at_most_two_hundred() -> None:
+    for _ in range(3):
+        record(AuditAction.EXPORT)
+    client = client_for(StaffRole.AUDITOR)
+    client.get(URL, {"limit": 1000})
+    export = AuditEntry.objects.order_by("seq").last()
+    assert export is not None and export.details["limit"] == 200
 
 
 def test_broken_chain_is_reported() -> None:
@@ -240,16 +286,16 @@ def test_broken_chain_is_reported() -> None:
     sql("ALTER TABLE support_auditentry DISABLE TRIGGER support_auditentry_no_change")
     sql("UPDATE support_auditentry SET object_id = 'forged' WHERE seq = 1")
 
-    chain = client_for(StaffRole.AUDITOR).get(URL).json()["chain"]
+    response = client_for(StaffRole.AUDITOR).get(URL, {"output": "csv", **csv_period()})
 
-    assert (chain["ok"], chain["broken_seq"], chain["reason"]) == (False, 1, "хеш не сходится")
+    assert response["X-Audit-Chain-Ok"] == "false"
 
 
 @pytest.mark.parametrize("prefix", FORMULA_PREFIXES, ids=["eq", "plus", "minus", "at", "tab", "cr"])
 def test_csv_escapes_cells_that_would_run_as_formulas(prefix: str) -> None:
     record(AuditAction.EXPORT, object_id=f"{prefix}HYPERLINK(1)")
 
-    response = client_for(StaffRole.AUDITOR).get(URL, {"output": "csv"})
+    response = client_for(StaffRole.AUDITOR).get(URL, {"output": "csv", **csv_period()})
 
     assert response.status_code == 200
     assert response["Content-Type"].startswith("text/csv")

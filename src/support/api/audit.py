@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import json
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -60,8 +60,21 @@ def _aware(value: str, name: str) -> datetime:
     return moment
 
 
+# Решение Архитектора 20.12.2026 (#153): одна выгрузка CSV — не больше 366 дней.
+MAX_CSV_PERIOD = timedelta(days=366)
+
+
+class ExportPagination(LimitOffsetPagination):
+    """Страница JSON-выгрузки: не больше 200 записей, как у экрана журнала (#153)."""
+
+    max_limit = 200
+
+
 class ExportQuery(serializers.Serializer[dict[str, Any]]):
-    """Период ``[from, to)``, оба конца необязательны; формат выгрузки."""
+    """Период ``[from, to)`` и формат выгрузки.
+
+    Для JSON оба конца необязательны. Для CSV обязательны оба, и период не длиннее 366 дней.
+    """
 
     output = serializers.ChoiceField(choices=["json", "csv"], default="json")
 
@@ -72,6 +85,15 @@ class ExportQuery(serializers.Serializer[dict[str, Any]]):
             result[name] = _aware(raw, name) if raw else None
         if result["from"] and result["to"] and result["from"] >= result["to"]:
             raise serializers.ValidationError({"to": "Конец периода должен быть позже начала"})
+        if result.get("output") == "csv":
+            if not (result["from"] and result["to"]):
+                raise serializers.ValidationError(
+                    {"from": "Для выгрузки CSV задайте начало и конец периода"}
+                )
+            if result["to"] - result["from"] > MAX_CSV_PERIOD:
+                raise serializers.ValidationError(
+                    {"to": "Период выгрузки CSV — не больше 366 дней"}
+                )
         return result
 
 
@@ -106,7 +128,6 @@ ChainSchema = inline_serializer(
 PageSchema = inline_serializer(
     "AuditEntriesPage",
     {
-        "chain": ChainSchema,
         "count": serializers.IntegerField(),
         "next": serializers.URLField(allow_null=True),
         "previous": serializers.URLField(allow_null=True),
@@ -125,8 +146,10 @@ class AuditEntriesView(APIView):
         operation_id="audit_entries_export",
         summary="Выгрузить журнал доступа",
         description=(
-            "Только для аудитора ИБ. Отдаёт записи журнала за период с итогом проверки всей "
-            "цепочки и последним хешем. Сама выгрузка пишется в журнал."
+            "Только для аудитора ИБ. Отдаёт записи журнала за период. JSON — страницами до 200 "
+            "записей. CSV — за период не длиннее 366 дней, оба конца обязательны; итог проверки "
+            "всей цепочки и последний хеш — в заголовках. Для JSON цепочку проверяет "
+            "GET /api/v1/audit/chain/. Сама выгрузка пишется в журнал."
         ),
         tags=["audit"],
         parameters=[
@@ -137,7 +160,7 @@ class AuditEntriesView(APIView):
                 "to", OpenApiTypes.DATETIME, description="Конец, не включая. " + _PERIOD_HELP
             ),
             OpenApiParameter("output", str, enum=["json", "csv"], default="json"),
-            OpenApiParameter("limit", int, description="Только для output=json"),
+            OpenApiParameter("limit", int, description="Только для output=json, не больше 200"),
             OpenApiParameter("offset", int, description="Только для output=json"),
             OpenApiParameter(
                 "X-Audit-Chain-Ok",
@@ -160,7 +183,10 @@ class AuditEntriesView(APIView):
                 OpenApiTypes.STR,
                 description="CSV, колонки как у записи; ячейки-формулы экранированы «'»",
             ),
-            400: OpenApiResponse(description="Неверный период или формат"),
+            400: OpenApiResponse(
+                description="Неверный период или формат; для CSV — нет конца периода или он "
+                "длиннее 366 дней"
+            ),
             401: OpenApiResponse(description="Нет аутентификации"),
             403: OpenApiResponse(description="Не аудитор ИБ или заблокирован"),
         },
@@ -174,16 +200,14 @@ class AuditEntriesView(APIView):
             entries = entries.filter(occurred_at__gte=period["from"])
         if period["to"]:
             entries = entries.filter(occurred_at__lt=period["to"])
-        state = verify_log()
 
         if period["output"] == "csv":
-            return self._csv(request, entries, period, state)
-        paginator = LimitOffsetPagination()
+            # Полный проход журнала — только для CSV, не на каждой странице JSON (#153).
+            return self._csv(request, entries, period, verify_log())
+        paginator = ExportPagination()
         page = paginator.paginate_queryset(entries, request, view=self) or []
         self._log(request, period, rows=len(page), limit=paginator.limit, offset=paginator.offset)
-        response = paginator.get_paginated_response(EntrySerializer(page, many=True).data)
-        response.data = {"chain": _chain(state), **response.data}
-        return response
+        return paginator.get_paginated_response(EntrySerializer(page, many=True).data)
 
     def _csv(
         self,

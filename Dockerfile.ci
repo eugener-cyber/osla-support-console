@@ -47,6 +47,7 @@ WORKDIR /app
 # pyproject.toml нужен в образе: из него settings.VERSION берёт версию сервиса.
 COPY pyproject.toml ./
 COPY src/manage.py src/manage.py
+COPY src/gunicorn.conf.py src/gunicorn.conf.py
 COPY src/project src/project
 COPY src/support src/support
 
@@ -57,4 +58,5 @@ EXPOSE 8000
 # API. Worker: `celery -A project worker -l info`.
 # Beat (строго одна реплика): `celery -A project beat -l info -s /tmp/celerybeat-schedule`.
 # Миграции (init job до API и worker): `python manage.py migrate --noinput`.
-CMD ["sh", "-c", "exec gunicorn project.wsgi --bind \"$GUNICORN_BIND\" --workers \"$GUNICORN_WORKERS\" --timeout \"$GUNICORN_TIMEOUT\" --access-logfile - --error-logfile -"]
+# Журнал запросов — формат из gunicorn.conf.py, без строки запроса и Referer (#153).
+CMD ["sh", "-c", "exec gunicorn -c gunicorn.conf.py project.wsgi --bind \"$GUNICORN_BIND\" --workers \"$GUNICORN_WORKERS\" --timeout \"$GUNICORN_TIMEOUT\""]

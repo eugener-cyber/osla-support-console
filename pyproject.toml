@@ -61,7 +61,7 @@ strict = true
 
 # SDK ASU и Celery поставляются без аннотаций типов (ADR-0006).
 [[tool.mypy.overrides]]
-module = ["asu_s_sdk.*", "celery", "celery.*"]
+module = ["asu_s_sdk.*", "celery", "celery.*", "gunicorn.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
