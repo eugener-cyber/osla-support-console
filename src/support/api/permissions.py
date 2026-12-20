@@ -53,6 +53,17 @@ class IsAdmin(IsActiveStaff):
         )
 
 
+class IsLead(IsActiveStaff):
+    """Только руководитель: закрепления компаний и замещения (ADR-0002, #128)."""
+
+    message = "Закрепления и замещения меняет руководитель"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and getattr(request.user, "role", None) == (
+            "lead"
+        )
+
+
 class CanMarkStages(IsActiveStaff):
     """Руководитель и аккаунт-менеджер: ручные отметки этапов 1–2 (ADR-0012, ADR-0015).
 

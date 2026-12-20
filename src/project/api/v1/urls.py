@@ -27,6 +27,12 @@ from support.api.dashboard import DashboardView
 from support.api.feed import UserFeedView
 from support.api.portfolio import CompanyCardView, PortfolioView
 from support.api.staff import StaffBlockView, StaffListView, StaffUnblockView, StaffView
+from support.api.staffing import (
+    AssignmentsView,
+    ManagersView,
+    SubstitutionEndView,
+    SubstitutionsView,
+)
 from support.api.stages import CompanyStageView
 from support.api.tickets import TicketDetailView, TicketQueueView, TicketReplyView
 
@@ -38,6 +44,14 @@ urlpatterns = [
     path("staff/<uuid:staff_id>/", StaffView.as_view(), name="staff-member"),
     path("staff/<uuid:staff_id>/block/", StaffBlockView.as_view(), name="staff-block"),
     path("staff/<uuid:staff_id>/unblock/", StaffUnblockView.as_view(), name="staff-unblock"),
+    path("staffing/managers/", ManagersView.as_view(), name="staffing-managers"),
+    path("assignments/", AssignmentsView.as_view(), name="assignments"),
+    path("substitutions/", SubstitutionsView.as_view(), name="substitutions"),
+    path(
+        "substitutions/<uuid:substitution_id>/end/",
+        SubstitutionEndView.as_view(),
+        name="substitution-end",
+    ),
     path("portfolio/", PortfolioView.as_view(), name="portfolio"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("companies/<uuid:company_id>/", CompanyCardView.as_view(), name="company-card"),
