@@ -24,6 +24,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // Сквозные тесты Playwright (e2e/) идут отдельно, через `make e2e` (#141).
+    include: ['src/**/*.test.{ts,tsx}'],
     // Случайный порядок в каждом прогоне: зависимости между тестами ловятся сразу (#33).
     sequence: { shuffle: true },
     setupFiles: ['./src/test-setup.ts'],

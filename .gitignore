@@ -10,3 +10,4 @@ tmp/
 stand/.env.local
 stand/.run/
 pypi.env
+frontend/e2e/.out/

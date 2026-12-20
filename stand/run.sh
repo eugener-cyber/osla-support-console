@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Внутренний тестовый стенд: up | down | logs | env (docs/stand.md).
+# Внутренний тестовый стенд: up | down | logs | env | reset (docs/stand.md).
 # Повторный up не плодит процессы и переиспользует работающие контейнеры; down гасит только
 # процессы стенда по pid и не трогает контейнеры Postgres и Redis.
 set -euo pipefail
@@ -113,10 +113,38 @@ down() {
 
 logs() { tail -n 30 "$RUN"/*.log; }
 
+# Сброс для сквозных тестов (#141): каждый прогон начинается с одних и тех же данных заглушки.
+# Пересоздаёт только базу и Redis-базу стенда, проверив, что это именно они. Файл расписания
+# beat остаётся: в нём только время последних запусков периодических задач, а они повторяемы.
+reset() {
+  ensure_env
+  load_env
+  if [[ "${ENVIRONMENT:-}" != stand || "${POSTGRES_NAME:-}" != support_stand ]]; then
+    echo "Сброс только для стенда: ENVIRONMENT=stand и база support_stand" >&2
+    exit 1
+  fi
+  local redis_db=${REDIS_HOST##*/}
+  if [[ ! "$redis_db" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Сброс Redis только для отдельной базы стенда, не /0: $REDIS_HOST" >&2
+    exit 1
+  fi
+  down
+  if [[ -n "$(docker ps -q -f "name=^${PG}$")" ]]; then
+    docker exec "$PG" dropdb -U support --force --if-exists "$POSTGRES_NAME"
+    echo "Удалена база $POSTGRES_NAME"
+  fi
+  if [[ -n "$(docker ps -q -f "name=^${REDIS}$")" ]]; then
+    docker exec "$REDIS" redis-cli -n "$redis_db" FLUSHDB >/dev/null
+    echo "Очищена база Redis $redis_db"
+  fi
+  up
+}
+
 case "${1:-}" in
   up) up ;;
   down) down ;;
   logs) logs ;;
   env) ensure_env ;;
-  *) echo "Использование: stand/run.sh up|down|logs|env" >&2; exit 2 ;;
+  reset) reset ;;
+  *) echo "Использование: stand/run.sh up|down|logs|env|reset" >&2; exit 2 ;;
 esac
