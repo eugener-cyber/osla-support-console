@@ -50,6 +50,7 @@ export {
   reassignApplication,
 } from './applications';
 export { createStaff, getStaff, setStaffBlocked, updateStaff } from './staff';
+export { assignCompany, getAssignments, getManagers } from './staffing';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.

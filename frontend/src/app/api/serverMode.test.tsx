@@ -736,6 +736,48 @@ describe('консоль на настоящем API', () => {
     );
   });
 
+  it('закрепления руководителя: список и передача с телом запроса', async () => {
+    const LEAD = { ...ME, role: 'lead' };
+    const ANNA = { id: 'a-1', fullName: 'Анна' };
+    const BORIS = { id: 'b-1', fullName: 'Борис' };
+    const ALPHA = { companyId: 'c-1', name: 'Альфа', inn: null, operator: ANNA,
+                    since: '2026-12-01T09:00:00Z' }; // prettier-ignore
+    const base = {
+      'GET /api/v1/me/': { body: LEAD },
+      'GET /api/v1/staffing/managers/': { body: [ANNA, BORIS] },
+      'GET /api/v1/assignments/': { body: [ALPHA] },
+    };
+    serve({
+      ...base,
+      'POST /api/v1/assignments/': {
+        status: 201,
+        body: { companyId: 'c-1', operator: BORIS, movedTickets: 3 },
+      },
+    });
+    renderAt('/admin');
+    const assignments = await screen.findByRole('region', { name: 'Закрепления' });
+    await within(assignments).findByText('Альфа');
+    await waitFor(() => {
+      expect(within(assignments).getAllByRole('option', { name: 'Борис' })).toHaveLength(1);
+    });
+    await userEvent.selectOptions(within(assignments).getByLabelText('Передать'), 'b-1');
+    await userEvent.click(within(assignments).getByRole('button', { name: 'Передать' }));
+    await userEvent.click(
+      within(assignments).getByRole('button', {
+        name: 'Нажмите ещё раз: открытые обращения перейдут новому',
+      }),
+    );
+    expect(await within(assignments).findByRole('status')).toHaveTextContent(
+      'Передано обращений: 3',
+    );
+    expect(calls.find((call) => call.method === 'POST')).toEqual({
+      url: '/api/v1/assignments/',
+      method: 'POST',
+      csrf: 'tok+1',
+      body: { company: 'c-1', operator: 'b-1' },
+    });
+  });
+
   it('права пока не подключены', async () => {
     serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/companies/c1/': { body: CARD } });
     renderAt('/companies/c1?tab=permissions');
