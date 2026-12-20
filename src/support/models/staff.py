@@ -171,11 +171,21 @@ class CompanyAssignment(JournaledModel):
             )
 
 
+class SubstitutionQuerySet(JournaledQuerySet["Substitution"]):
+    def live(self) -> SubstitutionQuerySet:
+        """Неотменённые замещения: только их учитывают видимость, распределение и проверки."""
+        return self.filter(cancelled_at__isnull=True)
+
+
 class Substitution(JournaledModel):
-    """Замещение отсутствующего оператора на период."""
+    """Замещение отсутствующего аккаунт-менеджера на период.
+
+    Не начавшееся замещение отменяют отметкой ``cancelled_at``: удалять записи нельзя
+    (ADR-0003), а пустой период запрещён. Читать — через ``Substitution.objects.live()``.
+    """
 
     audit_action = AuditAction.SUBSTITUTION_CHANGED
-    objects = JournaledQuerySet["Substitution"].as_manager()
+    objects = SubstitutionQuerySet.as_manager()
 
     absent = models.ForeignKey(
         StaffMember, on_delete=models.PROTECT, related_name="absences", verbose_name="Отсутствует"
@@ -188,6 +198,7 @@ class Substitution(JournaledModel):
     )
     starts_at = models.DateTimeField("Начало")
     ends_at = models.DateTimeField("Конец")
+    cancelled_at = models.DateTimeField("Отменено", null=True, blank=True)
 
     class Meta:
         verbose_name = "Замещение"
@@ -200,12 +211,18 @@ class Substitution(JournaledModel):
             models.CheckConstraint(
                 condition=~Q(absent=F("substitute")), name="substitution_not_self"
             ),
+            # Отменить можно только до начала: прошедшую видимость не переписываем.
+            models.CheckConstraint(
+                condition=Q(cancelled_at__isnull=True) | Q(cancelled_at__lte=F("starts_at")),
+                name="substitution_cancelled_before_start",
+            ),
             ExclusionConstraint(
                 name="substitution_one_substitute_at_a_time",
                 expressions=[
                     ("absent", RangeOperators.EQUAL),
                     (_period("starts_at", "ends_at"), RangeOperators.OVERLAPS),
                 ],
+                condition=Q(cancelled_at__isnull=True),
             ),
         ]
 
