@@ -894,14 +894,25 @@ describe('консоль на настоящем API', () => {
     await userEvent.click(within(region).getByRole('button', { name: 'Старее →' }));
     expect(within(region).getByRole('button', { name: 'Старее →' })).toBeDisabled();
     await userEvent.click(newer);
-    fireEvent.change(within(region).getByLabelText('По (МСК)'), {
-      target: { value: '2026-12-20T12:00' },
-    });
+    // Ввод по сегментам: промежуточные даты не уходят на сервер, запрос — один, по «Показать».
+    const before = calls.length;
+    for (const value of [
+      '0002-12-20T12:00',
+      '0020-12-20T12:00',
+      '0202-12-20T12:00',
+      '2026-12-20T12:00',
+    ]) {
+      // prettier-ignore
+      fireEvent.change(within(region).getByLabelText('По (МСК)'), { target: { value } });
+    }
+    expect(calls.length).toBe(before);
+    await userEvent.click(within(region).getByRole('button', { name: 'Показать' }));
     await waitFor(() => {
       expect(calls.map((call) => call.url)).toContain(
         '/api/v1/audit/view/?to=2026-12-20T09%3A00%3A00.000Z&offset=0',
       );
     });
+    expect(calls.slice(before).filter((call) => call.url.includes('to='))).toHaveLength(1);
     const offsets = calls.map((call) => new URL(call.url, 'http://x').searchParams.get('offset'));
     expect(offsets).toEqual(expect.arrayContaining(['0', '50', '100']));
   });

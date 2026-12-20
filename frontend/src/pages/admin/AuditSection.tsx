@@ -100,6 +100,9 @@ function Row({
  * компаний нет — только номер: аудитор не видит данных компаний (ADR-0002).
  */
 export function AuditSection() {
+  // Период в полях — черновик; в запрос он идёт только по «Показать»: иначе каждая цифра
+  // года при вводе давала бы запрос и запись о просмотре в журнале (ревью #138).
+  const [draft, setDraft] = useState({ from: '', to: '' });
   const [period, setPeriod] = useState({ from: '', to: '' });
   const [action, setAction] = useState('');
   const [actor, setActor] = useState<{ id: string; name: string } | null>(null);
@@ -126,16 +129,23 @@ export function AuditSection() {
     <section aria-label="Журнал доступа">
       <h2>Журнал доступа</h2>
       <ChainCheck />
-      <form className={panel.panel} aria-label="Фильтры журнала">
+      <form
+        className={panel.panel}
+        aria-label="Фильтры журнала"
+        onSubmit={(event) => {
+          event.preventDefault();
+          narrow(() => {
+            setPeriod(draft);
+          });
+        }}
+      >
         <label>
           С (МСК){' '}
           <input
             type="datetime-local"
-            value={period.from}
+            value={draft.from}
             onChange={(e) => {
-              narrow(() => {
-                setPeriod({ ...period, from: e.target.value });
-              });
+              setDraft({ ...draft, from: e.target.value });
             }}
           />
         </label>{' '}
@@ -143,14 +153,13 @@ export function AuditSection() {
           По (МСК){' '}
           <input
             type="datetime-local"
-            value={period.to}
+            value={draft.to}
             onChange={(e) => {
-              narrow(() => {
-                setPeriod({ ...period, to: e.target.value });
-              });
+              setDraft({ ...draft, to: e.target.value });
             }}
           />
         </label>{' '}
+        <button type="submit">Показать</button>{' '}
         <label>
           Действие{' '}
           <select

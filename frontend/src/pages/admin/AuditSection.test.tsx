@@ -88,6 +88,7 @@ describe('журнал доступа аудитора', () => {
     fireEvent.change(within(region).getByLabelText('С (МСК)'), {
       target: { value: '2026-12-20T06:30' },
     });
+    await user.click(within(region).getByRole('button', { name: 'Показать' }));
     await waitFor(async () => {
       expect(await seqs(region)).toEqual(['5', '4']);
     });
