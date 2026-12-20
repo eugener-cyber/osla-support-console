@@ -30,6 +30,12 @@ import type { Dashboard } from '../../entities/dashboard/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
 import type { NewStaff, StaffMember, StaffUpdate } from '../../entities/staff/model';
 import type {
+  AssignRequest,
+  AssignResult,
+  CompanyAssignment,
+  Person,
+} from '../../entities/staffing/model';
+import type {
   Ticket,
   TicketQueuePage,
   TicketQueueQuery,
@@ -131,6 +137,7 @@ export const consoleApi = createApi({
   tagTypes: [
     'Application',
     'Applications',
+    'Assignments',
     'Company',
     'Contacts',
     'Portfolio',
@@ -300,6 +307,27 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: ['Staff'],
     }),
+    getManagers: build.query<Person[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getManagers(),
+        () => 'staffing/managers/',
+      ),
+    }),
+    getAssignments: build.query<CompanyAssignment[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getAssignments(),
+        () => 'assignments/',
+      ),
+      providesTags: ['Assignments'],
+    }),
+    // Передача переносит открытые обращения: портфель и очереди тоже обновляются (#128).
+    assignCompany: build.mutation<AssignResult, AssignRequest>({
+      queryFn: endpoint(
+        (backend, data) => backend.assignCompany(data),
+        (body) => ({ url: 'assignments/', method: 'POST', body }),
+      ),
+      invalidatesTags: ['Assignments', 'Portfolio', 'Company', 'Ticket', 'TicketQueue'],
+    }),
     getApplications: build.query<ApplicationItem[], ApplicationsFilter>({
       queryFn: endpoint(
         (backend, status) => backend.getApplications(status),
@@ -424,4 +452,7 @@ export const {
   useGetStaffQuery,
   useSetStaffBlockedMutation,
   useUpdateStaffMutation,
+  useAssignCompanyMutation,
+  useGetAssignmentsQuery,
+  useGetManagersQuery,
 } = consoleApi;

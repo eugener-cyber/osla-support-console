@@ -150,13 +150,19 @@ describe('администрирование: сотрудники', () => {
 });
 
 describe('администрирование: другие роли', () => {
-  it.each([
-    ['lead', 'Закрепления компаний и замещения появятся здесь в следующей части.'],
-    ['auditor', 'Журнал доступа появится здесь в следующей части.'],
-  ] as const)('%s видит свою заглушку без сотрудников', async (level, text) => {
-    setOperatorLevel(level);
+  it('руководитель видит закрепления, а не сотрудников', async () => {
+    setOperatorLevel('lead');
     renderAdmin();
-    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Закрепления' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Сотрудники' })).not.toBeInTheDocument();
+  });
+
+  it('аудитор видит свою заглушку без сотрудников', async () => {
+    setOperatorLevel('auditor');
+    renderAdmin();
+    expect(
+      await screen.findByText('Журнал доступа появится здесь в следующей части.'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Сотрудники' })).not.toBeInTheDocument();
   });
 });
