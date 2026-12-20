@@ -246,3 +246,15 @@ def test_other_roles_are_refused(role: StaffRole) -> None:
         client.put(URL, {"dayStart": "09:00", "dayEnd": "18:00"}, format="json").status_code == 403
     )
     assert not WorkHoursChange.objects.exists()
+
+
+def test_history_out_of_date_order_still_builds_a_schedule() -> None:
+    # Ревью #157: у старшей версии время изменения на день раньше (часы подов разошлись).
+    lead = member(StaffRole.LEAD)
+    now = timezone.now()
+    change_hours(lead, time(9), time(18), now=now)
+    change_hours(lead, time(11), time(17), now=now - timedelta(days=1))
+    schedule = current_schedule()
+    today = timezone.localdate(now, settings.SUPPORT_SCHEDULE.timezone)
+    assert schedule.hours_on(today) == (time(11), time(17))
+    assert api(StaffRole.LEAD).get(URL).json()["dayStart"] == "11:00"

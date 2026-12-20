@@ -48,11 +48,15 @@ def current_schedule() -> WorkSchedule:
     Вызывать один раз на запрос или задачу и передавать дальше.
     """
     base: WorkSchedule = settings.SUPPORT_SCHEDULE
-    changes = tuple(
-        HoursChange(timezone.localdate(c.changed_at, base.timezone), c.day_start, c.day_end)
-        for c in WorkHoursChange.objects.order_by("version")
-    )
-    return replace(base, changes=changes)
+    changes: list[HoursChange] = []
+    for change in WorkHoursChange.objects.order_by("version"):
+        effective = timezone.localdate(change.changed_at, base.timezone)
+        if changes and effective < changes[-1].effective_from:
+            # Часы подов могут расходиться: дата не идёт назад, иначе график не построить и
+            # встанут вход, обращения и дашборд (ревью #157). Действует старшая версия.
+            effective = changes[-1].effective_from
+        changes.append(HoursChange(effective, change.day_start, change.day_end))
+    return replace(base, changes=tuple(changes))
 
 
 def current_hours() -> CurrentHours:
