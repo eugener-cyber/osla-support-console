@@ -24,3 +24,19 @@ export interface AssignResult {
   operator: Person;
   movedTickets: number;
 }
+
+/** Идущее или будущее замещение (GET /api/v1/substitutions/). */
+export interface Substitution {
+  id: string;
+  absent: Person;
+  substitute: Person;
+  startsAt: string;
+  endsAt: string;
+}
+
+export interface NewSubstitution {
+  absent: string;
+  substitute: string;
+  startsAt: string;
+  endsAt: string;
+}
