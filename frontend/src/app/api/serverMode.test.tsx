@@ -771,7 +771,7 @@ describe('консоль на настоящем API', () => {
       }),
     );
     expect(await within(assignments).findByRole('status')).toHaveTextContent(
-      'Передано обращений: 3',
+      'Обращений перешло: 3',
     );
     expect(calls.find((call) => call.method === 'POST')).toEqual({
       url: '/api/v1/assignments/',

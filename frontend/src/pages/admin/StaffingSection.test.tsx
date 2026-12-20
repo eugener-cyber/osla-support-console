@@ -56,7 +56,7 @@ describe('администрирование руководителя: закр�
     const beta = row(table, 'ООО «Бета»');
     await user.selectOptions(within(beta).getByLabelText('Закрепить за'), 'am3');
     await user.click(within(beta).getByRole('button', { name: 'Закрепить' }));
-    expect(await within(beta).findByRole('status')).toHaveTextContent('Передано обращений: 0');
+    expect(await within(beta).findByRole('status')).toHaveTextContent('Закреплено');
     await waitFor(() => {
       expect(row(table, 'ООО «Бета»')).toHaveTextContent('Вера Ким');
     });
@@ -78,7 +78,7 @@ describe('администрирование руководителя: закр�
       name: 'Нажмите ещё раз: открытые обращения перейдут новому',
     });
     await user.click(confirm);
-    expect(await within(alpha).findByRole('status')).toHaveTextContent('Передано обращений: 2');
+    expect(await within(alpha).findByRole('status')).toHaveTextContent('Обращений перешло: 2');
     await waitFor(() => {
       expect(row(table, 'ООО «Альфа»')).toHaveTextContent('Борис Петров');
     });

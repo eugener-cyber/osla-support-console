@@ -50,7 +50,8 @@ function ManagerSelect({
  * нажатием: открытые обращения прежнего АМ переходят новому (решение Архитектора 20.12.2026).
  */
 function AssignCell({ row, managers }: { row: CompanyAssignment; managers: Person[] }) {
-  const [assign, { isLoading, error, data, reset }] = useAssignCompanyMutation();
+  const [assign, { isLoading, error, reset }] = useAssignCompanyMutation();
+  const [notice, setNotice] = useState('');
   const [operator, setOperator] = useState('');
   const [confirming, setConfirming] = useState(false);
   const choices = managers.filter((person) => person.id !== row.operator?.id);
@@ -62,9 +63,16 @@ function AssignCell({ row, managers }: { row: CompanyAssignment; managers: Perso
       return;
     }
     setConfirming(false);
+    // Текст — на момент отправки: после обновления списка компания уже не свободна (ревью #132).
+    const wasTransfer = transfer;
     void assign({ company: row.companyId, operator }).then((result) => {
-      if ('data' in result) {
+      if (result.data !== undefined) {
         setOperator('');
+        setNotice(
+          wasTransfer
+            ? `Передано. Обращений перешло: ${String(result.data.movedTickets)}`
+            : 'Закреплено',
+        );
       }
     });
   }
@@ -78,6 +86,7 @@ function AssignCell({ row, managers }: { row: CompanyAssignment; managers: Perso
         onChange={(id) => {
           setOperator(id);
           setConfirming(false);
+          setNotice('');
           reset();
         }}
       />{' '}
@@ -88,7 +97,7 @@ function AssignCell({ row, managers }: { row: CompanyAssignment; managers: Perso
             ? 'Передать'
             : 'Закрепить'}
       </button>
-      {data && <p role="status">Передано обращений: {data.movedTickets}</p>}
+      {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{failure(error, `Не удалось закрепить: ${SERVER_DOWN}`)}</p>}
     </>
   );
@@ -110,11 +119,11 @@ function AssignmentsTab({ managers }: { managers: Person[] }) {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Компания</th>
-              <th>ИНН</th>
-              <th>Аккаунт-менеджер</th>
-              <th>С</th>
-              <th>Действие</th>
+              <th scope="col">Компания</th>
+              <th scope="col">ИНН</th>
+              <th scope="col">Аккаунт-менеджер</th>
+              <th scope="col">С</th>
+              <th scope="col">Действие</th>
             </tr>
           </thead>
           <tbody>
@@ -257,11 +266,11 @@ function SubstitutionsTab({ managers }: { managers: Person[] }) {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Отсутствует</th>
-              <th>Замещает</th>
-              <th>С</th>
-              <th>По</th>
-              <th>Действие</th>
+              <th scope="col">Отсутствует</th>
+              <th scope="col">Замещает</th>
+              <th scope="col">С</th>
+              <th scope="col">По</th>
+              <th scope="col">Действие</th>
             </tr>
           </thead>
           <tbody>
