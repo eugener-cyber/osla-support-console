@@ -30,8 +30,8 @@ from support.models import (
     Ticket,
 )
 from support.notifications import tasks
-from support.services.applications import valid_inn
 from support.notifications.gateway import NotificationsGateway, NotificationsRejected
+from support.services.applications import valid_inn
 from support.services.tickets import TicketType
 
 pytestmark = pytest.mark.django_db
