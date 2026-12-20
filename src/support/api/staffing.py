@@ -11,6 +11,7 @@ from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
@@ -53,6 +54,8 @@ def _run[T](action: Callable[[], T]) -> T:
         raise PermissionDenied(str(error)) from None
     except StaffRuleError as error:
         raise ValidationError({"detail": str(error)}) from None
+    except DjangoValidationError as error:  # правила модели — 400, а не 500 (ревью #130)
+        raise ValidationError({"detail": error.messages}) from None
 
 
 class ManagersView(APIView):

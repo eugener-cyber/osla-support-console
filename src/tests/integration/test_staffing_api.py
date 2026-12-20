@@ -154,3 +154,18 @@ def test_removed_companies_are_neither_listed_nor_assigned(api: APIClient) -> No
     response = api.post("/api/v1/assignments/", {"company": str(gone.id),
                         "operator": str(staff().pk)}, format="json")  # fmt: skip
     assert response.status_code == 400 and "не найдена" in response.json()["detail"]
+
+
+def test_model_validation_becomes_400(api: APIClient, monkeypatch: Any) -> None:
+    from django.core.exceptions import ValidationError
+
+    def broken(*args: Any, **kwargs: Any) -> None:
+        raise ValidationError(
+            {"operator": ["Закрепить компанию можно только за аккаунт-менеджером"]}
+        )
+
+    monkeypatch.setattr(ops, "assign_company", broken)
+    response = api.post("/api/v1/assignments/", {"company": str(uuid4()),
+                        "operator": str(uuid4())}, format="json")  # fmt: skip
+    assert response.status_code == 400
+    assert response.json() == {"detail": ["Закрепить компанию можно только за аккаунт-менеджером"]}
