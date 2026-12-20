@@ -13,21 +13,10 @@ import {
   type StaffUpdate,
   validLogin,
 } from '../../entities/staff/model';
-import type { ApiError } from '../../app/api/consoleApi';
 import { dateTime } from '../../shared/lib/format';
 import styles from '../portfolio/PortfolioPage.module.scss';
 import panel from '../ticket/TicketPage.module.scss';
-
-const SERVER_DOWN = 'Сервер недоступен, попробуйте ещё раз.';
-
-/** Объяснение сервера на 400 и 403 (правила и права), иначе общий текст (ревью #127). */
-function failure(error: unknown, fallback: string): string {
-  const api = error as Partial<ApiError> | undefined;
-  if (api?.status === 400 || api?.status === 403) {
-    return api.message ?? 'Недостаточно прав';
-  }
-  return fallback;
-}
+import { failure, SERVER_DOWN } from './failure';
 
 function RoleSelect({
   value,
