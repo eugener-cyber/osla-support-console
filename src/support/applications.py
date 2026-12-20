@@ -115,9 +115,12 @@ def candidates(now: datetime) -> list[Candidate]:
         .annotate(n=Count("pk"))
     )
     activated = CompanyStage.objects.filter(stage__gte=Stage.ACTIVATED).values("company_id")
+    # Закрепление удалённой компании не передать и не снять — нагрузкой оно не считается (#131).
+    removed = ClientCompany.objects.exclude(removed_at=None).values("pk")
     companies = dict(
         CompanyAssignment.objects.filter(_active(now), operator__in=staff)
         .exclude(company_id__in=activated)
+        .exclude(company_id__in=removed)
         .values_list("operator")
         .annotate(n=Count("company_id", distinct=True))
     )
@@ -482,7 +485,9 @@ def _owners(company_ids: list[UUID], now: datetime) -> dict[UUID, StaffMember]:
 def _companies_by_inn(inns: set[str]) -> dict[str, list[ClientCompany]]:
     """Компании копии Core по нормализованному ИНН: там формат не проверен, сравниваем в памяти."""
     found: dict[str, list[ClientCompany]] = {}
-    for company in ClientCompany.objects.exclude(inn__isnull=True).order_by("name"):
+    # Удалённые в Core компании не дают ни совпадений, ни пометок (#131).
+    live = ClientCompany.objects.filter(removed_at=None).exclude(inn__isnull=True)
+    for company in live.order_by("name"):
         inn = normalize_inn(company.inn or "")
         if inn in inns:
             found.setdefault(inn, []).append(company)
@@ -505,7 +510,12 @@ def free_companies(query: str, now: datetime) -> list[CompanyMatch]:
     text = query.strip()
     digits = "".join(ch for ch in text if ch.isdigit())
     match = Q(name__icontains=text) | (Q(inn__contains=digits) if len(digits) >= 3 else Q())
-    rows = ClientCompany.objects.exclude(pk__in=taken).filter(match).order_by("name")
+    rows = (
+        ClientCompany.objects.filter(removed_at=None)
+        .exclude(pk__in=taken)
+        .filter(match)
+        .order_by("name")
+    )
     return [CompanyMatch(c.id, c.name, c.inn, None) for c in rows[:FREE_SEARCH_LIMIT]]
 
 
@@ -607,7 +617,10 @@ def link_application(application_id: UUID, company_id: UUID, staff: StaffMember)
             raise ApplicationRuleError("Сначала назначьте аккаунт-менеджера")
         # Строка компании под блокировкой — тот же порядок, что у API отметки этапов: компания,
         # затем этап (ревью #116).
-        company = ClientCompany.objects.select_for_update().filter(pk=company_id).first()
+        # Удалённая в Core компания — как несуществующая (#131).
+        company = (
+            ClientCompany.objects.select_for_update().filter(pk=company_id, removed_at=None).first()
+        )
         if company is None:
             raise ApplicationRuleError("Компания не найдена")
         now = timezone.now()
