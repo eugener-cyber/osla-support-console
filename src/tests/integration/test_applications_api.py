@@ -160,12 +160,13 @@ def test_list_order_without_contact_first_no_due_first_then_by_due() -> None:
 
 def test_list_has_no_personal_data_and_is_journaled() -> None:
     lead = staff(StaffRole.LEAD)
-    site_app()
+    app = site_app()
 
     response = api(lead).get(URL, {"status": "all"})
 
     text = response.content.decode()
-    for value in ("Иванова", "anna@", "900"):
+    # Телефон — целиком, хвостом и цифрами подряд: «900» бывает в UUID и времени (#161).
+    for value in ("Иванова", "anna@", app.contact_phone, "123-45-67", "9001234567"):
         assert value not in text
     entry = journal(AuditAction.APPLICATIONS_VIEWED)[-1]
     assert entry.details == {"status": "all", "count": 1}

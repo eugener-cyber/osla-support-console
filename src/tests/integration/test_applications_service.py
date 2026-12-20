@@ -277,7 +277,8 @@ def test_without_calendar_the_due_is_empty_and_only_the_number_is_logged(
 
     assert app.first_contact_due_at is None
     assert f"№{app.number}" in caplog.text
-    for value in ("Иванова", "anna@", "900", INN):
+    # Телефон — целиком, хвостом и цифрами подряд: «900» бывает в номере и времени (#161).
+    for value in ("Иванова", "anna@", app.contact_phone, "123-45-67", "9001234567", INN):
         assert value not in caplog.text
 
 
@@ -326,8 +327,8 @@ def test_events_hold_no_personal_data() -> None:
     ops.change_status(app.pk, manager, S.REJECTED, reason=RejectReason.NO_ANSWER)
 
     stored = repr(list(ApplicationEvent.objects.values("details", "text", "channel")))
-    # «(900)», а не «900»: эти цифры бывают в UUID исполнителя, а скобки — нет.
-    for value in ("Иванова", "anna@", "(900)", "Ромашка"):
+    # Телефон — целиком, хвостом и цифрами подряд: «900» бывает в UUID исполнителя (#161).
+    for value in ("Иванова", "anna@", app.contact_phone, "123-45-67", "9001234567", "Ромашка"):
         assert value not in stored
 
 
