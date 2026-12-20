@@ -31,6 +31,7 @@ from support.models import (
 )
 from support.notifications import tasks
 from support.notifications.gateway import NotificationsGateway, NotificationsRejected
+from support.services.applications import valid_inn
 from support.services.tickets import TicketType
 
 pytestmark = pytest.mark.django_db
@@ -64,6 +65,12 @@ def company(key: str) -> UUID:
 
 
 # --- Core ----------------------------------------------------------------------------------
+
+
+def test_stand_inns_pass_the_checksum() -> None:
+    # Форма заявки отвергает ИНН с неверной контрольной суммой: на стенде они должны быть верными (#155).
+    inns = [o["itn"] for o in data.ORGANIZATIONS.values()]
+    assert inns and all(valid_inn(inn) for inn in inns)
 
 
 def test_core_sync_copies_the_stub(synced: FakeAsu) -> None:

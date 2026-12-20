@@ -13,7 +13,7 @@ test('заявка доходит до АМ по ИНН и связываетс�
   const lead = await browser.newPage();
   await loginAs(lead, STAFF.lead);
   await lead.getByRole('link', { name: 'Заявки' }).click();
-  await lead.goto('/applications/new');
+  await lead.getByRole('link', { name: 'Новая заявка' }).click();
   await lead.getByLabel('Организация').fill(ORGANIZATION);
   await lead.getByLabel('ИНН').fill(MONOLIT_INN);
   await lead.getByLabel('Контактное лицо').fill('Иван Сквозной');

@@ -10,7 +10,7 @@ import {
 } from '../../entities/application/model';
 import { fromMoscowInput } from '../../shared/lib/format';
 import styles from '../ticket/TicketPage.module.scss';
-import { failure } from './failure';
+import { failure } from '../../shared/lib/failure';
 
 /**
  * Ручной ввод заявки (звонок, письмо). Заявку аккаунт-менеджера получает он сам и она сразу

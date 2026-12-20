@@ -34,8 +34,8 @@ ORGANIZATIONS: Final = {
     o["id"]: o
     for o in (
         _organization("monolit", "ООО «СК Монолит»", "7701000001"),
-        _organization("sever", "ООО «Стройнадзор Север»", "7802000002"),
-        _organization("podryad", "ООО «Подряд Плюс»", "5003000003"),
+        _organization("sever", "ООО «Стройнадзор Север»", "7802000008"),
+        _organization("podryad", "ООО «Подряд Плюс»", "5003000008"),
     )
 }
 

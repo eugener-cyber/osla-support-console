@@ -10,7 +10,7 @@ import {
 import { dateTime, fromMoscowInput } from '../../shared/lib/format';
 import styles from '../portfolio/PortfolioPage.module.scss';
 import panel from '../ticket/TicketPage.module.scss';
-import { failure, SERVER_DOWN } from './failure';
+import { failure, SERVER_DOWN } from '../../shared/lib/failure';
 
 /** Одна выгрузка CSV — не больше 366 дней (решение Архитектора 20.12.2026, #153). */
 const MAX_CSV_DAYS = 366;

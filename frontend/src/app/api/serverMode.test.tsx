@@ -482,11 +482,14 @@ describe('консоль на настоящем API', () => {
     ]);
   });
 
-  it('отказ сервера в отметке показывается', async () => {
+  it('отказ сервера в отметке показывается его текстом (#155)', async () => {
     serve({
       'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
       'GET /api/v1/companies/c1/': { body: CARD },
-      'PUT /api/v1/companies/c1/stages/1/': { status: 400, body: { reachedAt: ['будущее'] } },
+      'PUT /api/v1/companies/c1/stages/1/': {
+        status: 400,
+        body: { reachedAt: ['Этап 1 по заявке можно сдвинуть только раньше'] },
+      },
     });
     renderAt('/companies/c1');
     const [dayInput] = await screen.findAllByLabelText(/Заявка подана/);
@@ -494,14 +497,17 @@ describe('консоль на настоящем API', () => {
     await userEvent.click(
       (await screen.findAllByRole('button', { name: 'Отметить' }))[0] as HTMLElement,
     );
-    expect(await screen.findByText(/дата не может быть в будущем/)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Этап 1 по заявке можно сдвинуть только раньше'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/не может быть в будущем/)).not.toBeInTheDocument();
   });
 
-  it('другие ошибки отметки — общее сообщение, а не «дата в будущем»', async () => {
+  it('сбой сервера в отметке — общее сообщение', async () => {
     serve({
       'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
       'GET /api/v1/companies/c1/': { body: CARD },
-      'PUT /api/v1/companies/c1/stages/1/': { status: 403, body: { detail: 'нет' } },
+      'PUT /api/v1/companies/c1/stages/1/': { status: 500, body: { detail: 'сбой' } },
     });
     renderAt('/companies/c1');
     const [dayInput] = await screen.findAllByLabelText(/Заявка подана/);
@@ -511,7 +517,6 @@ describe('консоль на настоящем API', () => {
       (await screen.findAllByRole('button', { name: 'Отметить' }))[0] as HTMLElement,
     );
     expect(await screen.findByText(/Не удалось сохранить отметку/)).toBeInTheDocument();
-    expect(screen.queryByText(/дата не может быть в будущем/)).not.toBeInTheDocument();
   });
 
   it('счётчик заявок на пункте меню: число и подпись, 0 — без числа', async () => {
