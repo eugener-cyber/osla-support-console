@@ -22,7 +22,14 @@ from django.utils import timezone
 
 from support.applications import ASSIGNMENT_LOCK
 from support.audit import acting_as
-from support.models import Application, CompanyAssignment, Escalation, StaffMember, Substitution
+from support.models import (
+    Application,
+    ClientCompany,
+    CompanyAssignment,
+    Escalation,
+    StaffMember,
+    Substitution,
+)
 from support.services.applications import OPEN_STATUSES
 from support.services.staff_login import Login
 from support.services.visibility import StaffRole
@@ -117,9 +124,11 @@ def role_blockers(staff: StaffMember, now: datetime) -> list[str]:
     замещения, потом администратор меняет роль. В тексте только виды и число, без компаний.
     """
     found: dict[str, QuerySet[Any]] = {
-        "закрепления компаний": CompanyAssignment.objects.filter(operator=staff).filter(
-            Q(ends_at__isnull=True) | Q(ends_at__gt=now)
-        ),
+        # Закрепление удалённой в Core компании не передать и не снять: смене роли не мешает
+        # (#131).
+        "закрепления компаний": CompanyAssignment.objects.filter(operator=staff)
+        .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
+        .exclude(company_id__in=ClientCompany.objects.exclude(removed_at=None).values("pk")),
         "замещения": Substitution.objects.live().filter(
             Q(absent=staff) | Q(substitute=staff), ends_at__gt=now
         ),
