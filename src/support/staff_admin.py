@@ -28,6 +28,7 @@ from support.services.staff_login import Login
 from support.services.visibility import StaffRole
 
 STAFF_LOCK = 0x05A11C48
+_EDITABLE = ("full_name", "yandex_login", "role")
 
 
 class StaffRuleError(ValueError):
@@ -155,8 +156,9 @@ def update_staff(actor: StaffMember, staff_id: UUID, changes: StaffChanges) -> S
             _advisory(ASSIGNMENT_LOCK)
         lock_staff()
         admin = _admin(actor)
-        staff = StaffMember.objects.get(pk=staff_id)
-        before = (staff.full_name, staff.yandex_login, staff.role)
+        # Строку цели держим до конца: её пишут ещё сверка с 360 и первый вход (ревью #125).
+        staff = StaffMember.objects.select_for_update().get(pk=staff_id)
+        before = {name: getattr(staff, name) for name in _EDITABLE}
         if changes.full_name is not None:
             staff.full_name = _name(changes.full_name)
         if changes.yandex_login is not None:
@@ -172,9 +174,10 @@ def update_staff(actor: StaffMember, staff_id: UUID, changes: StaffChanges) -> S
             if role != staff.role:
                 _check_role_change(admin, staff)
             staff.role = role
-        if (staff.full_name, staff.yandex_login, staff.role) != before:
+        changed = [name for name in _EDITABLE if getattr(staff, name) != before[name]]
+        if changed:
             with acting_as(admin):
-                staff.save()
+                staff.save(update_fields=changed)
     return staff
 
 
@@ -195,7 +198,7 @@ def set_blocked(actor: StaffMember, staff_id: UUID, *, blocked: bool) -> StaffMe
     with transaction.atomic():
         lock_staff()
         admin = _admin(actor)
-        staff = StaffMember.objects.get(pk=staff_id)
+        staff = StaffMember.objects.select_for_update().get(pk=staff_id)
         if staff.is_blocked == blocked:
             return staff
         if blocked and staff.pk == admin.pk:
@@ -205,5 +208,5 @@ def set_blocked(actor: StaffMember, staff_id: UUID, *, blocked: bool) -> StaffMe
         staff.is_blocked = blocked
         staff.blocked_at = timezone.now() if blocked else None
         with acting_as(admin):
-            staff.save()
+            staff.save(update_fields=["is_blocked", "blocked_at"])
     return staff
