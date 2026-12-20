@@ -13,12 +13,21 @@ import {
   type StaffUpdate,
   validLogin,
 } from '../../entities/staff/model';
+import type { ApiError } from '../../app/api/consoleApi';
 import { dateTime } from '../../shared/lib/format';
-import { failure } from '../application/failure';
 import styles from '../portfolio/PortfolioPage.module.scss';
 import panel from '../ticket/TicketPage.module.scss';
 
 const SERVER_DOWN = 'Сервер недоступен, попробуйте ещё раз.';
+
+/** Объяснение сервера на 400 и 403 (правила и права), иначе общий текст (ревью #127). */
+function failure(error: unknown, fallback: string): string {
+  const api = error as Partial<ApiError> | undefined;
+  if (api?.status === 400 || api?.status === 403) {
+    return api.message ?? 'Недостаточно прав';
+  }
+  return fallback;
+}
 
 function RoleSelect({
   value,
@@ -227,7 +236,7 @@ function BlockButton({ member, self }: { member: StaffMember; self: boolean }) {
 
 /** Вкладка «Сотрудники» администратора: заведение, правка, роль, блокировка (#124). */
 export function StaffSection({ selfId }: { selfId: string }) {
-  const { data, isLoading, isError } = useGetStaffQuery(undefined);
+  const { data, isLoading, isError, error } = useGetStaffQuery(undefined);
   const [editing, setEditing] = useState<string | null>(null);
 
   return (
@@ -235,7 +244,9 @@ export function StaffSection({ selfId }: { selfId: string }) {
       <h2>Сотрудники</h2>
       <NewStaffForm />
       {isLoading && <p>Загрузка…</p>}
-      {isError && <p role="alert">Не удалось загрузить сотрудников: {SERVER_DOWN}</p>}
+      {isError && (
+        <p role="alert">{failure(error, `Не удалось загрузить сотрудников: ${SERVER_DOWN}`)}</p>
+      )}
       {data && (
         <table className={styles.table}>
           <thead>

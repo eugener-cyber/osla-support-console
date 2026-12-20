@@ -722,6 +722,20 @@ describe('консоль на настоящем API', () => {
     );
   });
 
+  it('отказ в правах на сотрудников — текст сервера, а не «сервер недоступен»', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'admin' } },
+      'GET /api/v1/staff/': {
+        status: 403,
+        body: { detail: 'Сотрудниками управляет администратор консоли' },
+      },
+    });
+    renderAt('/admin');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Сотрудниками управляет администратор консоли',
+    );
+  });
+
   it('права пока не подключены', async () => {
     serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/companies/c1/': { body: CARD } });
     renderAt('/companies/c1?tab=permissions');
