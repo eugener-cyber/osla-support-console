@@ -828,6 +828,95 @@ describe('консоль на настоящем API', () => {
     });
   });
 
+  it('журнал аудитора: параметры фильтров, проверка цепочки, текст отказа', async () => {
+    const AUDITOR = { ...ME, role: 'auditor' };
+    const ROW = {
+      seq: 7, occurred_at: '2026-12-20T07:00:00Z', actor_id: 'a-1', actor_role: 'operator',
+      action: 'company_viewed', company_id: 'c0ffee00-0000-4000-8000-000000000001',
+      object_type: '', object_id: '', details: { rows: 1 },
+      actionLabel: 'Просмотр данных компании', actorName: 'Анна',
+    }; // prettier-ignore
+    const PAGE = {
+      count: 1,
+      results: [ROW],
+      actions: [{ value: 'company_viewed', label: 'Просмотр данных компании' }],
+    };
+    serve({
+      'GET /api/v1/me/': { body: AUDITOR },
+      'GET /api/v1/audit/view/': { body: PAGE },
+      'GET /api/v1/audit/chain/': {
+        body: { ok: false, entries: 9, last_seq: 9, last_hash: 'f'.repeat(64), broken_seq: 4,
+                reason: 'hash' }, // prettier-ignore
+      },
+    });
+    renderAt('/admin');
+    const region = await screen.findByRole('region', { name: 'Журнал доступа' });
+    await within(region).findByText('{"rows":1}');
+    expect(calls.find((call) => call.url.startsWith('/api/v1/audit/view/'))?.url).toBe(
+      '/api/v1/audit/view/?offset=0',
+    );
+
+    await userEvent.click(within(region).getByRole('button', { name: 'Анна' }));
+    await userEvent.selectOptions(within(region).getByLabelText('Действие'), 'company_viewed');
+    await waitFor(() => {
+      expect(calls.map((call) => call.url)).toContain(
+        '/api/v1/audit/view/?action=company_viewed&actor=a-1&offset=0',
+      );
+    });
+
+    await userEvent.click(within(region).getByRole('button', { name: 'Проверить цепочку' }));
+    expect(await within(region).findByRole('status')).toHaveTextContent(
+      'Цепочка нарушена на записи №4',
+    );
+
+    cleanup();
+    serve({
+      'GET /api/v1/me/': { body: AUDITOR },
+      'GET /api/v1/audit/view/': {
+        status: 400,
+        body: { from: ['Нужен часовой пояс, например +03:00 или Z'] },
+      },
+    });
+    renderAt('/admin');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Нужен часовой пояс');
+  });
+
+  it('журнал аудитора: листание по 50 и конец периода', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'auditor' } },
+      'GET /api/v1/audit/view/': { body: { count: 120, results: [], actions: [] } },
+    });
+    renderAt('/admin');
+    const region = await screen.findByRole('region', { name: 'Журнал доступа' });
+    const newer = await within(region).findByRole('button', { name: '← Новее' });
+    expect(newer).toBeDisabled();
+    await userEvent.click(within(region).getByRole('button', { name: 'Старее →' }));
+    await userEvent.click(within(region).getByRole('button', { name: 'Старее →' }));
+    expect(within(region).getByRole('button', { name: 'Старее →' })).toBeDisabled();
+    await userEvent.click(newer);
+    // Ввод по сегментам: промежуточные даты не уходят на сервер, запрос — один, по «Показать».
+    const before = calls.length;
+    for (const value of [
+      '0002-12-20T12:00',
+      '0020-12-20T12:00',
+      '0202-12-20T12:00',
+      '2026-12-20T12:00',
+    ]) {
+      // prettier-ignore
+      fireEvent.change(within(region).getByLabelText('По (МСК)'), { target: { value } });
+    }
+    expect(calls.length).toBe(before);
+    await userEvent.click(within(region).getByRole('button', { name: 'Показать' }));
+    await waitFor(() => {
+      expect(calls.map((call) => call.url)).toContain(
+        '/api/v1/audit/view/?to=2026-12-20T09%3A00%3A00.000Z&offset=0',
+      );
+    });
+    expect(calls.slice(before).filter((call) => call.url.includes('to='))).toHaveLength(1);
+    const offsets = calls.map((call) => new URL(call.url, 'http://x').searchParams.get('offset'));
+    expect(offsets).toEqual(expect.arrayContaining(['0', '50', '100']));
+  });
+
   it('права пока не подключены', async () => {
     serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/companies/c1/': { body: CARD } });
     renderAt('/companies/c1?tab=permissions');

@@ -28,6 +28,7 @@ import type {
 } from '../../entities/application/model';
 import type { Dashboard } from '../../entities/dashboard/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
+import type { AuditFilter, AuditPage, ChainState } from '../../entities/audit/model';
 import type { NewStaff, StaffMember, StaffUpdate } from '../../entities/staff/model';
 import type {
   AssignRequest,
@@ -310,6 +311,21 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: ['Staff'],
     }),
+    // Каждый просмотр журнала пишется в журнал (#136): кэш не переиспользуется.
+    getAuditView: build.query<AuditPage, AuditFilter>({
+      queryFn: endpoint(
+        (backend, filter) => backend.getAuditView(filter),
+        (filter) => ({ url: 'audit/view/', params: withoutUndefined(filter) }),
+      ),
+      keepUnusedDataFor: 0,
+    }),
+    checkAuditChain: build.query<ChainState, undefined>({
+      queryFn: endpoint(
+        (backend) => backend.checkAuditChain(),
+        () => 'audit/chain/',
+      ),
+      keepUnusedDataFor: 0,
+    }),
     getManagers: build.query<Person[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getManagers(),
@@ -482,4 +498,6 @@ export const {
   useGetAssignmentsQuery,
   useGetManagersQuery,
   useGetSubstitutionsQuery,
+  useGetAuditViewQuery,
+  useLazyCheckAuditChainQuery,
 } = consoleApi;

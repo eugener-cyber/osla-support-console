@@ -157,12 +157,10 @@ describe('администрирование: другие роли', () => {
     expect(screen.queryByRole('region', { name: 'Сотрудники' })).not.toBeInTheDocument();
   });
 
-  it('аудитор видит свою заглушку без сотрудников', async () => {
+  it('аудитор видит журнал доступа без сотрудников', async () => {
     setOperatorLevel('auditor');
     renderAdmin();
-    expect(
-      await screen.findByText('Журнал доступа появится здесь в следующей части.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Журнал доступа' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Сотрудники' })).not.toBeInTheDocument();
   });
 });
