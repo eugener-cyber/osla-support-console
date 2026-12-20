@@ -24,6 +24,12 @@ test('журнал доступа показывает шаги, цепочка 
   await journal.getByRole('button', { name: 'Проверить цепочку' }).click();
   await expect(journal.getByRole('status')).toContainText('Цепочка цела');
 
+  // CSV — только за период с обоими концами (#153): вчера — завтра по Москве.
+  const moscow = (shiftDays: number) =>
+    new Date(Date.now() + shiftDays * 86_400_000 + 3 * 3_600_000).toISOString().slice(0, 16);
+  await journal.getByLabel('С (МСК)').fill(moscow(-1));
+  await journal.getByLabel('По (МСК)').fill(moscow(1));
+  await journal.getByRole('button', { name: 'Показать' }).click();
   const download = page.waitForEvent('download');
   await journal.getByRole('link', { name: 'Выгрузить CSV' }).click();
   const csv = await readFile(await (await download).path(), 'utf8');

@@ -12,12 +12,19 @@ import styles from '../portfolio/PortfolioPage.module.scss';
 import panel from '../ticket/TicketPage.module.scss';
 import { failure, SERVER_DOWN } from './failure';
 
-/** Ссылка на CSV-выгрузку за период: выгрузка пишется в журнал как «Выгрузка» (ADR-0003). */
-function csvLink(from?: string, to?: string): string {
-  const params = new URLSearchParams({ output: 'csv' });
-  if (from !== undefined) params.set('from', from);
-  if (to !== undefined) params.set('to', to);
-  return `/api/v1/audit/entries/?${params.toString()}`;
+/** Одна выгрузка CSV — не больше 366 дней (решение Архитектора 20.12.2026, #153). */
+const MAX_CSV_DAYS = 366;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Ссылка на CSV-выгрузку за период; выгрузка пишется в журнал как «Выгрузка» (ADR-0003).
+ * Без обоих концов или за период длиннее 366 дней сервер откажет — ссылки тогда нет.
+ */
+export function csvLink(from?: string, to?: string): string | null {
+  if (from === undefined || to === undefined) return null;
+  const days = (Date.parse(to) - Date.parse(from)) / DAY_MS;
+  if (days <= 0 || days > MAX_CSV_DAYS) return null;
+  return `/api/v1/audit/entries/?${new URLSearchParams({ output: 'csv', from, to }).toString()}`;
 }
 
 /** Значение поля по Москве в ISO; пустое или неполное — без фильтра. */
@@ -110,6 +117,7 @@ export function AuditSection() {
   const [offset, setOffset] = useState(0);
   const from = iso(period.from);
   const to = iso(period.to);
+  const csv = csvLink(from, to);
   const filter: AuditFilter = {
     from,
     to,
@@ -204,10 +212,16 @@ export function AuditSection() {
         )}
         <p className={panel.sub}>
           Нажмите на сотрудника или номер компании в строке, чтобы оставить только их записи.{' '}
-          <a href={csvLink(from, to)} download>
-            Выгрузить CSV
-          </a>{' '}
-          — за выбранный период, без остальных фильтров.
+          {csv ? (
+            <>
+              <a href={csv} download>
+                Выгрузить CSV
+              </a>{' '}
+              — за выбранный период, без остальных фильтров.
+            </>
+          ) : (
+            'Для выгрузки CSV задайте период не длиннее 366 дней.'
+          )}
         </p>
       </form>
       {isError && (
