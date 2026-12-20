@@ -4,6 +4,9 @@
 причиной и логином, без токенов. Причины: ``state``, ``yandex_error``, ``unavailable``,
 ``not_in_org``, ``blocked_in_360``, ``no_2fa``, ``not_staff``, ``uid_mismatch``, ``blocked``,
 ``outside_hours``.
+
+Без записи в журнал (#148): ``too_many`` — превышен лимит частоты, и возврат от Яндекса без
+начатого входа (``state``): это не попытка входа, Яндекс в нём не участвовал.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support.api.authentication import SESSION_STAFF_KEY, StaffSessionAuthentication
+from support.api.throttles import StaffLoginThrottle
 from support.audit import SYSTEM, acting_as, record
 from support.catalog.calendar import StoredCalendar
 from support.models import AuditAction, StaffMember
@@ -46,6 +50,7 @@ from support.yandex.gateway import (
 logger = logging.getLogger(__name__)
 
 OAUTH_KEY: Final = "yandex_oauth"
+PENDING_LOGIN_SECONDS: Final = 600
 
 
 class Denied(Exception):
@@ -54,10 +59,19 @@ class Denied(Exception):
         self.reason, self.login = reason, login
 
 
+def _to_login(reason: str) -> HttpResponseRedirect:
+    return HttpResponseRedirect(f"/login?{urlencode({'error': reason})}")
+
+
+def _limited(request: Request, view: APIView) -> bool:
+    """Лимит входа — до любой работы с сессией и журналом (решение Архитектора 20.12.2026)."""
+    return not StaffLoginThrottle().allow_request(request, view)
+
+
 def _deny(reason: str, login: str = "") -> HttpResponseRedirect:
     with acting_as(SYSTEM):
         record(AuditAction.STAFF_LOGIN_DENIED, details={"reason": reason, "login": login})
-    return HttpResponseRedirect(f"/login?{urlencode({'error': reason})}")
+    return _to_login(reason)
 
 
 class YandexLoginView(APIView):
@@ -68,8 +82,12 @@ class YandexLoginView(APIView):
 
     @extend_schema(exclude=True)
     def get(self, request: Request) -> HttpResponseRedirect:
+        if _limited(request, self):
+            return _to_login("too_many")
         pkce, state = Pkce.new(), secrets.token_urlsafe(32)
         request.session[OAUTH_KEY] = {"state": state, "verifier": pkce.verifier}
+        # Сессия до входа нужна минут на десять; при входе срок перезапишет set_expiry(expiry).
+        request.session.set_expiry(PENDING_LOGIN_SECONDS)
         with YandexIdGateway() as ids:
             return HttpResponseRedirect(ids.authorize_url(state, pkce))
 
@@ -82,10 +100,15 @@ class YandexCallbackView(APIView):
 
     @extend_schema(exclude=True)
     def get(self, request: Request) -> HttpResponseRedirect:
+        if _limited(request, self):
+            return _to_login("too_many")
         started = request.session.pop(OAUTH_KEY, None)
         params = request.query_params
         state = params.get("state", "")
-        if not started or not hmac.compare_digest(state.encode(), started["state"].encode()):
+        if not started:
+            logger.info("Возврат от Яндекса без начатого входа")
+            return _to_login("state")
+        if not hmac.compare_digest(state.encode(), started["state"].encode()):
             return _deny("state")
         if params.get("error") or not params.get("code"):
             return _deny("yandex_error")
