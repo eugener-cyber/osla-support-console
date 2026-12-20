@@ -94,7 +94,7 @@ class AssignmentsView(APIView):
     @extend_schema(
         operation_id="assignments_list",
         summary="Закрепления компаний",
-        description="Только руководитель. Все компании по названию: текущий АМ и с какого "
+        description="Только руководитель. Компании, не удалённые в Core, по названию: текущий АМ и с какого "
         "момента, у свободной — null. Просмотр пишется в журнал как просмотр портфеля.",
         tags=["staffing"],
         responses=AssignmentRowSchema(many=True),
@@ -108,7 +108,7 @@ class AssignmentsView(APIView):
             .select_related("operator")
         }
         rows = []
-        for company in ClientCompany.objects.order_by("name", "id"):
+        for company in ClientCompany.objects.filter(removed_at=None).order_by("name", "id"):
             held = current.get(company.id)
             rows.append(
                 {

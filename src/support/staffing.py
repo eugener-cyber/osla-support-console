@@ -67,7 +67,12 @@ def assign_company(actor: StaffMember, company_id: UUID, operator_id: UUID) -> A
         lock_staff()
         lead = _lead(actor)
         operator = _manager(operator_id)
-        if not ClientCompany.objects.select_for_update().filter(pk=company_id).exists():
+        # Удалённая в Core компания не закрепляется: портфель и дашборд её не показывают (ревью #130).
+        if (
+            not ClientCompany.objects.select_for_update()
+            .filter(pk=company_id, removed_at=None)
+            .exists()
+        ):
             raise StaffRuleError("Компания не найдена")
         now = timezone.now()
         if CompanyAssignment.objects.filter(company_id=company_id, starts_at__gt=now).exists():

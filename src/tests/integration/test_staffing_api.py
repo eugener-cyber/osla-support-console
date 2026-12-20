@@ -144,3 +144,13 @@ def test_blocked_lead_gets_403_and_anonymous_401() -> None:
     blocked = staff(StaffRole.LEAD, is_blocked=True, blocked_at=T0)
     assert client_for(blocked).get("/api/v1/assignments/").status_code == 403
     assert APIClient().get("/api/v1/assignments/").status_code == 401
+
+
+def test_removed_companies_are_neither_listed_nor_assigned(api: APIClient) -> None:
+    gone = free(name="Удалённая", inn=None)
+    gone.removed_at = timezone.now()
+    gone.save()
+    assert str(gone.id) not in {r["companyId"] for r in api.get("/api/v1/assignments/").json()}
+    response = api.post("/api/v1/assignments/", {"company": str(gone.id),
+                        "operator": str(staff().pk)}, format="json")  # fmt: skip
+    assert response.status_code == 400 and "не найдена" in response.json()["detail"]
