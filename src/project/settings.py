@@ -161,7 +161,7 @@ def _per_second(rate: str) -> float:
 def _login_rate(name: str) -> str:
     value = os.environ.get(name, "").strip() or STAFF_LOGIN_RATE_DEFAULT
     count, _, period = value.partition("/")
-    if not count.isdigit() or int(count) < 1 or period not in _RATE_PERIODS:
+    if not count.isdecimal() or int(count) < 1 or period not in _RATE_PERIODS:
         raise ImproperlyConfigured(f"{name}: ожидается <число>/<sec|min|hour|day>, например 20/min")
     if ENVIRONMENT not in LOOSE_LOGIN_RATE_ENVIRONMENTS and _per_second(value) > _per_second(
         STAFF_LOGIN_RATE_DEFAULT

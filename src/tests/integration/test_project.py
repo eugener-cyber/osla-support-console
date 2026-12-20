@@ -231,7 +231,7 @@ def test_stand_may_loosen_the_login_rate(monkeypatch: pytest.MonkeyPatch) -> Non
     assert config["STAFF_LOGIN_RATE"] == "600/min"
 
 
-@pytest.mark.parametrize("rate", ["600/minute", "abc", "0/min", "/min", "20"])
+@pytest.mark.parametrize("rate", ["600/minute", "abc", "0/min", "/min", "20", "²/min"])
 def test_malformed_login_rate_stops_the_start(monkeypatch: pytest.MonkeyPatch, rate: str) -> None:
     monkeypatch.setenv("STAFF_LOGIN_RATE", rate)
     with pytest.raises(ImproperlyConfigured) as error:
