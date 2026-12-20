@@ -172,7 +172,7 @@ def test_cancelled_substitution_is_ignored_everywhere() -> None:
     assert can_see(scope_for(substitute, now), company.id)
     assert assignee_for(company.id, now) == substitute
     assert absent.pk not in {c.id for c in candidates(now)}
-    assert role_blockers(absent, now) == ["закрепления компаний: 1", "замещения: 1"]
+    assert role_blockers(absent, now, set()) == ["закрепления компаний: 1", "замещения: 1"]
     assert application_filter(substitute, now) is not None
 
     # Та же картина с отменённым замещением — как будто его нет. Отменить можно только до начала,
@@ -188,7 +188,7 @@ def test_cancelled_substitution_is_ignored_everywhere() -> None:
     assert not can_see(scope_for(substitute, inside), company.id)
     assert assignee_for(company.id, inside) == absent
     assert absent.pk in {c.id for c in candidates(inside)}
-    assert role_blockers(absent, inside) == ["закрепления компаний: 1"]
+    assert role_blockers(absent, inside, set()) == ["закрепления компаний: 1"]
     q = application_filter(substitute, inside)
     assert q is not None and str(absent.pk) not in str(q)
 

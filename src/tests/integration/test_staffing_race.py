@@ -18,7 +18,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from support import applications, staff_admin, staffing
-from support.models import CompanyAssignment, StaffMember, Ticket
+from support.models import ClientCompany, CompanyAssignment, StaffMember, Ticket
 from support.services.applications import ApplicationRuleError
 from support.services.visibility import StaffRole
 from support.staff_admin import STAFF_LOCK, StaffChanges, StaffRuleError
@@ -119,3 +119,47 @@ def test_link_then_transfer_of_the_same_company_go_one_by_one(
     assert current.operator_id == target.pk
     ticket.refresh_from_db()
     assert ticket.assignee_id == target.pk  # прошло два шага: к АМ заявки, затем к новому АМ
+
+
+# --- смена роли ↔ восстановление компании в Core (#135) ---
+
+
+def _restore(company_id: UUID) -> int:
+    """Что делает сверка с Core при возврате компании: пишет строку компании."""
+    return ClientCompany.objects.filter(pk=company_id).update(removed_at=None)
+
+
+def test_role_change_first_releases_then_core_restores_a_free_company(
+    restore_truncate_guard: None, allow_test_flush: None
+) -> None:
+    admin, manager = staff(StaffRole.ADMIN), staff()
+    company = company_of(manager, inn=None)
+    ClientCompany.objects.filter(pk=company.id).update(removed_at=timezone.now())
+
+    role, restore = _queued(
+        "SELECT 1 FROM support_clientcompany WHERE id = %s FOR UPDATE", [company.id],
+        lambda: staff_admin.update_staff(admin, manager.pk, StaffChanges(role="engineer")),
+        lambda: _restore(company.id),
+    )  # fmt: skip
+
+    assert (role, restore) == ("ok", "ok")
+    assert _active(company.id) == []
+    assert ClientCompany.objects.get(pk=company.id).removed_at is None
+
+
+def test_core_restores_first_then_role_change_is_blocked(
+    restore_truncate_guard: None, allow_test_flush: None
+) -> None:
+    admin, manager = staff(StaffRole.ADMIN), staff()
+    company = company_of(manager, inn=None)
+    ClientCompany.objects.filter(pk=company.id).update(removed_at=timezone.now())
+
+    restore, role = _queued(
+        "SELECT 1 FROM support_clientcompany WHERE id = %s FOR UPDATE", [company.id],
+        lambda: _restore(company.id),
+        lambda: staff_admin.update_staff(admin, manager.pk, StaffChanges(role="engineer")),
+    )  # fmt: skip
+
+    assert restore == "ok" and "закрепления компаний: 1" in role
+    [current] = _active(company.id)
+    assert current.operator_id == manager.pk

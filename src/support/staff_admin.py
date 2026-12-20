@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -20,7 +21,7 @@ from django.db import connection, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
-from support.applications import ASSIGNMENT_LOCK
+from support.applications import ASSIGNMENT_LOCK, move_tickets
 from support.audit import acting_as
 from support.models import (
     Application,
@@ -117,18 +118,39 @@ def _last_admin(staff: StaffMember) -> bool:
     return not others.exists()
 
 
-def role_blockers(staff: StaffMember, now: datetime) -> list[str]:
+def _live(now: datetime) -> Q:
+    return Q(ends_at__isnull=True) | Q(ends_at__gt=now)
+
+
+def lock_companies(staff: StaffMember, now: datetime) -> set[UUID]:
+    """Взять строки компаний действующих и запланированных закреплений сотрудника; вернуть
+    удалённые в Core.
+
+    Сверка с Core пишет строку компании, поэтому под этим замком она не восстановит компанию
+    между проверкой блокеров и освобождением (ревью плана #135). Вызывать под ``STAFF_LOCK``.
+    """
+    assigned = CompanyAssignment.objects.filter(operator=staff).filter(_live(now))
+    rows = (
+        ClientCompany.objects.select_for_update()
+        .filter(pk__in=assigned.values("company_id"))
+        .order_by("pk")
+        .values_list("pk", "removed_at")
+    )
+    return {pk for pk, removed_at in rows if removed_at is not None}
+
+
+def role_blockers(staff: StaffMember, now: datetime, removed: Collection[UUID]) -> list[str]:
     """Что мешает сменить роль: действующие или запланированные клиенты сотрудника.
 
     Решение Архитектора 20.12.2026: сначала руководитель передаёт компании, заявки и
     замещения, потом администратор меняет роль. В тексте только виды и число, без компаний.
+    Начавшееся закрепление удалённой в Core компании (``removed``) не мешает: смена роли его
+    закрывает (#135).
     """
     found: dict[str, QuerySet[Any]] = {
-        # Закрепление удалённой в Core компании не передать и не снять: смене роли не мешает
-        # (#131).
         "закрепления компаний": CompanyAssignment.objects.filter(operator=staff)
-        .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
-        .exclude(company_id__in=ClientCompany.objects.exclude(removed_at=None).values("pk")),
+        .filter(_live(now))
+        .exclude(company_id__in=removed, starts_at__lte=now),
         "замещения": Substitution.objects.live().filter(
             Q(absent=staff) | Q(substitute=staff), ends_at__gt=now
         ),
@@ -138,6 +160,24 @@ def role_blockers(staff: StaffMember, now: datetime) -> list[str]:
         ),
     }
     return [f"{kind}: {count}" for kind, rows in found.items() if (count := rows.count())]
+
+
+def _release_removed(staff: StaffMember, now: datetime, removed: Collection[UUID]) -> None:
+    """Закрыть закрепления удалённых в Core компаний; их открытые обращения — без исполнителя.
+
+    Решение Архитектора 20.12.2026 (#135): восстановленная в Core компания приходит свободной,
+    руководитель видит её в «Закреплениях». Вызывать под ``acting_as`` автора смены роли.
+    """
+    released = (
+        CompanyAssignment.objects.select_for_update()
+        .filter(operator=staff, company_id__in=removed, starts_at__lte=now)
+        .filter(_live(now))
+        .order_by("company_id")
+    )
+    for assignment in released:
+        assignment.ends_at = now
+        assignment.save()
+        move_tickets(assignment.company_id, staff, None, reason="role_change")
 
 
 def new_staff(full_name: str, yandex_login: str, role: str) -> StaffMember:
@@ -178,24 +218,39 @@ def update_staff(actor: StaffMember, staff_id: UUID, changes: StaffChanges) -> S
                     "аккаунту Яндекса"
                 )
             staff.yandex_login = login
+        released: set[UUID] = set()
+        now = timezone.now()
         if changes.role is not None:
             role = _role(changes.role)
             if role != staff.role:
-                _check_role_change(admin, staff)
+                released = lock_companies(staff, now)
+                _check_role_change(admin, staff, now, released)
             staff.role = role
         changed = [name for name in _EDITABLE if getattr(staff, name) != before[name]]
         if changed:
             with acting_as(admin):
+                _release_removed(staff, now, released)
                 staff.save(update_fields=changed)
     return staff
 
 
-def _check_role_change(admin: StaffMember, staff: StaffMember) -> None:
+def _check_role_change(
+    admin: StaffMember, staff: StaffMember, now: datetime, removed: Collection[UUID]
+) -> None:
     if staff.pk == admin.pk:
         raise StaffRuleError("Свою роль сменить нельзя")
     if _last_admin(staff):
         raise StaffRuleError("Это последний действующий администратор")
-    blockers = role_blockers(staff, timezone.now())
+    # Консоль закрепляет только с текущего момента, так что это данные не из консоли: руководитель
+    # такое закрепление не передаст (ревью плана #135).
+    if CompanyAssignment.objects.filter(
+        operator=staff, company_id__in=removed, starts_at__gt=now
+    ).exists():
+        raise StaffRuleError(
+            "У сотрудника запланировано закрепление компании, удалённой в Core: смена роли "
+            "невозможна, обратитесь к разработчикам"
+        )
+    blockers = role_blockers(staff, now, removed)
     if blockers:
         raise StaffRuleError(
             "Сначала руководитель передаёт клиентов сотрудника: " + ", ".join(blockers)
