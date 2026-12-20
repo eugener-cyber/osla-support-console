@@ -628,6 +628,114 @@ describe('консоль на настоящем API', () => {
     });
   });
 
+  it('сотрудники: список, заведение, правка только изменённых полей, блокировка', async () => {
+    const ADMIN = { ...ME, role: 'admin' };
+    const ANNA = {
+      id: 's-1', fullName: 'Анна', yandexLogin: 'anna@osla.ru', role: 'operator', bound: false,
+      isBlocked: false, blockedAt: null as string | null,
+    }; // prettier-ignore
+    const routesFor = (anna: typeof ANNA) => ({
+      'GET /api/v1/me/': { body: ADMIN },
+      'GET /api/v1/staff/': { body: [anna] },
+      'POST /api/v1/staff/': { status: 201, body: anna },
+      'PATCH /api/v1/staff/s-1/': { body: anna },
+      'POST /api/v1/staff/s-1/block/': { body: { ...anna, isBlocked: true } },
+      'POST /api/v1/staff/s-1/unblock/': { body: anna },
+    });
+    serve(routesFor(ANNA));
+    renderAt('/admin');
+    const section = await screen.findByRole('region', { name: 'Сотрудники' });
+    expect(await within(section).findByText('anna@osla.ru')).toBeInTheDocument();
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toContain('GET /api/v1/staff/');
+
+    const form = within(section).getByRole('form', { name: 'Новый сотрудник' });
+    await userEvent.type(within(form).getByLabelText('ФИО'), 'Мария');
+    await userEvent.type(within(form).getByLabelText('Логин Яндекс 360'), 'maria@osla.ru');
+    await userEvent.selectOptions(within(form).getByLabelText('Роль'), 'engineer');
+    await userEvent.click(within(form).getByRole('button', { name: 'Завести' }));
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === 'POST')).toBe(true);
+    });
+    expect(calls.find((call) => call.method === 'POST')).toEqual({
+      url: '/api/v1/staff/',
+      method: 'POST',
+      csrf: 'tok+1',
+      body: { fullName: 'Мария', yandexLogin: 'maria@osla.ru', role: 'engineer' },
+    });
+
+    serve(routesFor(ANNA));
+    await userEvent.click(within(section).getByRole('button', { name: 'Изменить' }));
+    const edit = within(section).getByRole('form', { name: 'Изменить: Анна' });
+    await userEvent.selectOptions(within(edit).getByLabelText('Роль'), 'lead');
+    await userEvent.click(within(edit).getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === 'PATCH')).toBe(true);
+    });
+    expect(calls.find((call) => call.method === 'PATCH')).toEqual({
+      url: '/api/v1/staff/s-1/',
+      method: 'PATCH',
+      csrf: 'tok+1',
+      body: { role: 'lead' },
+    });
+
+    serve(routesFor(ANNA));
+    await userEvent.click(within(section).getByRole('button', { name: 'Заблокировать' }));
+    await userEvent.click(
+      within(section).getByRole('button', { name: 'Нажмите ещё раз, чтобы заблокировать' }),
+    );
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === 'POST')).toBe(true);
+    });
+    expect(calls.find((call) => call.method === 'POST')).toMatchObject({
+      url: '/api/v1/staff/s-1/block/',
+      csrf: 'tok+1',
+      body: null,
+    });
+
+    serve(routesFor({ ...ANNA, isBlocked: true, blockedAt: '2026-12-20T07:00:00Z' }));
+    cleanup();
+    renderAt('/admin');
+    const again = await screen.findByRole('region', { name: 'Сотрудники' });
+    await userEvent.click(await within(again).findByRole('button', { name: 'Разблокировать' }));
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === 'POST')).toBe(true);
+    });
+    expect(calls.find((call) => call.method === 'POST')?.url).toBe('/api/v1/staff/s-1/unblock/');
+  });
+
+  it('отказ сервера в заведении сотрудника показывается его текстом', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'admin' } },
+      'GET /api/v1/staff/': { body: [] },
+      'POST /api/v1/staff/': {
+        status: 400,
+        body: { detail: 'Сотрудник с таким логином уже есть' },
+      },
+    });
+    renderAt('/admin');
+    const form = await screen.findByRole('form', { name: 'Новый сотрудник' });
+    await userEvent.type(within(form).getByLabelText('ФИО'), 'Анна');
+    await userEvent.type(within(form).getByLabelText('Логин Яндекс 360'), 'anna@other.ru');
+    await userEvent.click(within(form).getByRole('button', { name: 'Завести' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'Сотрудник с таким логином уже есть',
+    );
+  });
+
+  it('отказ в правах на сотрудников — текст сервера, а не «сервер недоступен»', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'admin' } },
+      'GET /api/v1/staff/': {
+        status: 403,
+        body: { detail: 'Сотрудниками управляет администратор консоли' },
+      },
+    });
+    renderAt('/admin');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Сотрудниками управляет администратор консоли',
+    );
+  });
+
   it('права пока не подключены', async () => {
     serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/companies/c1/': { body: CARD } });
     renderAt('/companies/c1?tab=permissions');

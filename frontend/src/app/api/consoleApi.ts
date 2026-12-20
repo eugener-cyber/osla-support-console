@@ -28,6 +28,7 @@ import type {
 } from '../../entities/application/model';
 import type { Dashboard } from '../../entities/dashboard/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
+import type { NewStaff, StaffMember, StaffUpdate } from '../../entities/staff/model';
 import type {
   Ticket,
   TicketQueuePage,
@@ -133,6 +134,7 @@ export const consoleApi = createApi({
     'Company',
     'Contacts',
     'Portfolio',
+    'Staff',
     'Ticket',
     'TicketQueue',
   ],
@@ -263,6 +265,41 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: (_result, _error, { companyId }) => [{ type: 'Contacts', id: companyId }],
     }),
+    getStaff: build.query<StaffMember[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getStaff(),
+        () => 'staff/',
+      ),
+      providesTags: ['Staff'],
+    }),
+    createStaff: build.mutation<StaffMember, NewStaff>({
+      queryFn: endpoint(
+        (backend, data) => backend.createStaff(data),
+        (body) => ({ url: 'staff/', method: 'POST', body }),
+      ),
+      invalidatesTags: ['Staff'],
+    }),
+    updateStaff: build.mutation<StaffMember, StaffUpdate>({
+      queryFn: endpoint(
+        (backend, data) => backend.updateStaff(data),
+        ({ id, ...body }) => ({
+          url: `staff/${id}/`,
+          method: 'PATCH',
+          body: withoutUndefined(body),
+        }),
+      ),
+      invalidatesTags: ['Staff'],
+    }),
+    setStaffBlocked: build.mutation<StaffMember, { id: string; blocked: boolean }>({
+      queryFn: endpoint(
+        (backend, { id, blocked }) => backend.setStaffBlocked(id, blocked),
+        ({ id, blocked }) => ({
+          url: `staff/${id}/${blocked ? 'block' : 'unblock'}/`,
+          method: 'POST',
+        }),
+      ),
+      invalidatesTags: ['Staff'],
+    }),
     getApplications: build.query<ApplicationItem[], ApplicationsFilter>({
       queryFn: endpoint(
         (backend, status) => backend.getApplications(status),
@@ -383,4 +420,8 @@ export const {
   useGetUserFeedQuery,
   useReplyTicketMutation,
   useUpdateTicketMutation,
+  useCreateStaffMutation,
+  useGetStaffQuery,
+  useSetStaffBlockedMutation,
+  useUpdateStaffMutation,
 } = consoleApi;

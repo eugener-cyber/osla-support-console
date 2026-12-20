@@ -30,7 +30,8 @@ import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
 import { FEEDS } from './feeds';
 import { TICKETS } from './tickets';
 import { ATTENTION, OPERATORS, OWN_SUMMARY, SERVICE_SUMMARY } from './dashboard';
-import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
+import { CURRENT_OPERATOR_ID, type OperatorLevel, operatorLevel } from './session';
+import { CURRENT_ADMIN_ID } from './staff';
 import type { Me } from '../consoleApi';
 import { linkedApplications } from './applications';
 import { ForbiddenError, ValidationError } from './errors';
@@ -48,6 +49,7 @@ export {
   linkApplication,
   reassignApplication,
 } from './applications';
+export { createStaff, getStaff, setStaffBlocked, updateStaff } from './staff';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.
@@ -353,14 +355,17 @@ export function contactUser(contact: OperatorContact, at: Date = new Date()): Co
  * Дашборд: руководитель видит всю службу; оператор — только свою строку, свои случаи
  * и итог по своему портфелю (ТЗ, «Дашборд руководителя»).
  */
-/** Сотрудник имитации — оператор «Анна»; настоящий сервер берёт его из сессии (ADR-0002). */
+const ME: Record<OperatorLevel, Pick<Me, 'id' | 'fullName' | 'role'>> = {
+  L2: { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна', role: 'operator' },
+  L3: { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна', role: 'operator' },
+  lead: { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна', role: 'lead' },
+  admin: { id: CURRENT_ADMIN_ID, fullName: 'Администратор Ольга', role: 'admin' },
+  auditor: { id: 'aud1', fullName: 'Аудитор Вера', role: 'auditor' },
+};
+
+/** Сотрудник имитации по выбранной роли; настоящий сервер берёт его из сессии (ADR-0002). */
 export function getMe(): Me {
-  return {
-    id: CURRENT_OPERATOR_ID,
-    fullName: 'Оператор Анна',
-    role: operatorLevel() === 'lead' ? 'lead' : 'operator',
-    sessionUntil: '2026-12-15T16:00:00Z',
-  };
+  return { ...ME[operatorLevel()], sessionUntil: '2026-12-15T16:00:00Z' };
 }
 
 export function getDashboard(): Dashboard {
