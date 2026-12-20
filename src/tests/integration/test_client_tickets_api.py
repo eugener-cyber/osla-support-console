@@ -321,3 +321,42 @@ def test_assignee_rules(home: ClientCompany) -> None:
     sub.is_blocked, sub.blocked_at = True, now
     sub.save()
     assert tickets.assignee_for(home.id, now) is None
+
+
+# --- область пропуска (#147) ---
+
+
+def test_ticket_of_another_company_is_hidden_under_this_company_pass(home: ClientCompany) -> None:
+    other = company()
+    user = client_user(home)
+    CompanyMembership.objects.create(
+        company_id=other.id, user=user, type="USER", core_created_at=T0, core_updated_at=T0
+    )
+    in_other = jwt_client(user.id, other.id).post(LIST, NEW, format="json").json()
+    here = jwt_client(user.id, home.id)
+
+    assert here.get(url(in_other["id"])).status_code == 404
+    assert (
+        here.post(url(in_other["id"], "reply/"), {"text": "ещё"}, format="json").status_code == 404
+    )
+    assert here.post(url(in_other["id"], "rating/"), {"value": 5}, format="json").status_code == 404
+    assert here.get(LIST).json() == []
+    assert Ticket.objects.get(id=in_other["id"]).company_id == other.id
+
+    there = jwt_client(user.id, other.id)
+    assert there.get(url(in_other["id"])).status_code == 200
+    assert [t["id"] for t in there.get(LIST).json()] == [in_other["id"]]
+
+
+def test_leaving_a_company_closes_its_tickets_under_another_pass(home: ClientCompany) -> None:
+    other = company()
+    user = client_user(home)
+    membership = CompanyMembership.objects.create(
+        company_id=other.id, user=user, type="USER", core_created_at=T0, core_updated_at=T0
+    )
+    in_other = jwt_client(user.id, other.id).post(LIST, NEW, format="json").json()
+    membership.removed_at = timezone.now()
+    membership.save()
+
+    assert jwt_client(user.id, other.id).get(url(in_other["id"])).status_code == 403
+    assert jwt_client(user.id, home.id).get(url(in_other["id"])).status_code == 404

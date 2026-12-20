@@ -112,7 +112,7 @@ class IsClientMember(BasePermission):
 
     Проверяется по копии Core (ADR-0007): пользователь есть, не удалён, активен и не заблокирован,
     а его членство в компании из токена не удалено. Найденные пользователь и компания кладутся в
-    ``request.client_user`` и ``request.client_company_id``.
+    ``request.client_user`` и ``request.client_membership``.
     """
 
     message = "Обращения доступны только пользователям компаний-клиентов OSLA"

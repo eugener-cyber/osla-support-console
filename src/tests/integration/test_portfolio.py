@@ -240,7 +240,7 @@ def test_portfolio_view_is_journaled_with_filters(lead: APIClient) -> None:
     portfolio(lead, signal="ok", query="мон")
 
     entry = AuditEntry.objects.get(action=AuditAction.PORTFOLIO_VIEWED)
-    assert entry.details == {"signal": "ok", "stage": None, "query": "мон"}
+    assert entry.details == {"signal": "ok", "stage": None, "query_length": 3}
 
 
 def test_company_card(lead: APIClient) -> None:
