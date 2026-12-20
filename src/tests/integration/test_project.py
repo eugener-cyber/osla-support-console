@@ -15,6 +15,7 @@ from uuid import uuid4
 import jwt
 import pytest
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.test import override_settings
 from pytest_mock import MockerFixture
@@ -196,3 +197,43 @@ def test_openapi_schema_builds_without_warnings(tmp_path: Path) -> None:
 
     paths = json.loads(target.read_text())["paths"]
     assert "/api/v1/audit/entries/" in paths
+
+
+# --- порог лимита входа (#151) ---
+
+
+def test_login_rate_defaults_to_twenty_per_minute(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("STAFF_LOGIN_RATE", raising=False)
+    config = production_settings(monkeypatch)
+    assert config["REST_FRAMEWORK"]["DEFAULT_THROTTLE_RATES"]["staff_login"] == "20/min"
+
+
+@pytest.mark.parametrize("rate", ["10/min", "20/min", "20/hour"])
+def test_production_accepts_a_stricter_login_rate(
+    monkeypatch: pytest.MonkeyPatch, rate: str
+) -> None:
+    monkeypatch.setenv("STAFF_LOGIN_RATE", rate)
+    assert production_settings(monkeypatch)["STAFF_LOGIN_RATE"] == rate
+
+
+@pytest.mark.parametrize("rate", ["21/min", "600/min", "1/sec"])
+def test_production_refuses_a_looser_login_rate(monkeypatch: pytest.MonkeyPatch, rate: str) -> None:
+    monkeypatch.setenv("STAFF_LOGIN_RATE", rate)
+    with pytest.raises(ImproperlyConfigured, match="не больше 20 запросов в минуту"):
+        production_settings(monkeypatch)
+
+
+def test_stand_may_loosen_the_login_rate(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("STAFF_LOGIN_RATE", "600/min")
+    monkeypatch.setenv("ENVIRONMENT", "stand")
+    monkeypatch.setenv("DJANGO_SECRET_KEY", "p" * 50)
+    config = runpy.run_path(str(SRC_DIR / "project" / "settings.py"))
+    assert config["STAFF_LOGIN_RATE"] == "600/min"
+
+
+@pytest.mark.parametrize("rate", ["600/minute", "abc", "0/min", "/min", "20"])
+def test_malformed_login_rate_stops_the_start(monkeypatch: pytest.MonkeyPatch, rate: str) -> None:
+    monkeypatch.setenv("STAFF_LOGIN_RATE", rate)
+    with pytest.raises(ImproperlyConfigured) as error:
+        production_settings(monkeypatch)
+    assert "ожидается <число>/<sec|min|hour|day>" in str(error.value)

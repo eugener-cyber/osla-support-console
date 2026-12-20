@@ -146,6 +146,32 @@ YANDEX_360_HOST = _yandex_host("YANDEX_360_HOST", "https://cloud-api.yandex.net"
 # Переключатель Архитектора 17.12.2026: вход вне рабочих часов (по умолчанию разрешён).
 STAFF_LOGIN_OUTSIDE_HOURS = _flag("STAFF_LOGIN_OUTSIDE_HOURS", default=True)
 
+# Лимит входа сотрудников (#148, #151): решение Архитектора 20.12.2026 — 20 запросов в минуту с
+# адреса. Мягче — только на стенде и в тестах: сквозные тесты входят много раз с одного адреса.
+LOOSE_LOGIN_RATE_ENVIRONMENTS = DEV_ENVIRONMENTS | {"stand"}
+STAFF_LOGIN_RATE_DEFAULT = "20/min"
+_RATE_PERIODS = {"sec": 1, "min": 60, "hour": 3600, "day": 86400}
+
+
+def _per_second(rate: str) -> float:
+    count, period = rate.split("/")
+    return int(count) / _RATE_PERIODS[period]
+
+
+def _login_rate(name: str) -> str:
+    value = os.environ.get(name, "").strip() or STAFF_LOGIN_RATE_DEFAULT
+    count, _, period = value.partition("/")
+    if not count.isdigit() or int(count) < 1 or period not in _RATE_PERIODS:
+        raise ImproperlyConfigured(f"{name}: ожидается <число>/<sec|min|hour|day>, например 20/min")
+    if ENVIRONMENT not in LOOSE_LOGIN_RATE_ENVIRONMENTS and _per_second(value) > _per_second(
+        STAFF_LOGIN_RATE_DEFAULT
+    ):
+        raise ImproperlyConfigured(f"{name}: вне стенда и тестов — не больше 20 запросов в минуту")
+    return value
+
+
+STAFF_LOGIN_RATE = _login_rate("STAFF_LOGIN_RATE")
+
 # Срок хранения событий продукта, дней (ADR-0011; решение Архитектора 17.12.2026 — 90).
 _retention = os.environ.get("PRODUCT_EVENT_RETENTION_DAYS", "90").strip()
 if not _retention.isdigit() or int(_retention) < 1:
@@ -256,6 +282,12 @@ REST_FRAMEWORK = {
     # Адрес клиента для лимитов (#148): число доверенных прокси перед подом. 0 — REMOTE_ADDR;
     # больше 0 — только если ingress дописывает адрес в X-Forwarded-For (docs/deploy.md).
     "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
+    # Пороги лимитов (#148, решения Архитектора 20.12.2026). Из окружения — только порог входа.
+    "DEFAULT_THROTTLE_RATES": {
+        "staff_login": STAFF_LOGIN_RATE,
+        "client_tickets": "20/hour",
+        "contact_messages": "30/hour",
+    },
 }
 
 # Подпись JWT — общий ключ ASU, алгоритм по умолчанию SimpleJWT (HS256).
