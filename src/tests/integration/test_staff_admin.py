@@ -164,10 +164,10 @@ def application(assignee: StaffMember, status: str) -> Application:
 def test_open_applications_block_role_change(admin: StaffMember) -> None:
     am = staff(StaffRole.OPERATOR)
     application(am, "rejected")
-    assert ops.role_blockers(am, timezone.now()) == []
+    assert ops.role_blockers(am, timezone.now(), set()) == []
     application(am, "in_work")
     application(am, "new")
-    assert ops.role_blockers(am, timezone.now()) == ["открытые заявки: 2"]
+    assert ops.role_blockers(am, timezone.now(), set()) == ["открытые заявки: 2"]
 
 
 def test_ended_clients_do_not_block(admin: StaffMember) -> None:

@@ -579,11 +579,14 @@ def _stage_one(app: Application, company_id: UUID, staff: StaffMember) -> None:
                     "to": app.received_at.isoformat(), "source": "application"})  # fmt: skip
 
 
-def move_tickets(company_id: UUID, previous: StaffMember, new: UUID, reason: str = "link") -> int:
+def move_tickets(
+    company_id: UUID, previous: StaffMember, new: UUID | None, reason: str = "link"
+) -> int:
     """Открытые обращения компании прежнего АМ — к новому (решения Архитектора 18 и 20.12.2026).
 
-    ``reason`` — «link» при связи заявки, «transfer» при передаче компании руководителем.
-    Вызывать под блокировкой строки компании."""
+    ``reason`` — «link» при связи заявки, «transfer» при передаче компании руководителем,
+    «role_change» при смене роли АМ: тогда ``new`` — ``None``, обращения остаются без
+    исполнителя (#135). Вызывать под блокировкой строки компании."""
     tickets = (
         Ticket.objects.select_for_update()
         .filter(company_id=company_id, assignee=previous)
@@ -595,7 +598,7 @@ def move_tickets(company_id: UUID, previous: StaffMember, new: UUID, reason: str
         ticket.save(update_fields=["assignee", "updated_at"])
         record(AuditAction.TICKET_CHANGED, company_id=company_id, object_type="support.ticket",
                object_id=str(ticket.pk),
-               details={"assignee": str(new), "from": str(previous.pk), "reason": reason})  # fmt: skip
+               details={"assignee": str(new) if new else None, "from": str(previous.pk), "reason": reason})  # fmt: skip
         moved += 1
     return moved
 
