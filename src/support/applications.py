@@ -598,7 +598,7 @@ def move_tickets(
         ticket.save(update_fields=["assignee", "updated_at"])
         record(AuditAction.TICKET_CHANGED, company_id=company_id, object_type="support.ticket",
                object_id=str(ticket.pk),
-               details={"assignee": str(new) if new else None, "from": str(previous.pk), "reason": reason})  # fmt: skip
+               details={"assignee": str(new) if new is not None else None, "from": str(previous.pk), "reason": reason})  # fmt: skip
         moved += 1
     return moved
 
