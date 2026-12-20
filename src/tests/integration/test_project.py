@@ -36,6 +36,16 @@ def client() -> APIClient:
     return APIClient()
 
 
+def console_staff() -> Any:
+    from support.audit import SYSTEM, acting_as
+    from support.models import StaffMember
+
+    with acting_as(SYSTEM):
+        return StaffMember.objects.create(
+            full_name="Л", yandex_login=f"{uuid4().hex[:8]}@osla.example", role="lead"
+        )
+
+
 def asu_token() -> str:
     """JWT, как его выдаёт ASU: подписан общим ключом, полезная нагрузка — пользователь."""
     token = AccessToken()
@@ -103,8 +113,16 @@ def test_api_with_malformed_token_is_401(client: APIClient) -> None:
     assert client.get("/api/v1/schema/", headers=bearer("not-a-jwt")).status_code == 401
 
 
-def test_schema_with_asu_token(client: APIClient) -> None:
-    response = client.get("/api/v1/schema/?format=json", headers=bearer(asu_token()))
+def test_asu_token_does_not_open_the_schema(client: APIClient) -> None:
+    # Схему и документацию читают только сотрудники консоли (#148).
+    assert client.get("/api/v1/schema/", headers=bearer(asu_token())).status_code == 401
+    assert client.get("/api/docs/", headers=bearer(asu_token())).status_code == 401
+
+
+@pytest.mark.django_db
+def test_schema_for_staff(client: APIClient) -> None:
+    client.force_authenticate(user=console_staff())
+    response = client.get("/api/v1/schema/?format=json")
 
     assert response.status_code == 200
     schema = response.json()
@@ -114,8 +132,10 @@ def test_schema_with_asu_token(client: APIClient) -> None:
     assert not any(path.startswith(("/health", "/ready", "/api/docs")) for path in schema["paths"])
 
 
-def test_docs_with_asu_token(client: APIClient) -> None:
-    response = client.get("/api/docs/", headers=bearer(asu_token()))
+@pytest.mark.django_db
+def test_docs_for_staff(client: APIClient) -> None:
+    client.force_authenticate(user=console_staff())
+    response = client.get("/api/docs/")
 
     assert response.status_code == 200
     assert b"OSLA Support Console API" in response.content

@@ -269,13 +269,9 @@ SPECTACULAR_SETTINGS = {
     },
     "VERSION": VERSION,
     "SERVE_INCLUDE_SCHEMA": False,
-    # Схема только с токеном (ADR-0006).
-    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
-    # Схему читают и сотрудники консоли, и разработчики ASU с JWT ASU (ADR-0006).
-    "SERVE_AUTHENTICATION": [
-        "support.api.authentication.StaffSessionAuthentication",
-        "asu_s_sdk.utils.rest_framework.auth.authentication.AsuJWTAuthentication",
-    ],
+    # Схему читают только сотрудники консоли (ADR-0006, решение Архитектора 20.12.2026, #148).
+    "SERVE_PERMISSIONS": ["support.api.permissions.IsActiveStaff"],
+    "SERVE_AUTHENTICATION": ["support.api.authentication.StaffSessionAuthentication"],
     "SCHEMA_PATH_PREFIX": r"/api/v1",
 }
 SCALAR_REFERENCE = {"url": "/api/v1/schema/"}
