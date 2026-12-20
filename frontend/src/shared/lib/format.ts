@@ -21,3 +21,12 @@ export const time = new Intl.DateTimeFormat('ru-RU', {
   minute: '2-digit',
   timeZone: TIME_ZONE,
 });
+
+/**
+ * Значение поля datetime-local («2026-12-15T10:30» или с секундами) как время по Москве
+ * (UTC+3, без перехода на летнее время) — независимо от часового пояса браузера.
+ */
+export function fromMoscowInput(value: string): Date {
+  const withSeconds = value.length === 16 ? `${value}:00` : value;
+  return new Date(`${withSeconds}+03:00`);
+}

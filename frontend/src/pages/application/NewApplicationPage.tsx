@@ -8,17 +8,9 @@ import {
   type ManualChannel,
   validInn,
 } from '../../entities/application/model';
+import { fromMoscowInput } from '../../shared/lib/format';
 import styles from '../ticket/TicketPage.module.scss';
 import { failure } from './failure';
-
-/**
- * Значение поля datetime-local («2026-12-15T10:30» или с секундами) как время по Москве
- * (UTC+3, без перехода на летнее время).
- */
-function moscow(value: string): Date {
-  const withSeconds = value.length === 16 ? `${value}:00` : value;
-  return new Date(`${withSeconds}+03:00`);
-}
 
 /**
  * Ручной ввод заявки (звонок, письмо). Заявку аккаунт-менеджера получает он сам и она сразу
@@ -41,7 +33,7 @@ export function NewApplicationPage() {
   // «Будущее» проверяется при вводе: в отрисовке часы не читаются.
   const [receivedAt, setReceivedAt] = useState('');
   const [futureReceived, setFutureReceived] = useState(false);
-  const receivedDate = receivedAt === '' ? null : moscow(receivedAt);
+  const receivedDate = receivedAt === '' ? null : fromMoscowInput(receivedAt);
   const innError = form.inn !== '' && !validInn(form.inn);
   const noContact = form.contactPhone.trim() === '' && form.contactEmail.trim() === '';
   const incomplete =
@@ -103,7 +95,7 @@ export function NewApplicationPage() {
             onChange={(e) => {
               const value = e.target.value;
               setReceivedAt(value);
-              setFutureReceived(value !== '' && moscow(value).getTime() > Date.now());
+              setFutureReceived(value !== '' && fromMoscowInput(value).getTime() > Date.now());
             }}
           />
         </label>
