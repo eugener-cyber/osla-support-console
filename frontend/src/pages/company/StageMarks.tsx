@@ -1,5 +1,6 @@
 import { type SyntheticEvent, useState } from 'react';
 
+import { failure } from '../../shared/lib/failure';
 import { useGetMeQuery, useMarkStageMutation } from '../../app/api/consoleApi';
 import { type CompanyCard, MANUAL_STAGES, STAGES } from '../../entities/company/model';
 import { TIME_ZONE, date } from '../../shared/lib/format';
@@ -64,11 +65,7 @@ function StageMark({ card, stage }: { card: CompanyCard; stage: Stage }) {
         </button>
       )}
       {error && (
-        <p role="alert">
-          {'status' in error && error.status === 400
-            ? 'Не удалось сохранить: дата не может быть в будущем.'
-            : 'Не удалось сохранить отметку. Попробуйте ещё раз.'}
-        </p>
+        <p role="alert">{failure(error, 'Не удалось сохранить отметку. Попробуйте ещё раз.')}</p>
       )}
     </form>
   );

@@ -16,7 +16,7 @@ import {
 import { dateTime } from '../../shared/lib/format';
 import styles from '../portfolio/PortfolioPage.module.scss';
 import panel from '../ticket/TicketPage.module.scss';
-import { failure, SERVER_DOWN } from './failure';
+import { failure, SERVER_DOWN } from '../../shared/lib/failure';
 
 function RoleSelect({
   value,

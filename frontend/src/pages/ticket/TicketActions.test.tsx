@@ -87,10 +87,14 @@ describe('ошибки и смена причины', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('сервер недоступен');
     spy.mockImplementation(() => {
-      throw new backend.ValidationError('Нужна причина закрытия');
+      throw new backend.ValidationError('Нельзя перевести обращение из «Решено» в «Новое»');
     });
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText(/проверьте причину закрытия/)).toBeInTheDocument();
+    // Текст сервера, а не догадка экрана о причине закрытия (#155).
+    expect(
+      await screen.findByText('Нельзя перевести обращение из «Решено» в «Новое»'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/проверьте причину закрытия/)).not.toBeInTheDocument();
   });
 });
 

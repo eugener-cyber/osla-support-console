@@ -26,7 +26,7 @@ import {
 } from '../../entities/application/model';
 import { dateTime } from '../../shared/lib/format';
 import { CompanyLink } from './CompanyLink';
-import { failure } from './failure';
+import { failure } from '../../shared/lib/failure';
 import styles from '../ticket/TicketPage.module.scss';
 
 function ContactForm({ id }: { id: string }) {

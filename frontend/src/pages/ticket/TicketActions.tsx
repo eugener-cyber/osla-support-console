@@ -1,5 +1,6 @@
 import { type SyntheticEvent, useState } from 'react';
 
+import { failure } from '../../shared/lib/failure';
 import { useReplyTicketMutation, useUpdateTicketMutation } from '../../app/api/consoleApi';
 import {
   CLOSE_REASONS,
@@ -125,9 +126,7 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
       </button>
       {error && (
         <p role="alert">
-          {'status' in error && error.status === 400
-            ? 'Не удалось сохранить: проверьте причину закрытия.'
-            : 'Не удалось сохранить: сервер недоступен, попробуйте ещё раз.'}
+          {failure(error, 'Не удалось сохранить: сервер недоступен, попробуйте ещё раз.')}
         </p>
       )}
     </form>

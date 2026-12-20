@@ -7,7 +7,7 @@ import {
 } from '../../app/api/consoleApi';
 import type { ApplicationCard, CompanyOption } from '../../entities/application/model';
 import styles from '../ticket/TicketPage.module.scss';
-import { failure } from './failure';
+import { failure } from '../../shared/lib/failure';
 
 interface Props {
   app: ApplicationCard;
