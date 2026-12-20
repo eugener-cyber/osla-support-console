@@ -16,8 +16,8 @@ for (const { account, path, role } of HOME) {
   test(`${account} входит и попадает в ${path}`, async ({ page }) => {
     await loginAs(page, account);
     await expect(page).toHaveURL(path);
-    await expect(page.getByText(account)).toBeVisible();
-    await expect(page.getByText(role, { exact: false }).first()).toBeVisible();
+    // Шапка: «Имя, роль». Имя само по себе может встретиться и в данных раздела (журнал аудитора).
+    await expect(page.getByText(`${account}, ${role}`, { exact: true })).toBeVisible();
   });
 }
 
