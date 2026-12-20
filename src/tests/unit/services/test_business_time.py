@@ -12,6 +12,7 @@ from support.services.business_time import (
     MAX_DAYS_WITHOUT_WORK,
     CalendarDay,
     CalendarGapError,
+    HoursChange,
     WorkingDays,
     WorkingMinutes,
     WorkSchedule,
@@ -325,3 +326,70 @@ def test_next_working_moment(moment: datetime, expected: datetime) -> None:
 def test_next_working_moment_needs_a_timezone() -> None:
     with pytest.raises(ValueError, match="часовым поясом"):
         next_working_moment(datetime(2026, 12, 14, 12), SCHEDULE, FakeCalendar())
+
+
+# --- история рабочих часов (#139) ---
+
+# С понедельника 14.12.2026 служба работает 09:00–18:00, со среды 16.12 — 12:00–20:00.
+HISTORY = WorkSchedule(
+    timezone=MSK,
+    day_start=time(10),
+    day_end=time(19),
+    changes=(
+        HoursChange(date(2026, 12, 14), time(9), time(18)),
+        HoursChange(date(2026, 12, 16), time(12), time(20)),
+    ),
+)
+
+
+def test_hours_on_picks_the_last_change_not_after_the_day() -> None:
+    assert HISTORY.hours_on(date(2026, 12, 11)) == (time(10), time(19))
+    assert HISTORY.hours_on(date(2026, 12, 14)) == (time(9), time(18))
+    assert HISTORY.hours_on(date(2026, 12, 15)) == (time(9), time(18))
+    assert HISTORY.hours_on(date(2026, 12, 16)) == (time(12), time(20))
+    assert HISTORY.hours_on(date(2027, 1, 20)) == (time(12), time(20))
+
+
+def test_deadline_crosses_the_date_of_a_change() -> None:
+    # Пт 11.12 18:00 по старым часам (до 19:00) → 60 минут; остаток 60 минут — Пн 14.12 с 09:00.
+    norm = WorkingMinutes(120)
+    assert deadline(at(12, 11, 18), norm, HISTORY, CALENDAR) == at(12, 14, 10)
+    # Вт 15.12 17:00 (до 18:00) → 60 минут; остаток — Ср 16.12 с 12:00.
+    assert deadline(at(12, 15, 17), norm, HISTORY, CALENDAR) == at(12, 16, 13)
+
+
+def test_elapsed_minutes_use_the_hours_of_each_day() -> None:
+    # Пт 11.12 10–19 (9 ч) + Пн 14.12 9–18 (9 ч) + Вт 9–18 (9 ч) + Ср 12–20 (8 ч).
+    start, end = at(12, 11, 0), at(12, 17, 0)
+    assert elapsed_working_minutes(start, end, HISTORY, CALENDAR) == (9 + 9 + 9 + 8) * 60
+
+
+def test_working_moment_follows_the_day_hours() -> None:
+    assert is_working_moment(at(12, 11, 9, 30), HISTORY, CALENDAR) is False
+    assert is_working_moment(at(12, 14, 9, 30), HISTORY, CALENDAR) is True
+    assert is_working_moment(at(12, 16, 9, 30), HISTORY, CALENDAR) is False
+    assert next_working_moment(at(12, 16, 9, 30), HISTORY, CALENDAR) == at(12, 16, 12)
+
+
+def test_change_applies_to_the_whole_day_it_was_saved() -> None:
+    # Граница точности (ADR-0009): часы, сохранённые в среду днём, действуют на всю среду,
+    # так что ответ в среду в 11:00 по новым часам (с 12:00) — нерабочее время.
+    assert elapsed_working_minutes(at(12, 16, 10), at(12, 16, 11), HISTORY, CALENDAR) == 0
+
+
+def test_changes_must_go_in_date_order() -> None:
+    with pytest.raises(ValueError, match="по возрастанию даты"):
+        WorkSchedule(
+            timezone=MSK,
+            day_start=time(10),
+            day_end=time(19),
+            changes=(
+                HoursChange(date(2026, 12, 16), time(9), time(18)),
+                HoursChange(date(2026, 12, 14), time(9), time(18)),
+            ),
+        )
+
+
+def test_change_hours_are_checked() -> None:
+    with pytest.raises(ValueError, match="позже начала"):
+        HoursChange(date(2026, 12, 14), time(18), time(9))
