@@ -83,7 +83,12 @@ class RatingSerializer(serializers.Serializer[Any]):
 
 
 def _own(request: Request) -> QuerySet[Ticket]:
-    return Ticket.objects.filter(author=request.client_user)  # type: ignore[attr-defined]
+    """Обращения автора в компании из пропуска: другие его компании — по своим пропускам
+    (решение Архитектора 20.12.2026, #147)."""
+    return Ticket.objects.filter(
+        author=request.client_user,  # type: ignore[attr-defined]
+        company_id=request.client_membership.company_id,  # type: ignore[attr-defined]
+    )
 
 
 def _respond(ticket_id: UUID, code: int = status.HTTP_200_OK) -> Response:
