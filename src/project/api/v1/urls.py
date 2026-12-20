@@ -14,7 +14,7 @@ from support.api.applications import (
     ApplicationsView,
     ApplicationView,
 )
-from support.api.audit import AuditEntriesView
+from support.api.audit import AuditChainView, AuditEntriesView, AuditViewView
 from support.api.auth import MeView
 from support.api.client_tickets import (
     ClientRatingView,
@@ -40,6 +40,8 @@ urlpatterns = [
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("me/", MeView.as_view(), name="me"),
     path("audit/entries/", AuditEntriesView.as_view(), name="audit-entries"),
+    path("audit/view/", AuditViewView.as_view(), name="audit-view"),
+    path("audit/chain/", AuditChainView.as_view(), name="audit-chain"),
     path("staff/", StaffListView.as_view(), name="staff"),
     path("staff/<uuid:staff_id>/", StaffView.as_view(), name="staff-member"),
     path("staff/<uuid:staff_id>/block/", StaffBlockView.as_view(), name="staff-block"),

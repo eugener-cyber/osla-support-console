@@ -1,4 +1,4 @@
-"""Выгрузка журнала доступа для аудитора ИБ (ТЗ «Безопасность», ADR-0003)."""
+"""Журнал доступа для аудитора ИБ: выгрузка, экран и проверка цепочки (ТЗ «Безопасность», ADR-0003)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import json
 from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from django.db.models import QuerySet
 from django.http import HttpResponseBase, StreamingHttpResponse
@@ -25,7 +26,7 @@ from rest_framework.views import APIView
 
 from support.api.permissions import IsAuditor
 from support.audit import LogState, acting_as, record, verify_log
-from support.models import AuditAction, AuditEntry
+from support.models import AuditAction, AuditEntry, StaffMember
 
 COLUMNS = (
     "seq",
@@ -77,7 +78,7 @@ class ExportQuery(serializers.Serializer[dict[str, Any]]):
 class EntrySerializer(serializers.ModelSerializer[AuditEntry]):
     class Meta:
         model = AuditEntry
-        fields = COLUMNS
+        fields: tuple[str, ...] = COLUMNS
 
 
 def _chain(state: LogState) -> dict[str, Any]:
@@ -254,3 +255,161 @@ class _Line:
     def take(self) -> str:
         line, self._parts = "".join(self._parts), []
         return line
+
+
+# --- Экран аудитора (#136): просмотр с фильтрами и проверка цепочки по кнопке ---
+
+SYSTEM_ACTOR = "system"
+VIEW_LIMIT = 50
+VIEW_MAX = 200
+
+
+class ViewQuery(ExportQuery):
+    """Период как у выгрузки; действие, сотрудник (или «system»), компания; страница."""
+
+    output = None  # type: ignore[assignment]
+    action = serializers.ChoiceField(choices=AuditAction.choices, required=False)
+    actor = serializers.CharField(required=False)
+    company = serializers.UUIDField(required=False)
+    limit = serializers.IntegerField(min_value=1, max_value=VIEW_MAX, default=VIEW_LIMIT)
+    offset = serializers.IntegerField(min_value=0, default=0)
+
+    def validate_actor(self, value: str) -> str:
+        if value == SYSTEM_ACTOR:
+            return value
+        try:
+            return str(UUID(value))
+        except ValueError:
+            raise serializers.ValidationError("Сотрудник — UUID или «system»") from None
+
+
+class ViewRowSerializer(EntrySerializer):
+    """Запись и подписи: что за действие и кто. Названий компаний нет: аудитор не видит
+    данных компаний (ADR-0002), в названии ИП бывает ФИО (#120)."""
+
+    actionLabel = serializers.SerializerMethodField()
+    actorName = serializers.SerializerMethodField()
+
+    class Meta(EntrySerializer.Meta):
+        fields: tuple[str, ...] = (*COLUMNS, "actionLabel", "actorName")
+
+    def get_actionLabel(self, entry: AuditEntry) -> str:
+        return str(AuditAction(entry.action).label)
+
+    def get_actorName(self, entry: AuditEntry) -> str:
+        if entry.actor_id is None:
+            return "Система"
+        names: dict[UUID, str] = self.context["names"]
+        return names.get(entry.actor_id, str(entry.actor_id))
+
+
+def _period_filter(entries: QuerySet[AuditEntry], query: dict[str, Any]) -> QuerySet[AuditEntry]:
+    if query["from"]:
+        entries = entries.filter(occurred_at__gte=query["from"])
+    if query["to"]:
+        entries = entries.filter(occurred_at__lt=query["to"])
+    return entries
+
+
+class AuditViewView(APIView):
+    """GET /api/v1/audit/view/ — страница журнала для экрана аудитора, новые сверху."""
+
+    permission_classes = [IsAuditor]
+
+    @extend_schema(
+        operation_id="audit_view",
+        summary="Журнал доступа на экране",
+        description=(
+            "Только для аудитора ИБ. Фильтры: период [from, to), действие, сотрудник "
+            "(UUID или system), компания. Цепочку не проверяет — для этого audit/chain/. "
+            "Просмотр пишется в журнал (audit_viewed)."
+        ),
+        tags=["audit"],
+        parameters=[
+            OpenApiParameter("from", OpenApiTypes.DATETIME, description=_PERIOD_HELP),
+            OpenApiParameter("to", OpenApiTypes.DATETIME, description=_PERIOD_HELP),
+            OpenApiParameter("action", str, enum=[a.value for a in AuditAction]),
+            OpenApiParameter("actor", str, description="UUID сотрудника или system"),
+            OpenApiParameter("company", OpenApiTypes.UUID),
+            OpenApiParameter("limit", int, description=f"По умолчанию {VIEW_LIMIT}, до {VIEW_MAX}"),
+            OpenApiParameter("offset", int),
+        ],
+        responses=inline_serializer(
+            "AuditViewPage",
+            {
+                "count": serializers.IntegerField(),
+                "results": ViewRowSerializer(many=True),
+                "actions": inline_serializer(
+                    "AuditActionOption",
+                    {"value": serializers.CharField(), "label": serializers.CharField()},
+                    many=True,
+                ),
+            },
+        ),
+    )
+    def get(self, request: Request) -> Response:
+        query = ViewQuery(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        data = query.validated_data
+        entries = _period_filter(AuditEntry.objects.all(), data)
+        if "action" in data:
+            entries = entries.filter(action=data["action"])
+        if "actor" in data:
+            actor = data["actor"]
+            entries = entries.filter(actor_id=None if actor == SYSTEM_ACTOR else actor)
+        if "company" in data:
+            entries = entries.filter(company_id=data["company"])
+        count = entries.count()
+        start, limit = data["offset"], data["limit"]
+        page = list(entries.order_by("-seq")[start : start + limit])
+        actors = {e.actor_id for e in page if e.actor_id is not None}
+        names = dict(StaffMember.objects.filter(pk__in=actors).values_list("pk", "full_name"))
+        rows = ViewRowSerializer(page, many=True, context={"names": names}).data
+        with acting_as(request.user):
+            record(
+                AuditAction.AUDIT_VIEWED,
+                object_type="support.auditentry",
+                details={
+                    "view": "entries",
+                    "from": data["from"].isoformat() if data["from"] else None,
+                    "to": data["to"].isoformat() if data["to"] else None,
+                    "action": data.get("action"),
+                    "actor": data.get("actor"),
+                    "company": str(data["company"]) if "company" in data else None,
+                    "limit": limit,
+                    "offset": start,
+                    "rows": len(page),
+                },
+            )
+        actions = [{"value": a.value, "label": str(a.label)} for a in AuditAction]
+        return Response({"count": count, "results": rows, "actions": actions})
+
+
+class AuditChainView(APIView):
+    """GET /api/v1/audit/chain/ — проверить цепочку целиком, по кнопке на экране."""
+
+    permission_classes = [IsAuditor]
+
+    @extend_schema(
+        operation_id="audit_chain",
+        summary="Проверить цепочку журнала",
+        description=(
+            "Только для аудитора ИБ. Полный проход по журналу. Проверка пишется в журнал "
+            "(audit_viewed, view=chain) после подсчёта: итог не включает эту запись."
+        ),
+        tags=["audit"],
+        responses=ChainSchema,
+    )
+    def get(self, request: Request) -> Response:
+        state = verify_log()
+        with acting_as(request.user):
+            record(
+                AuditAction.AUDIT_VIEWED,
+                object_type="support.auditentry",
+                details={
+                    "view": "chain",
+                    "result": "ok" if state.ok else "broken",
+                    "entries": state.entries,
+                },
+            )
+        return Response(_chain(state))
