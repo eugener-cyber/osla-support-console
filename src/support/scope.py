@@ -43,7 +43,7 @@ def scope_for(staff: object, now: datetime) -> Scope:
     record = Staff(id=staff.id, role=StaffRole(staff.role), is_blocked=staff.is_blocked)
     substitutions = [
         SubstitutionRecord(s.absent_id, s.substitute_id, s.starts_at, s.ends_at)
-        for s in Substitution.objects.filter(_active(now, open_end=False), substitute=staff)
+        for s in Substitution.objects.live().filter(_active(now, open_end=False), substitute=staff)
     ]
     operators = {staff.id} | {s.absent_id for s in substitutions}
     assignments = [
@@ -71,9 +71,11 @@ def application_filter(staff: object, now: datetime) -> Q | None:
         return Q()
     if staff.role != StaffRole.OPERATOR:
         return None
-    absent = Substitution.objects.filter(
-        _active(now, open_end=False), substitute=staff
-    ).values_list("absent_id", flat=True)
+    absent = (
+        Substitution.objects.live()
+        .filter(_active(now, open_end=False), substitute=staff)
+        .values_list("absent_id", flat=True)
+    )
     return Q(assignee_id__in={staff.id, *absent})
 
 

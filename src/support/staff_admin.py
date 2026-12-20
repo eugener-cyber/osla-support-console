@@ -120,7 +120,7 @@ def role_blockers(staff: StaffMember, now: datetime) -> list[str]:
         "закрепления компаний": CompanyAssignment.objects.filter(operator=staff).filter(
             Q(ends_at__isnull=True) | Q(ends_at__gt=now)
         ),
-        "замещения": Substitution.objects.filter(
+        "замещения": Substitution.objects.live().filter(
             Q(absent=staff) | Q(substitute=staff), ends_at__gt=now
         ),
         "незакрытые эскалации": Escalation.objects.filter(engineer=staff, closed_at__isnull=True),

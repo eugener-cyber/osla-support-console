@@ -143,7 +143,8 @@ def assignee_for(company_id: UUID, now: datetime) -> StaffMember | None:
         return None
     operator = assignment.operator
     substitution = (
-        Substitution.objects.filter(absent=operator, starts_at__lte=now, ends_at__gt=now)
+        Substitution.objects.live()
+        .filter(absent=operator, starts_at__lte=now, ends_at__gt=now)
         .select_related("substitute")
         .first()
     )
