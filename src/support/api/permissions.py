@@ -42,6 +42,17 @@ class IsAuditor(IsActiveStaff):
         )
 
 
+class IsAdmin(IsActiveStaff):
+    """Только администратор консоли: заводит сотрудников, меняет роли, блокирует (ADR-0002)."""
+
+    message = "Сотрудниками управляет администратор консоли"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and getattr(request.user, "role", None) == (
+            "admin"
+        )
+
+
 class CanMarkStages(IsActiveStaff):
     """Руководитель и аккаунт-менеджер: ручные отметки этапов 1–2 (ADR-0012, ADR-0015).
 
