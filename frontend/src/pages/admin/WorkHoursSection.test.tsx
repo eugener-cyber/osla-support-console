@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -45,6 +45,9 @@ describe('рабочие часы службы', () => {
     await user.click(within(region).getByRole('button', { name: 'Сохранить' }));
     expect(await within(region).findByText(/Сейчас: 09:00–18:00/)).toBeInTheDocument();
     expect(region).toHaveTextContent('Изменил Анна Смирнова');
+    expect(within(region).getByRole('status')).toHaveTextContent('Сохранено.');
+    fireEvent.change(within(region).getByLabelText('До'), { target: { value: '17:00' } });
+    expect(within(region).queryByRole('status')).toBeNull();
   });
 
   it('отказ показывает правило сервера', async () => {
@@ -62,6 +65,10 @@ describe('рабочие часы службы', () => {
   it('у аудитора раздела нет, у оператора нет всего администрирования', async () => {
     renderAdmin('auditor');
     await screen.findByRole('region', { name: 'Журнал доступа' });
+    expect(screen.queryByRole('region', { name: 'Рабочие часы службы' })).toBeNull();
+    cleanup();
+    renderAdmin('L2');
+    expect(await screen.findByRole('alert')).toHaveTextContent('недоступен');
     expect(screen.queryByRole('region', { name: 'Рабочие часы службы' })).toBeNull();
   });
 });
