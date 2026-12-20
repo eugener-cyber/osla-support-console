@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -134,9 +134,12 @@ describe('администрирование: сотрудники', () => {
     await user.click(anna.getByRole('button', { name: 'Заблокировать' }));
     expect(getStaff().find((m) => m.id === 'op1')?.isBlocked).toBe(false);
     await user.click(anna.getByRole('button', { name: 'Нажмите ещё раз, чтобы заблокировать' }));
-    expect(
-      await within(await staffTable()).findAllByRole('button', { name: 'Разблокировать' }),
-    ).toHaveLength(2);
+    // Список перезагружается после блокировки: ждём вторую кнопку, а не первую найденную.
+    await waitFor(async () => {
+      expect(
+        within(await staffTable()).getAllByRole('button', { name: 'Разблокировать' }),
+      ).toHaveLength(2);
+    });
     await user.click(
       within(row(await staffTable(), 'Бывший Иван')).getByRole('button', {
         name: 'Разблокировать',
