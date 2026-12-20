@@ -132,7 +132,7 @@ def test_empty_assignment_period_is_rejected(make_staff: MakeStaff, now: datetim
 def test_only_operator_can_be_assigned(
     make_staff: MakeStaff, now: datetime, role: StaffRole
 ) -> None:
-    with pytest.raises(ValidationError, match="оператором"):
+    with pytest.raises(ValidationError, match="аккаунт-менеджером"):
         CompanyAssignment.objects.create(
             company_id=uuid4(), operator=make_staff(role), starts_at=now
         )
@@ -162,7 +162,7 @@ def test_substitution_only_between_operators(
     people = {"absent": make_staff(), "substitute": make_staff()}
     people[side] = make_staff(StaffRole.LEAD)
 
-    with pytest.raises(ValidationError, match="операторами"):
+    with pytest.raises(ValidationError, match="аккаунт-менеджерами"):
         Substitution.objects.create(**people, starts_at=now, ends_at=now + HOUR)
 
 

@@ -166,7 +166,9 @@ class CompanyAssignment(JournaledModel):
 
     def clean(self) -> None:
         if self.operator_id and self.operator.role != StaffRole.OPERATOR:
-            raise ValidationError({"operator": "Закрепить компанию можно только за оператором"})
+            raise ValidationError(
+                {"operator": "Закрепить компанию можно только за аккаунт-менеджером"}
+            )
 
 
 class Substitution(JournaledModel):
@@ -210,7 +212,7 @@ class Substitution(JournaledModel):
     def clean(self) -> None:
         for field in ("absent", "substitute"):
             if getattr(self, f"{field}_id") and getattr(self, field).role != StaffRole.OPERATOR:
-                raise ValidationError({field: "Замещение — только между операторами"})
+                raise ValidationError({field: "Замещение — только между аккаунт-менеджерами"})
 
 
 class Escalation(JournaledModel):
