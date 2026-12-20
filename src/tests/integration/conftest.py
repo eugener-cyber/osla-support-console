@@ -1,11 +1,22 @@
 """Общие фикстуры интеграционных тестов."""
 
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
+from django.core.cache import cache
 from django.db import connection
 
 from support.audit import SYSTEM, acting_as
+
+
+@pytest.fixture(autouse=True)
+def fresh_cache(settings: Any) -> Iterator[None]:
+    """Свой кэш в памяти на тест: счётчики лимитов частоты (#148) не переходят между тестами."""
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    cache.clear()
+    yield
+    cache.clear()
 
 
 @pytest.fixture(autouse=True)

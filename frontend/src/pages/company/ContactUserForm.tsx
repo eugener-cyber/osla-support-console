@@ -1,15 +1,28 @@
 import { type SyntheticEvent, useState } from 'react';
 
-import { useContactUserMutation, useGetCompanyQuery } from '../../app/api/consoleApi';
+import {
+  useContactUserMutation,
+  useGetCompanyQuery,
+  type ApiError,
+} from '../../app/api/consoleApi';
 import styles from './CompanyPage.module.scss';
 
 /** Контакт по инициативе оператора: уведомление в приложении OSLA и письмо на почту. */
+/** Текст сервера — для отказа проверки и лимита писем в час (429); иначе общий текст. */
+export function sendFailure(error: unknown): string {
+  const api = error as Partial<ApiError> | undefined;
+  if ((api?.status === 400 || api?.status === 429) && api.message) {
+    return api.message;
+  }
+  return 'Не удалось отправить сообщение.';
+}
+
 export function ContactUserForm({ companyId }: { companyId: string }) {
   const { currentData: card, isFetching } = useGetCompanyQuery(companyId);
   const [userId, setUserId] = useState('');
   const [text, setText] = useState('');
   const [awaitStep, setAwaitStep] = useState(false);
-  const [contactUser, { isLoading, isError }] = useContactUserMutation();
+  const [contactUser, { isLoading, error }] = useContactUserMutation();
   const users = card?.users ?? [];
   const progress = users.find((user) => user.id === userId)?.progress ?? null;
 
@@ -93,7 +106,7 @@ export function ContactUserForm({ companyId }: { companyId: string }) {
       <button type="submit" disabled={isLoading || userId === '' || text.trim() === ''}>
         Отправить пользователю
       </button>
-      {isError && <p role="alert">Не удалось отправить сообщение.</p>}
+      {error && <p role="alert">{sendFailure(error)}</p>}
     </form>
   );
 }

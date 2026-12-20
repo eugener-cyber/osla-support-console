@@ -7,18 +7,19 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NoReturn
 from uuid import UUID
 
 from django.db import transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, extend_schema_field, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from support.api.throttles import ContactMessageThrottle, post_only
 from support.audit import acting_as, record
 from support.models import AuditAction, ClientUser, ContactEntry, StaffMember, Ticket
 from support.notifications.tasks import Kind, notify_after_commit
@@ -102,6 +103,12 @@ def _log(request: Request, action: AuditAction, company_id: UUID, **details: Any
 
 class CompanyContactsView(APIView):
     """GET и POST /api/v1/companies/{id}/contacts/."""
+
+    def get_throttles(self) -> list[Any]:
+        return post_only(self.request, ContactMessageThrottle)
+
+    def throttled(self, request: Request, wait: float | None) -> NoReturn:
+        raise Throttled(wait, detail="Слишком много писем пользователям за час, попробуйте позже")
 
     @extend_schema(
         operation_id="company_contacts",

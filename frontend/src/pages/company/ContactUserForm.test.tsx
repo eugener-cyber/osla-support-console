@@ -128,3 +128,16 @@ describe('написать пользователю: сбой отправки',
     expect(field).toHaveValue('Исправили загрузку');
   });
 });
+
+describe('написать пользователю: текст отказа', () => {
+  it('лимит писем в час и отказ проверки — текст сервера, прочее — общий', async () => {
+    const { sendFailure } = await import('./ContactUserForm');
+    const limit = 'Слишком много писем пользователям за час, попробуйте позже';
+    expect(sendFailure({ status: 429, message: limit })).toBe(limit);
+    expect(sendFailure({ status: 400, message: 'Пользователь не состоит в этой компании' })).toBe(
+      'Пользователь не состоит в этой компании',
+    );
+    expect(sendFailure({ status: 429 })).toBe('Не удалось отправить сообщение.');
+    expect(sendFailure({ status: 500, message: 'сбой' })).toBe('Не удалось отправить сообщение.');
+  });
+});

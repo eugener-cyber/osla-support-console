@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NoReturn
 from uuid import UUID
 
 from asu_s_sdk.utils.rest_framework.auth.authentication import AsuJWTAuthentication
@@ -18,13 +18,14 @@ from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support import tickets
 from support.api.permissions import IsClientMember
+from support.api.throttles import ClientTicketThrottle, post_only
 from support.models import ClientCompany, Ticket, TicketMessage
 from support.services.tickets import TicketRuleError, TicketStatus, TicketType
 
@@ -111,6 +112,12 @@ class ClientTicketsView(APIView):
 
     authentication_classes = [AsuJWTAuthentication]
     permission_classes = [IsClientMember]
+
+    def get_throttles(self) -> list[Any]:
+        return post_only(self.request, ClientTicketThrottle)
+
+    def throttled(self, request: Request, wait: float | None) -> NoReturn:
+        raise Throttled(wait, detail="Слишком много новых обращений за час, попробуйте позже")
 
     @extend_schema(
         operation_id="client_tickets_list",

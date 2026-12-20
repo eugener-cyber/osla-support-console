@@ -253,6 +253,9 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "asu_s_sdk.utils.rest_framework.exception_handler.api_exception_handler",
     "DEFAULT_SCHEMA_CLASS": "asu_s_sdk.asu_rest.views.schema.AsuAutoSchema",
     "UNAUTHENTICATED_USER": None,
+    # Адрес клиента для лимитов (#148): число доверенных прокси перед подом. 0 — REMOTE_ADDR;
+    # больше 0 — только если ingress дописывает адрес в X-Forwarded-For (docs/deploy.md).
+    "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
 }
 
 # Подпись JWT — общий ключ ASU, алгоритм по умолчанию SimpleJWT (HS256).
