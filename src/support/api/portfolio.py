@@ -160,6 +160,11 @@ def _public(row: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in row.items() if not key.startswith("_")}
 
 
+def company_row(company: ClientCompany, now: datetime) -> dict[str, Any]:
+    """Строка портфеля одной компании без проверки видимости — для сводки в сделке (#193)."""
+    return _public(_rows([company], now)[0])
+
+
 class PortfolioRowSerializer(serializers.Serializer[Any]):
     id = serializers.UUIDField()
     name = serializers.CharField()

@@ -39,6 +39,12 @@ class Deal(BaseModel):
     amount = models.DecimalField("Сумма", max_digits=14, decimal_places=2, null=True, blank=True)
     source = models.CharField("Источник", max_length=100, blank=True)
     utm = models.CharField("UTM", max_length=255, blank=True)
+    # Компания Core, с которой человек связал сделку (#193, 3b). Копию Core не удаляют
+    # (ADR-0007), поэтому PROTECT ничего не блокирует.
+    company = models.ForeignKey(
+        "support.ClientCompany", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="deals",
+    )  # fmt: skip
     owner = models.ForeignKey(
         StaffMember, on_delete=models.PROTECT, related_name="deals", verbose_name="Ответственный"
     )
@@ -93,6 +99,7 @@ class DealEvent(BaseModel):
         FIELDS = "fields", "Изменение полей"
         LOST = "lost", "Отказ"
         ANONYMIZED = "anonymized", "Контакт стёрт по сроку"
+        COMPANY = "company", "Компания"
 
     deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name="events")
     kind = models.CharField(max_length=16, choices=Kind.choices)

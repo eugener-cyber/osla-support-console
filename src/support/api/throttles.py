@@ -61,6 +61,15 @@ class ContactMessageThrottle(_SettingsRate):
         return self.cache_format % {"scope": self.scope, "ident": request.user.pk}
 
 
+class DealCompanyMatchThrottle(_SettingsRate):
+    """Подсказка компании по ИНН сделки — 30 в час на сотрудника (#193, ADR-0018)."""
+
+    scope = "deal_company_match"
+
+    def get_cache_key(self, request: Request, view: APIView) -> str:
+        return self.cache_format % {"scope": self.scope, "ident": request.user.pk}
+
+
 def post_only(request: Request, throttle: type[SimpleRateThrottle]) -> list[Any]:
     """Лимит только на создание: списки читаются без счёта."""
     return [throttle()] if request.method == "POST" else []

@@ -20,7 +20,7 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from support.audit import SYSTEM, acting_as, record
-from support.models import AuditAction, Deal, DealEvent, StaffMember
+from support.models import AuditAction, ClientCompany, Deal, DealEvent, StaffMember
 from support.services.deals import (
     FINAL_STAGES,
     LOST,
@@ -218,3 +218,37 @@ def anonymize_expired(now: datetime) -> int:
         record(AuditAction.DEALS_ANONYMIZED, object_type="support.deal",
                details={"count": len(expired)})  # fmt: skip
     return len(expired)
+
+
+def link_company(staff: StaffMember, deal_id: UUID, company_id: UUID | None) -> Deal:
+    """Связать открытую сделку с компанией Core или снять связь (``None``).
+
+    Подсказку даёт ``company_match``, решает человек. Компания, удалённая в Core, не подходит.
+    """
+    with acting_as(staff), transaction.atomic():
+        deal = _locked(deal_id)
+        check_open(deal.stage)
+        if (
+            company_id is not None
+            and not ClientCompany.objects.filter(pk=company_id, removed_at=None).exists()
+        ):
+            raise DealRuleError("Компания не найдена")
+        if deal.company_id == company_id:
+            return deal
+        before = deal.company_id
+        deal.company_id = company_id
+        deal.save()
+        _log(deal, staff, DealEvent.Kind.COMPANY,
+             {"from": _id(before), "to": _id(company_id)})  # fmt: skip
+    return deal
+
+
+def _id(value: UUID | None) -> str:
+    return "" if value is None else str(value)
+
+
+def company_match(deal: Deal) -> ClientCompany | None:
+    """Компания Core с тем же ИНН, что у сделки: только точное совпадение, без удалённых."""
+    if not deal.inn:
+        return None
+    return ClientCompany.objects.filter(inn=deal.inn, removed_at=None).order_by("name").first()

@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from django.urls import URLPattern, URLResolver, get_resolver
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from support import staff_admin
-from support.models import AuditAction, AuditEntry, ModuleKey, StaffMember
+from support.models import (
+    AuditAction,
+    AuditEntry,
+    ClientCompany,
+    CompanyAssignment,
+    ModuleKey,
+    StaffMember,
+)
 from support.modules import toggle
 from support.services.visibility import StaffRole
 
@@ -61,7 +70,7 @@ def every_method(api: APIClient, url: str) -> list[int]:
 
 
 def test_crm_routes_are_found() -> None:
-    assert len(crm_routes()) == 7
+    assert len(crm_routes()) == 10
 
 
 @pytest.mark.parametrize("role", list(StaffRole))
@@ -218,3 +227,94 @@ def test_sales_reassigns_only_own_deals_and_lead_any() -> None:
     assert other.post(LIST, for_other, format="json").status_code == 403
     assert client_for(lead).post(LIST, for_other, format="json").status_code == 201
     assert client_for(lead).post(f"{LIST}{mine}/owner/", back, format="json").status_code == 200
+
+
+T0 = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def core_company(inn: str, name: str = "СК Монолит", **over: Any) -> ClientCompany:
+    return ClientCompany.objects.create(
+        id=uuid4(), name=name, type="CUSTOMER", inn=inn, core_created_at=T0, core_updated_at=T0,
+        **over,
+    )  # fmt: skip
+
+
+def test_company_match_is_exact_logged_and_throttled(settings: Any) -> None:
+    crm_on()
+    found = core_company("7701234567")
+    core_company("7701234567", name="Удалена", removed_at=T0)
+    core_company("770123456799")
+    api = client_for(staff(StaffRole.SALES))
+    deal = api.post(LIST, BODY, format="json").json()["id"]
+    url = f"{LIST}{deal}/company-match/"
+    assert api.get(url).json() == {"match": {"id": str(found.pk), "name": "СК Монолит"}}
+    api.patch(f"{LIST}{deal}/", {"inn": "500100732259"}, format="json")
+    assert api.get(url).json() == {"match": None}
+    api.patch(f"{LIST}{deal}/", {"inn": ""}, format="json")
+    assert api.get(url).json() == {"match": None}
+    logged = AuditEntry.objects.filter(action=AuditAction.DEAL_COMPANY_MATCHED).order_by("seq")
+    assert [(e.company_id, e.details) for e in logged] == [
+        (found.pk, {"inn": "7701234567", "found": "yes"}),
+        (None, {"inn": "person", "found": "no"}),
+        (None, {"inn": "", "found": "no"}),
+    ]
+    assert "500100732259" not in str(list(AuditEntry.objects.values_list("details", flat=True)))
+    settings.REST_FRAMEWORK = settings.REST_FRAMEWORK | {
+        "DEFAULT_THROTTLE_RATES": settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+        | {"deal_company_match": "1/hour"}
+    }
+    blocked = api.get(url)
+    assert blocked.status_code == 429 and "подсказок" in blocked.json()["detail"]
+
+
+def test_link_company_and_summary_only_for_linked_company() -> None:
+    crm_on()
+    company = core_company("7701234567")
+    am = staff(StaffRole.OPERATOR)
+    CompanyAssignment.objects.create(company_id=company.pk, operator=am, starts_at=T0)
+    api = client_for(staff(StaffRole.SALES))
+    deal = api.post(LIST, BODY, format="json").json()["id"]
+    summary = f"{LIST}{deal}/company-summary/"
+    assert api.get(summary).status_code == 404
+    link = f"{LIST}{deal}/company/"
+    card = api.post(link, {"companyId": str(company.pk)}, format="json").json()
+    assert card["company"] == {"id": str(company.pk), "name": "СК Монолит"}
+    assert card["events"][-1]["kind"] == "company"
+    assert (
+        api.post(link, {"companyId": str(company.pk)}, format="json").json()["events"]
+        == card["events"]
+    )
+    body = api.get(summary).json()
+    assert body["stage"] is not None and body["stage"] < 7
+    assert body == {"id": str(company.pk), "name": "СК Монолит", "stage": body["stage"],
+                    "activated": False, "signal": body["signal"], "openTickets": 0,
+                    "accountManager": am.full_name}  # fmt: skip
+    viewed = AuditEntry.objects.filter(action=AuditAction.COMPANY_VIEWED).get()
+    assert (viewed.company_id, viewed.object_type) == (company.pk, "deal_company_summary")
+    assert api.get(f"{LIST}?query=монолит").json() == []
+    unlinked = api.post(link, {"companyId": None}, format="json").json()
+    assert unlinked["company"] is None
+    assert api.get(summary).status_code == 404
+
+
+def test_link_company_rejects_unknown_removed_and_closed() -> None:
+    crm_on()
+    gone = core_company("7701234567", removed_at=T0)
+    api = client_for(staff(StaffRole.LEAD))
+    deal = api.post(LIST, BODY, format="json").json()["id"]
+    link = f"{LIST}{deal}/company/"
+    assert api.post(link, {"companyId": str(gone.pk)}, format="json").status_code == 400
+    assert api.post(link, {"companyId": str(uuid4())}, format="json").status_code == 400
+    assert api.post(link, {}, format="json").status_code == 400
+    api.post(f"{LIST}{deal}/stage/", {"stage": "won"}, format="json")
+    assert api.post(link, {"companyId": None}, format="json").status_code == 409
+
+
+def test_summary_hides_company_removed_after_linking() -> None:
+    crm_on()
+    company = core_company("7701234567")
+    api = client_for(staff(StaffRole.SALES))
+    deal = api.post(LIST, BODY, format="json").json()["id"]
+    api.post(f"{LIST}{deal}/company/", {"companyId": str(company.pk)}, format="json")
+    ClientCompany.objects.filter(pk=company.pk).update(removed_at=timezone.now())
+    assert api.get(f"{LIST}{deal}/company-summary/").status_code == 404
