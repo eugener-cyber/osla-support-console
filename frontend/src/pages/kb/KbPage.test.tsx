@@ -48,6 +48,18 @@ describe('база знаний (#188)', () => {
     expect(select).toHaveValue('Склад');
   });
 
+  it('смена модуля во время задержки поиска не теряет ни модуль, ни текст (#191)', async () => {
+    const router = renderAt('/kb');
+    await screen.findByRole('table', { name: 'Статьи' });
+    await userEvent.type(screen.getByLabelText('Поиск'), 'смет');
+    await userEvent.selectOptions(screen.getByLabelText('Модуль'), 'Управление');
+    await waitFor(() => {
+      const search = new URLSearchParams(router.state.location.search);
+      expect([search.get('module'), search.get('query')]).toEqual(['Управление', 'смет']);
+    });
+    expect(screen.getByLabelText('Поиск')).toHaveValue('смет');
+  });
+
   it('статья: тело, пометки, похожие; заголовок не повторяется', async () => {
     renderAt('/kb/OSLA-KB-002');
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(

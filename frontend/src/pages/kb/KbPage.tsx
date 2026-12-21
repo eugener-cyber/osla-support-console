@@ -14,6 +14,17 @@ function modulesOf(all: { module: string }[] | undefined, selected: string | und
   return [...found].sort((a, b) => a.localeCompare(b, 'ru'));
 }
 
+/** Копия адреса с одним изменённым параметром; пустое значение убирает его. */
+function withParam(params: URLSearchParams, name: string, value: string | undefined) {
+  const next = new URLSearchParams(params);
+  if (value === undefined || value === '') {
+    next.delete(name);
+  } else {
+    next.set(name, value);
+  }
+  return next;
+}
+
 /** База знаний (#188): поиск и модуль — в адресе страницы; поиск уходит с задержкой. */
 export function KbPage() {
   const [params, setParams] = useSearchParams();
@@ -21,26 +32,23 @@ export function KbPage() {
   const module = params.get('module') ?? undefined;
   const [typed, setTyped] = useState(query);
 
+  // Поиск уходит в адрес через 300 мс после ввода; прочие отборы берутся из текущего адреса,
+  // поэтому смена модуля во время задержки не теряется (#191).
   useEffect(() => {
-    if (typed.trim() === query) {
+    const value = typed.trim();
+    if (value === query) {
       return undefined;
     }
     const timer = window.setTimeout(() => {
-      setParam('query', typed.trim());
+      setParams((prev) => withParam(prev, 'query', value), { replace: true });
     }, 300);
     return () => {
       window.clearTimeout(timer);
     };
-  });
+  }, [typed, query, setParams]);
 
   function setParam(name: string, value: string | undefined) {
-    const next = new URLSearchParams(params);
-    if (value === undefined || value === '') {
-      next.delete(name);
-    } else {
-      next.set(name, value);
-    }
-    setParams(next, { replace: true });
+    setParams((prev) => withParam(prev, name, value), { replace: true });
   }
 
   // Полный список без отборов: из него модули; тот же запрос, что у страницы без отборов.
