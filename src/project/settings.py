@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import tomllib
 from datetime import time
@@ -201,6 +202,32 @@ APPLICATION_SPAM_RETENTION_DAYS = _positive("APPLICATION_SPAM_RETENTION_DAYS", 3
 APPLICATION_REJECTED_RETENTION_DAYS = _positive("APPLICATION_REJECTED_RETENTION_DAYS", 365)
 
 
+# Число доверенных прокси перед подом API (#148): 0 — адрес клиента из REMOTE_ADDR; больше 0 —
+# только если ingress дописывает адрес в X-Forwarded-For (docs/deploy.md).
+NUM_PROXIES = int(os.environ.get("NUM_PROXIES", "0"))
+
+
+# Вход сотрудников только из сети OSLA (#73, ADR-0002): CIDR через запятую, пусто — не проверять.
+def _networks(name: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    found = []
+    for raw in (part.strip() for part in os.environ.get(name, "").split(",")):
+        if not raw:
+            continue
+        try:
+            found.append(ipaddress.ip_network(raw, strict=True))
+        except ValueError:
+            raise ImproperlyConfigured(f"{name}: неверная сеть {raw!r}") from None
+    if found and NUM_PROXIES < 1:
+        # Перед API всегда стоит nginx образа интерфейса (#164): при 0 адрес клиента — адрес пода.
+        raise ImproperlyConfigured(
+            f"{name} требует NUM_PROXIES ≥ 1: перед API стоит nginx образа интерфейса"
+        )
+    return tuple(found)
+
+
+STAFF_NETWORKS = _networks("STAFF_NETWORKS")
+
+
 # Якорь журнала доступа (#55, ADR-0003): адреса аудиторов ИБ через запятую. Из настроек, а не из
 # таблицы сотрудников: владелец БД не должен уметь подменить получателя. Пусто — только логи.
 def _emails(name: str) -> tuple[str, ...]:
@@ -302,7 +329,7 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_USER": None,
     # Адрес клиента для лимитов (#148): число доверенных прокси перед подом. 0 — REMOTE_ADDR;
     # больше 0 — только если ingress дописывает адрес в X-Forwarded-For (docs/deploy.md).
-    "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
+    "NUM_PROXIES": NUM_PROXIES,
     # Пороги лимитов (#148, решения Архитектора 20.12.2026). Из окружения — только порог входа.
     "DEFAULT_THROTTLE_RATES": {
         "staff_login": STAFF_LOGIN_RATE,

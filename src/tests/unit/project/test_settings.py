@@ -225,3 +225,21 @@ def test_audit_anchor_emails(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_bad_audit_anchor_email_stops_startup(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
     with pytest.raises(ImproperlyConfigured, match="AUDIT_ANCHOR_EMAILS"):
         load(monkeypatch, AUDIT_ANCHOR_EMAILS=value)
+
+
+def test_staff_networks(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load(monkeypatch)["STAFF_NETWORKS"] == ()
+    found = load(monkeypatch, STAFF_NETWORKS=" 10.20.0.0/16, ,2001:db8::/32", NUM_PROXIES="2")
+    assert [str(n) for n in found["STAFF_NETWORKS"]] == ["10.20.0.0/16", "2001:db8::/32"]
+
+
+@pytest.mark.parametrize("value", ["10.20.0.1/16", "10.20.0.0/33", "офис"])
+def test_bad_staff_network_stops_startup(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    with pytest.raises(ImproperlyConfigured, match="STAFF_NETWORKS: неверная сеть"):
+        load(monkeypatch, STAFF_NETWORKS=value, NUM_PROXIES="1")
+
+
+def test_staff_networks_need_a_trusted_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load(monkeypatch, NUM_PROXIES="0")["STAFF_NETWORKS"] == ()
+    with pytest.raises(ImproperlyConfigured, match="NUM_PROXIES ≥ 1"):
+        load(monkeypatch, STAFF_NETWORKS="10.20.0.0/16", NUM_PROXIES="0")

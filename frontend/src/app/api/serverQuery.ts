@@ -74,7 +74,8 @@ function message(error: FetchBaseQueryError): string {
 
 /**
  * Запрос к API консоли с сессией сотрудника. 401 — сессии нет или она кончилась: переход на
- * страницу входа. На самой странице входа перехода нет, чтобы не было петли.
+ * страницу входа; 403 с кодом ``outside_network`` — туда же, с причиной «не из сети». На самой
+ * странице входа перехода нет, чтобы не было петли.
  */
 export const serverQuery: BaseQueryFn<string | FetchArgs, unknown, ApiError> = async (
   args,
@@ -88,6 +89,15 @@ export const serverQuery: BaseQueryFn<string | FetchArgs, unknown, ApiError> = a
   const status = typeof result.error.status === 'number' ? result.error.status : 503;
   if (status === 401 && window.location.pathname !== LOGIN_PATH) {
     goToLogin();
+  }
+  // Сотрудник вышел из сети OSLA или VPN (#73): на страницу входа с объяснением.
+  const data = result.error.data as { code?: unknown } | null | undefined;
+  if (
+    status === 403 &&
+    data?.code === 'outside_network' &&
+    window.location.pathname !== LOGIN_PATH
+  ) {
+    goToLogin('network');
   }
   return { error: { status, message: message(result.error) } };
 };

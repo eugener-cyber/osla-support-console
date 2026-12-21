@@ -2,13 +2,32 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from rest_framework.permissions import BasePermission
 
 if TYPE_CHECKING:  # DRF импортирует этот модуль, пока сам ещё загружается.
     from rest_framework.request import Request
     from rest_framework.views import APIView
+
+
+OUTSIDE_NETWORK = "Доступ к консоли — только из сети OSLA или через VPN"
+
+
+def _outside_network(request: Request, staff: Any) -> NoReturn:
+    """403 с кодом ``outside_network``; в журнал — одна запись на сессию (#73)."""
+    from rest_framework.exceptions import PermissionDenied
+
+    from support.audit import acting_as, record
+    from support.models import AuditAction
+    from support.network import DENIED_KEY
+
+    if not request.session.get(DENIED_KEY):
+        request.session[DENIED_KEY] = True
+        with acting_as(staff):
+            record(AuditAction.NETWORK_DENIED)
+    # Код в теле ответа: по нему интерфейс уводит на страницу входа с понятным текстом.
+    raise PermissionDenied({"detail": OUTSIDE_NETWORK, "code": "outside_network"})
 
 
 class IsActiveStaff(BasePermission):
@@ -27,7 +46,13 @@ class IsActiveStaff(BasePermission):
         user = request.user
         if not isinstance(user, StaffMember):
             return False
-        return StaffMember.objects.filter(pk=user.pk, is_blocked=False).exists()
+        if not StaffMember.objects.filter(pk=user.pk, is_blocked=False).exists():
+            return False
+        from support.network import inside
+
+        if not inside(request):
+            _outside_network(request, user)
+        return True
 
 
 class IsAuditor(IsActiveStaff):

@@ -406,6 +406,32 @@ describe('консоль на настоящем API', () => {
     });
   });
 
+  it('вне сети OSLA — на страницу входа с причиной (#73)', async () => {
+    serve({
+      'GET /api/v1/me/': {
+        status: 403,
+        body: {
+          detail: 'Доступ к консоли — только из сети OSLA или через VPN',
+          code: 'outside_network',
+        },
+      },
+    });
+    renderAt('/tickets');
+    await vi.waitFor(() => {
+      expect(goToLogin).toHaveBeenCalledWith('network');
+    });
+  });
+
+  it('обычный отказ 403 на страницу входа не уводит', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/tickets/': { status: 403, body: { detail: 'Недостаточно прав' } },
+    });
+    renderAt('/tickets');
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(goToLogin).not.toHaveBeenCalled();
+  });
+
   it('сервер недоступен на корне — ошибка, а не переадресация', async () => {
     serve({ 'GET /api/v1/me/': { status: 503, body: {} } });
     const { router } = renderAt('/');
