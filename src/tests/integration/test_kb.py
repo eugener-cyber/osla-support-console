@@ -98,6 +98,8 @@ def test_bad_article_is_named(text: str, reason: str) -> None:
 def test_file_name_must_match_pattern() -> None:
     with pytest.raises(KbError, match="имя файла не по шаблону"):
         parse_article("статья.md", article(1))
+    with pytest.raises(KbError, match="имя файла не по шаблону"):
+        parse_article("OSLA-KB-001.md\n", article(1))
 
 
 # --- архив --------------------------------------------------------------------------
@@ -275,7 +277,9 @@ def test_article_with_related_without_self_and_missing() -> None:
 
 
 @pytest.mark.usefixtures("loaded")
-@pytest.mark.parametrize("path", ["OSLA-KB-777", "OSLA-KB-1", "osla-kb-001", "..%2Fsecret"])
+@pytest.mark.parametrize(
+    "path", ["OSLA-KB-777", "OSLA-KB-1", "osla-kb-001", "..%2Fsecret", "OSLA-KB-001%0A"]
+)
 def test_unknown_or_malformed_id_is_404(path: str) -> None:
     assert client_for(member()).get(f"/api/v1/kb/{path}/").status_code == 404
 
