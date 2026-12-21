@@ -18,6 +18,7 @@ import { dateTime } from '../../shared/lib/format';
 import { describe } from '../../widgets/feed-sessions/describe';
 import { FeedSessions } from '../../widgets/feed-sessions/FeedSessions';
 import { NotFoundPage } from '../not-found/NotFoundPage';
+import { KbSuggestions } from './KbSuggestions';
 import { ReplyForm, StatusForm } from './TicketActions';
 import styles from './TicketPage.module.scss';
 
@@ -148,6 +149,7 @@ export function TicketPage() {
           <Context ticket={ticket} />
         </div>
         <div>
+          <KbSuggestions ticketId={ticket.id} />
           <CompanySummary companyId={ticket.companyId} />
           <AuthorFeed companyId={ticket.companyId} userId={ticket.authorId} />
         </div>

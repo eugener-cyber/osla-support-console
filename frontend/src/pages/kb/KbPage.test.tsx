@@ -22,7 +22,11 @@ describe('база знаний (#188)', () => {
   it('список, пометка, поиск с ё и модуль в адресе', async () => {
     const router = renderAt('/kb');
     await screen.findByRole('table', { name: 'Статьи' });
-    expect(titles()).toEqual(['Как добавить запись в журнал работ', 'Обзор раздела «Сметы»']);
+    expect(titles()).toEqual([
+      'Как добавить запись в журнал работ',
+      'Обзор раздела «Сметы»',
+      'Как загрузить файл на Диск',
+    ]);
     expect(screen.getByText('на доработке')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Поиск'), 'СМЁТЫ');
     await waitFor(() => {

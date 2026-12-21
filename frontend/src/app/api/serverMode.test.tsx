@@ -866,6 +866,32 @@ describe('консоль на настоящем API', () => {
     );
   });
 
+  it.each([
+    [200, 'Как загрузить файл на Диск'],
+    [500, 'Не удалось подобрать статьи.'],
+  ])('статьи по теме обращения: путь запроса и ответ %i (#196)', async (status, text) => {
+    const article = {
+      id: 'OSLA-KB-003',
+      title: 'Как загрузить файл на Диск',
+      type: 'Инструкция',
+      module: 'Управление',
+      path: 'Управление › Диск',
+      flagged: false,
+    };
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      [`GET /api/v1/tickets/${TICKET.id}/`]: { body: TICKET },
+      [`GET /api/v1/tickets/${TICKET.id}/kb-suggestions/`]: {
+        status,
+        body: status === 200 ? [article] : { detail: 'Ошибка' },
+      },
+    });
+    renderAt(`/tickets/${TICKET.id}`);
+    const region = await screen.findByRole('region', { name: 'Статьи по теме' });
+    expect(await within(region).findByText(text)).toBeInTheDocument();
+    expect(calls.some((c) => c.url === `/api/v1/tickets/${TICKET.id}/kb-suggestions/`)).toBe(true);
+  });
+
   it('модули: путь и тело PUT, после него меню берёт новое состояние из /me (#193)', async () => {
     const crm = { key: 'crm', name: 'Продажи (CRM)', changedAt: null, changedBy: null };
     serve({

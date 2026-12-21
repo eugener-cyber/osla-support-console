@@ -37,6 +37,8 @@ import { CURRENT_ADMIN_ID } from './staff';
 import type { Me } from '../consoleApi';
 import { linkedApplications } from './applications';
 import { ForbiddenError, ValidationError } from './errors';
+import type { KbListItem } from '../../../entities/kb/model';
+import { suggestKb } from './kb';
 import { moduleState } from './modules';
 
 export { ForbiddenError, ValidationError };
@@ -321,6 +323,16 @@ export function getTicket(id: string): Ticket | null {
   const ticket = findTicket(id);
   // Копия: хранилище RTK замораживает ответы, а имитация сервера дальше меняет свои данные.
   return ticket ? structuredClone(ticket) : null;
+}
+
+/** Подсказки базы знаний к обращению (#196); `null` — обращения нет или оно чужое (404). */
+export function getKbSuggestions(ticketId: string): KbListItem[] | null {
+  const ticket = findTicket(ticketId);
+  if (ticket === null) {
+    return null;
+  }
+  const first = ticket.messages.find((message) => message.from === 'user');
+  return suggestKb(`${ticket.subject} ${first?.text ?? ''}`);
 }
 
 function findTicket(id: string): Ticket | null {
