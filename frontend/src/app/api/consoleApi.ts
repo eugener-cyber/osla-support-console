@@ -54,6 +54,8 @@ import type {
   DealCard,
   DealCompanySummary,
   DealTask,
+  DealAnalytics,
+  AnalyticsQuery,
   MyDealTask,
   DealChanges,
   DealContact,
@@ -560,13 +562,27 @@ export const consoleApi = createApi({
         (backend, id) => backend.getDealTasks(id),
         (id) => `deals/${id}/tasks/`,
       ),
+      // Показ пишется в журнал: без кеша, каждый раз с сервера.
+      keepUnusedDataFor: 0,
       providesTags: ['DealTasks'],
+    }),
+    getDealAnalytics: build.query<DealAnalytics, AnalyticsQuery>({
+      queryFn: endpoint(
+        (backend, query) => backend.getDealAnalytics(query),
+        ({ pipeline, period, date }) => ({
+          url: 'deals/analytics/',
+          params: { pipeline, period, ...(date ? { date } : {}) },
+        }),
+      ),
+      providesTags: ['Deal'],
     }),
     getMyDealTasks: build.query<MyDealTask[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getMyDealTasks(),
         () => 'deals/tasks/',
       ),
+      // Показ пишется в журнал: без кеша, каждый раз с сервера.
+      keepUnusedDataFor: 0,
       providesTags: ['DealTasks'],
     }),
     addDealTask: build.mutation<DealTask, { id: string; text: string; dueDate: string }>({
@@ -838,6 +854,7 @@ export const {
   useGetDealOwnersQuery,
   useGetDealTasksQuery,
   useGetMyDealTasksQuery,
+  useGetDealAnalyticsQuery,
   useAddDealTaskMutation,
   useSetDealTaskDoneMutation,
   useLazyGetDealCompanyMatchQuery,

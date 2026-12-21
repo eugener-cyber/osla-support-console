@@ -15,6 +15,9 @@ import {
   validInn,
   type DealCompanySummary,
   type DealTask,
+  type AnalyticsQuery,
+  type DealAnalytics,
+  type Period,
   type MyDealTask,
   moscowToday,
 } from '../../../entities/deal/model';
@@ -616,7 +619,7 @@ export function addDealTask({
   if (hit === null) {
     return null;
   }
-  if (text.trim() === '' || text.length > 500) {
+  if (text.trim() === '' || text.trim().length > 500) {
     throw new ValidationError('Текст задачи — от 1 до 500 символов');
   }
   if (dueDate < moscowToday()) {
@@ -669,4 +672,81 @@ export function setDealTaskDone({
     },
   );
   return next;
+}
+
+/**
+ * Аналитика в имитации — приблизительная: истории переходов здесь нет. Сервер считает по
+ * истории (ADR-0018); имитация нужна только для вида страницы. Упрощения:
+ * - когорта — все сделки воронки по снимку, без учёта периода; границы периода — демонстрационные;
+ * - «вошло» — сделки на этой стадии или дальше, пропущенные стадии не отличаются;
+ * - отказ относится только к первой стадии;
+ * - медианы — константы (цикл 6 дн., стадия 2,5 дн.), «простаивают» всегда 0.
+ */
+/** Границы периода в имитации — периоды, в которые попадает 16.12.2026. */
+const PERIOD_DEMO: Record<Period, DealAnalytics['period']> = {
+  week: { start: '2026-12-14', end: '2026-12-20' },
+  month: { start: '2026-12-01', end: '2026-12-31' },
+  quarter: { start: '2026-10-01', end: '2026-12-31' },
+};
+
+export function getDealAnalytics({ pipeline, period }: AnalyticsQuery): DealAnalytics {
+  const cohort = deals.filter((deal) => deal.pipeline === pipeline);
+  const keys = STAGES[pipeline].map(([key]) => key).filter((key) => !FINAL_STAGES.includes(key));
+  const reached = (deal: StoredDeal, index: number) =>
+    deal.stage === 'won' ||
+    keys.indexOf(deal.stage) >= index ||
+    (deal.stage === 'lost' && index === 0);
+  const won = cohort.filter((deal) => deal.stage === 'won');
+  const share = (part: number, whole: number) =>
+    whole === 0 ? null : Math.round((1000 * part) / whole) / 10;
+  const reasons = new Map<string, number>();
+  const managers = new Map<string, DealAnalytics['managers'][number]>();
+  for (const deal of cohort) {
+    if (deal.stage === 'lost' && deal.lossReason) {
+      reasons.set(deal.lossReason, (reasons.get(deal.lossReason) ?? 0) + 1);
+    }
+    const row = managers.get(deal.owner.id) ?? {
+      id: deal.owner.id,
+      name: deal.owner.fullName,
+      deals: 0,
+      won: 0,
+      lost: 0,
+      open: 0,
+      stale: 0,
+    };
+    row.deals += 1;
+    row.won += deal.stage === 'won' ? 1 : 0;
+    row.lost += deal.stage === 'lost' ? 1 : 0;
+    row.open += FINAL_STAGES.includes(deal.stage) ? 0 : 1;
+    managers.set(deal.owner.id, row);
+  }
+  return {
+    period: PERIOD_DEMO[period],
+    total: {
+      deals: cohort.length,
+      won: won.length,
+      wonAmount: won.reduce((sum, deal) => sum + Number(deal.amount ?? 0), 0).toFixed(2),
+      conversion: share(won.length, cohort.length),
+      medianCycleDays: won.length > 0 ? 6 : null,
+    },
+    stages: keys.map((stage, index) => {
+      const entered = cohort.filter((deal) => reached(deal, index)).length;
+      const open = cohort.filter((deal) => deal.stage === stage).length;
+      const lost = index === 0 ? cohort.filter((deal) => deal.stage === 'lost').length : 0;
+      const advanced = entered - open - lost;
+      return {
+        stage,
+        entered,
+        advanced,
+        lost,
+        conversion: share(advanced, entered),
+        medianDays: entered > open ? 2.5 : null,
+        open,
+      };
+    }),
+    lossReasons: [...reasons].map(([reason, count]) => ({ reason, count })),
+    managers: [...managers.values()].sort(
+      (a, b) => b.deals - a.deals || a.name.localeCompare(b.name),
+    ),
+  };
 }

@@ -83,6 +83,7 @@ export {
   getDealContact,
   getDealTasks,
   getMyDealTasks,
+  getDealAnalytics,
   addDealTask,
   setDealTaskDone,
   linkDealCompany,

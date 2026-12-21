@@ -38,6 +38,8 @@ describe('задачи по сделке (#193)', () => {
     await user.click(within(form).getByRole('button', { name: 'Добавить' }));
     expect(await screen.findByRole('heading', { name: 'Задачи (2)' })).toBeInTheDocument();
     expect(screen.getByText('Поставлена задача')).toBeInTheDocument();
+    const history = screen.getByRole('heading', { name: 'История' }).nextElementSibling;
+    expect(history).not.toHaveTextContent('Выставить счёт');
     await user.click(screen.getByRole('checkbox', { name: 'Выставить счёт' }));
     expect(await screen.findByRole('heading', { name: 'Задачи (1)' })).toBeInTheDocument();
     expect(screen.getByText('Задача выполнена')).toBeInTheDocument();
@@ -78,6 +80,10 @@ describe('задачи: правила', () => {
   it('имитация: текст, срок, закрытая сделка, повтор отметки', () => {
     setOperatorLevel('sales');
     expect(() => addDealTask({ id: 'd1', text: ' ', dueDate: '2099-01-01' })).toThrow('Текст');
+    // Длина — после обрезки пробелов, как на сервере.
+    expect(
+      addDealTask({ id: 'd1', text: ` ${'x'.repeat(500)} `, dueDate: '2099-01-01' }),
+    ).not.toBeNull();
     expect(() => addDealTask({ id: 'd1', text: 'Т', dueDate: '2000-01-01' })).toThrow('прошлом');
     expect(() => addDealTask({ id: 'd3', text: 'Т', dueDate: '2099-01-01' })).toThrow('закрыта');
     expect(addDealTask({ id: 'nope', text: 'Т', dueDate: '2099-01-01' })).toBeNull();
