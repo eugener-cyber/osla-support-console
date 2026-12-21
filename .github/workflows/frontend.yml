@@ -30,7 +30,7 @@ jobs:
           if [ -n "$BASE_REF" ]; then range="origin/$BASE_REF...HEAD"; else range="$BEFORE..HEAD"; fi
           if ! git rev-parse --quiet --verify "${range%%.*}^{commit}" >/dev/null; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$range" -- frontend/ .github/workflows/frontend.yml; then
+          elif git diff --quiet "$range" -- frontend/ scripts/frontend_image_check.sh .github/workflows/frontend.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -47,3 +47,28 @@ jobs:
       - name: Check
         if: steps.changes.outputs.changed == 'true'
         run: npm run check
+
+  # Образ интерфейса (#163): сборка и проверка nginx-конфига против эхо-заглушки API.
+  frontend-image-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Detect image changes
+        id: changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$BASE_REF" ]; then range="origin/$BASE_REF...HEAD"; else range="$BEFORE..HEAD"; fi
+          if ! git rev-parse --quiet --verify "${range%%.*}^{commit}" >/dev/null; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$range" -- frontend/ scripts/frontend_image_check.sh .github/workflows/frontend.yml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build and check the image
+        if: steps.changes.outputs.changed == 'true'
+        run: scripts/frontend_image_check.sh
