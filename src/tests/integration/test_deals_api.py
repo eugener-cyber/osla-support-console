@@ -318,3 +318,28 @@ def test_summary_hides_company_removed_after_linking() -> None:
     api.post(f"{LIST}{deal}/company/", {"companyId": str(company.pk)}, format="json")
     ClientCompany.objects.filter(pk=company.pk).update(removed_at=timezone.now())
     assert api.get(f"{LIST}{deal}/company-summary/").status_code == 404
+
+
+def test_link_needs_matching_inn_and_inn_change_unlinks() -> None:
+    crm_on()
+    own, other = core_company("7701234567"), core_company("7709999999", name="Чужая")
+    api = client_for(staff(StaffRole.SALES))
+    deal = api.post(LIST, BODY, format="json").json()["id"]
+    bare = api.post(LIST, BODY | {"inn": ""}, format="json").json()["id"]
+    link = f"{LIST}{deal}/company/"
+    assert api.post(link, {"companyId": str(other.pk)}, format="json").status_code == 400
+    no_inn = api.post(f"{LIST}{bare}/company/", {"companyId": str(own.pk)}, format="json")
+    assert (no_inn.status_code, no_inn.json()["detail"]) == (400, "Сначала укажите ИНН сделки")
+    api.post(link, {"companyId": str(own.pk)}, format="json")
+    summary = f"{LIST}{deal}/company-summary/"
+    assert api.get(summary).status_code == 200
+    ClientCompany.objects.filter(pk=own.pk).update(inn="7700000000")
+    assert api.get(summary).status_code == 404
+    ClientCompany.objects.filter(pk=own.pk).update(inn="7701234567")
+    api.patch(f"{LIST}{deal}/", {"amount": "1"}, format="json")
+    assert api.get(summary).status_code == 200
+    card = api.patch(f"{LIST}{deal}/", {"inn": "7709999999"}, format="json").json()
+    assert card["company"] is None
+    assert [e["kind"] for e in card["events"]][-2:] == ["fields", "company"]
+    assert card["events"][-1]["details"] == {"from": str(own.pk), "to": ""}
+    assert api.get(summary).status_code == 404

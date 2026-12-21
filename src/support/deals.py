@@ -118,8 +118,14 @@ def update_fields(staff: StaffMember, deal_id: UUID, changes: dict[str, Any]) ->
         for key in changed:
             setattr(deal, key, _cast(key, changes[key]))
         _valid(deal)
+        # Связь держится на совпадении ИНН: новый ИНН снимает её.
+        unlinked = deal.company_id if "inn" in changed else None
+        if unlinked is not None:
+            deal.company_id = None
         deal.save()
         _log(deal, staff, DealEvent.Kind.FIELDS, {"fields": changed})
+        if unlinked is not None:
+            _log(deal, staff, DealEvent.Kind.COMPANY, {"from": str(unlinked), "to": ""})
     return deal
 
 
@@ -223,16 +229,20 @@ def anonymize_expired(now: datetime) -> int:
 def link_company(staff: StaffMember, deal_id: UUID, company_id: UUID | None) -> Deal:
     """Связать открытую сделку с компанией Core или снять связь (``None``).
 
-    Подсказку даёт ``company_match``, решает человек. Компания, удалённая в Core, не подходит.
+    Подсказку даёт ``company_match``, решает человек. Связать можно только компанию с тем же
+    ИНН, что у сделки: иначе по известному id компании менеджер продаж получил бы сводку любой
+    компании в обход подсказки. Компания, удалённая в Core, не подходит.
     """
     with acting_as(staff), transaction.atomic():
         deal = _locked(deal_id)
         check_open(deal.stage)
-        if (
-            company_id is not None
-            and not ClientCompany.objects.filter(pk=company_id, removed_at=None).exists()
-        ):
-            raise DealRuleError("Компания не найдена")
+        if company_id is not None:
+            if not deal.inn:
+                raise DealRuleError("Сначала укажите ИНН сделки")
+            if not ClientCompany.objects.filter(
+                pk=company_id, removed_at=None, inn=deal.inn
+            ).exists():
+                raise DealRuleError("Нет компании с ИНН этой сделки")
         if deal.company_id == company_id:
             return deal
         before = deal.company_id

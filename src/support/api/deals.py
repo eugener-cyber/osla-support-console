@@ -392,7 +392,8 @@ class DealCompanySummaryView(DealView):
     def get(self, request: Request, deal_id: UUID) -> Response:
         deal = _rules(lambda: Deal.objects.select_related("company").get(pk=deal_id))
         company = deal.company
-        if company is None or company.removed_at is not None:
+        # ИНН компании в Core может смениться после привязки: тогда сводки нет.
+        if company is None or company.removed_at is not None or company.inn != deal.inn:
             raise Http404
         now = timezone.now()
         row = company_row(company, now)
