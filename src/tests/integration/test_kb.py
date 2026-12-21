@@ -11,10 +11,15 @@ from typing import Any
 import pytest
 from django.core.management import CommandError, call_command
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from support import kb
+from support.audit import acting_as
 from support.kb import KbError, import_pack, parse_article, read_pack
 from support.models import AuditAction, AuditEntry, KbArticle
+from support.services.visibility import StaffRole
+from tests.integration.test_portfolio import client_for
+from tests.integration.test_portfolio_substitution import member
 
 pytestmark = pytest.mark.django_db
 
@@ -227,3 +232,63 @@ def test_command_refuses_big_archive_before_reading(
     archive.write_bytes(pack(two()))
     with pytest.raises(CommandError, match="Архив больше"):
         call_command("import_kb", str(archive))
+
+
+# --- API ----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def loaded() -> None:
+    files = two() | {"OSLA-KB-1000.md": article(1000, title="Пятизначный номер")}
+    import_pack(pack(files), NOW)
+
+
+def ids(response: Any) -> list[str]:
+    assert response.status_code == 200, response.content
+    return [row["id"] for row in response.json()]
+
+
+@pytest.mark.usefixtures("loaded")
+def test_list_sorted_by_number_search_and_module() -> None:
+    api = client_for(member())
+    assert ids(api.get("/api/v1/kb/")) == ["OSLA-KB-001", "OSLA-KB-002", "OSLA-KB-1000"]
+    row = api.get("/api/v1/kb/").json()[1]
+    assert row == {
+        "id": "OSLA-KB-002", "title": "Ёлочная смета", "type": "Инструкция",
+        "module": "Управление", "path": "Производство › Журнал", "flagged": True,
+    }  # fmt: skip
+    assert ids(api.get("/api/v1/kb/", {"query": "  ЕЛОЧНАЯ "})) == ["OSLA-KB-002"]
+    assert ids(api.get("/api/v1/kb/", {"query": "где МОЙ"})) == [
+        "OSLA-KB-001", "OSLA-KB-002", "OSLA-KB-1000",
+    ]  # fmt: skip
+    assert ids(api.get("/api/v1/kb/", {"query": "x" * 201})) == []
+    assert ids(api.get("/api/v1/kb/", {"module": "Управление"})) == ["OSLA-KB-002"]
+
+
+@pytest.mark.usefixtures("loaded")
+def test_article_with_related_without_self_and_missing() -> None:
+    body = client_for(member(StaffRole.AUDITOR)).get("/api/v1/kb/OSLA-KB-001/").json()
+    assert body["related"] == [{"id": "OSLA-KB-002", "title": "Ёлочная смета"}]
+    assert body["reviewFlags"] == [] and body["flagged"] is False
+    assert body["body"].startswith("# Журнал")
+    assert body["questions"] == ["Где мой журнал?"] and body["roles"] == ["Прораб"]
+
+
+@pytest.mark.usefixtures("loaded")
+@pytest.mark.parametrize("path", ["OSLA-KB-777", "OSLA-KB-1", "osla-kb-001", "..%2Fsecret"])
+def test_unknown_or_malformed_id_is_404(path: str) -> None:
+    assert client_for(member()).get(f"/api/v1/kb/{path}/").status_code == 404
+
+
+@pytest.mark.usefixtures("loaded")
+def test_reading_is_not_journaled_and_needs_active_staff() -> None:
+    reader = member()
+    before = AuditEntry.objects.count()
+    client_for(reader).get("/api/v1/kb/")
+    client_for(reader).get("/api/v1/kb/OSLA-KB-001/")
+    assert AuditEntry.objects.count() == before
+    reader.is_blocked, reader.blocked_at = True, NOW
+    with acting_as(reader):
+        reader.save()
+    assert client_for(reader).get("/api/v1/kb/").status_code == 403
+    assert APIClient().get("/api/v1/kb/OSLA-KB-001/").status_code in (401, 403)
