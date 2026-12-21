@@ -88,7 +88,9 @@ class KbArticleView(APIView):
     )
     def get(self, request: Request, article_id: str) -> Response:
         # Номер не по шаблону — 404 без запроса к базе.
-        article = KbArticle.objects.filter(id=article_id).first() if ID.fullmatch(article_id) else None
+        article = (
+            KbArticle.objects.filter(id=article_id).first() if ID.fullmatch(article_id) else None
+        )
         if article is None:
             raise Http404
         return Response(KbArticleSerializer(article).data)
