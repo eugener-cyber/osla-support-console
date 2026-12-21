@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 from uuid import UUID
@@ -20,7 +20,7 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from support.audit import SYSTEM, acting_as, record
-from support.models import AuditAction, ClientCompany, Deal, DealEvent, StaffMember
+from support.models import AuditAction, ClientCompany, Deal, DealEvent, DealTask, StaffMember
 from support.services.deals import (
     FINAL_STAGES,
     LOST,
@@ -218,6 +218,8 @@ def anonymize_expired(now: datetime) -> int:
         # 12 цифр — ИНН индивидуального предпринимателя, это персональные данные; ИНН
         # юрлица (10 цифр) остаётся для аналитики.
         Deal.objects.filter(pk__in=expired, inn__regex=r"^[0-9]{12}$").update(inn="")
+        # Текст задач свободный: в нём может быть контакт, стираем вместе с ним.
+        DealTask.objects.filter(deal_id__in=expired).update(text="")
         DealEvent.objects.bulk_create(
             DealEvent(deal_id=pk, kind=DealEvent.Kind.ANONYMIZED) for pk in expired
         )
@@ -262,3 +264,66 @@ def company_match(deal: Deal) -> ClientCompany | None:
     if not deal.inn:
         return None
     return ClientCompany.objects.filter(inn=deal.inn, removed_at=None).order_by("name").first()
+
+
+TASK_TEXT_MAX: Final = 500
+
+
+def add_task(staff: StaffMember, deal_id: UUID, text: str, due: date, today: date) -> DealTask:
+    """Задача по открытой сделке; срок — не раньше сегодняшнего дня (МСК). Текст — не в историю."""
+    text = text.strip()
+    if not text or len(text) > TASK_TEXT_MAX:
+        raise DealRuleError(f"Текст задачи — от 1 до {TASK_TEXT_MAX} символов")
+    if due < today:
+        raise DealRuleError("Срок задачи не может быть в прошлом")
+    with acting_as(staff), transaction.atomic():
+        deal = _locked(deal_id)
+        check_open(deal.stage)
+        task = DealTask.objects.create(deal=deal, text=text, due_date=due, created_by=staff)
+        _log(deal, staff, DealEvent.Kind.TASK,
+             {"task": str(task.pk), "action": "added", "due": due.isoformat()})  # fmt: skip
+    return task
+
+
+def set_task_done(staff: StaffMember, task_id: UUID, done: bool, now: datetime) -> DealTask:
+    """Отметить задачу выполненной или вернуть в работу; у закрытой сделки задачи не меняются."""
+    with acting_as(staff), transaction.atomic():
+        task = DealTask.objects.select_for_update().get(pk=task_id)
+        deal = _locked(task.deal_id)
+        check_open(deal.stage)
+        if (task.done_at is not None) == done:
+            return task
+        task.done_at = now if done else None
+        task.save(update_fields=["done_at", "updated_at"])
+        _log(deal, staff, DealEvent.Kind.TASK,
+             {"task": str(task.pk), "action": "done" if done else "reopened"})  # fmt: skip
+    return task
+
+
+def open_tasks() -> QuerySet[DealTask]:
+    """Невыполненные задачи открытых сделок."""
+    return DealTask.objects.filter(done_at=None).exclude(deal__stage__in=FINAL_STAGES)
+
+
+def due_reminders(today: date, now: datetime) -> list[tuple[UUID, str]]:
+    """Какие напоминания пора отправить: ``before`` — срок завтра, ``due`` — сегодня.
+
+    Отметка ставится сразу, под блокировкой: повторный запуск в тот же день писем не дублирует.
+    Просроченные задачи не напоминаются: их видно в «Моих задачах».
+    """
+    found: list[tuple[UUID, str]] = []
+    with transaction.atomic():
+        tasks = (
+            open_tasks()
+            .select_for_update()
+            .filter(
+                Q(due_date=today + timedelta(days=1), reminded_before_at=None)
+                | Q(due_date=today, reminded_due_at=None)
+            )
+        )
+        for task in tasks:
+            kind = "due" if task.due_date == today else "before"
+            setattr(task, f"reminded_{kind}_at", now)
+            task.save(update_fields=[f"reminded_{kind}_at", "updated_at"])
+            found.append((task.pk, kind))
+    return found

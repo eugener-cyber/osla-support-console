@@ -22,13 +22,22 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from support.models import Application, ContactEntry, StaffMember, TicketMessage
+from support.models import (
+    Application,
+    ContactEntry,
+    DealTask,
+    ModuleKey,
+    StaffMember,
+    TicketMessage,
+)
+from support.modules import module_enabled
 from support.notifications.gateway import (
     NotificationsGateway,
     NotificationsRejected,
     NotificationsUnavailable,
 )
 from support.services.applications import OPEN_STATUSES
+from support.services.deals import FINAL_STAGES
 
 logger = logging.getLogger(__name__)
 
@@ -171,3 +180,44 @@ def send_application_notice(application_id: str, staff_id: str) -> None:
 def notify_assignee_after_commit(application_id: UUID, staff_id: UUID) -> None:
     """После фиксации транзакции поставить письмо ответственному (откат — письма нет)."""
     transaction.on_commit(lambda: send_application_notice.delay(str(application_id), str(staff_id)))
+
+
+def deal_task_notice(task: DealTask, kind: str, console_url: str) -> tuple[str, str]:
+    """Тема и текст напоминания: только номер сделки, срок и ссылка.
+
+    Ни названия, ни ИНН, ни контакта, ни текста задачи: почта сотрудника — внешний канал,
+    а в тексте задачи может быть что угодно (#193, по правилу писем о заявках).
+    """
+    when = "завтра" if kind == "before" else "сегодня"
+    lines = [f"Срок задачи по сделке D-{task.deal.number} — {when}, {task.due_date:%d.%m.%Y}."]
+    if console_url:
+        lines.append(f"Открыть: {console_url}/sales/deals/{task.deal_id}")
+    return f"Задача по сделке D-{task.deal.number}: срок {when}", "\n".join(lines)
+
+
+@shared_task(**RETRY)  # type: ignore[untyped-decorator]  # у celery нет типов
+def send_deal_task_reminder(task_id: str, kind: str) -> None:
+    """Напоминание ответственному по сделке на его адрес в домене организации.
+
+    Не шлём, если напоминания выключены, модуль CRM выключен, задачу выполнили, сделку
+    закрыли или ответственного заблокировали, пока письмо ждало очереди. В лог — только номер
+    сделки, id сотрудника и класс ошибки.
+    """
+    if not settings.DEAL_REMINDER_EMAIL_ENABLED or not module_enabled(ModuleKey.CRM):
+        return
+    task = DealTask.objects.select_related("deal__owner").filter(pk=task_id).first()
+    if task is None or task.done_at is not None or task.deal.stage in FINAL_STAGES:
+        return
+    owner = task.deal.owner
+    if owner.is_blocked:
+        return
+    title, text = deal_task_notice(task, kind, settings.CONSOLE_PUBLIC_URL)
+    try:
+        NotificationsGateway().email(owner.yandex_login, title, text)
+    except NotificationsRejected as error:
+        logger.error(
+            "NOTIFICATIONS отклонил напоминание по сделке D-%s сотруднику %s: %s",
+            task.deal.number,
+            owner.pk,
+            type(error).__name__,
+        )

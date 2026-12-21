@@ -7,9 +7,11 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, NoReturn
 from uuid import UUID
 
+from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.http import Http404
 from django.utils import timezone
@@ -37,17 +39,28 @@ from support.audit import acting_as, record
 from support.deals import (
     EDITABLE,
     OWNER_ROLES,
+    TASK_TEXT_MAX,
     NewDeal,
+    add_task,
     company_match,
     create_deal,
     link_company,
     lose,
     move,
+    open_tasks,
     reassign,
+    set_task_done,
     update_fields,
     without_active_owner,
 )
-from support.models import AuditAction, CompanyAssignment, Deal, ModuleKey, StaffMember
+from support.models import (
+    AuditAction,
+    CompanyAssignment,
+    Deal,
+    DealTask,
+    ModuleKey,
+    StaffMember,
+)
 from support.modules import module_enabled
 from support.services.deals import (
     DealClosedError,
@@ -413,3 +426,80 @@ class DealCompanySummaryView(DealView):
             "signal": row["signal"], "openTickets": row["openTickets"],
             "accountManager": manager.operator.full_name if manager else None,
         })  # fmt: skip
+
+
+def _task(task: DealTask) -> dict[str, Any]:
+    return {"id": str(task.pk), "dealId": str(task.deal_id), "text": task.text,
+            "dueDate": task.due_date, "doneAt": task.done_at}  # fmt: skip
+
+
+class NewTaskSerializer(serializers.Serializer[dict[str, Any]]):
+    text = serializers.CharField(max_length=TASK_TEXT_MAX)
+    dueDate = serializers.DateField()
+
+
+class TaskDoneSerializer(serializers.Serializer[dict[str, Any]]):
+    done = serializers.BooleanField()
+
+
+def _today() -> date:
+    return timezone.localdate(timezone=settings.SUPPORT_SCHEDULE.timezone)
+
+
+class DealTasksView(DealView):
+    """GET и POST /api/v1/deals/<id>/tasks/ — задачи сделки и новая задача."""
+
+    @extend_schema(operation_id="deals_tasks", summary="Задачи сделки", tags=["crm"],
+                   responses=OpenApiResponse(description="id, dealId, text, dueDate, doneAt"))  # fmt: skip
+    def get(self, request: Request, deal_id: UUID) -> Response:
+        deal = _rules(lambda: Deal.objects.get(pk=deal_id))
+        return Response([_task(task) for task in deal.tasks.all()])
+
+    @extend_schema(operation_id="deals_task_add", summary="Новая задача", tags=["crm"],
+                   request=NewTaskSerializer,
+                   responses={201: OpenApiResponse(description="Задача")})  # fmt: skip
+    def post(self, request: Request, deal_id: UUID) -> Response:
+        body = NewTaskSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        text, due = body.validated_data["text"], body.validated_data["dueDate"]
+        try:
+            task = add_task(self.staff(), deal_id, text, due, _today())
+        except DealClosedError as error:
+            raise Conflict(str(error)) from None
+        except DealRuleError as error:
+            raise ValidationError({"detail": str(error)}) from None
+        except Deal.DoesNotExist:
+            raise Http404 from None
+        return Response(_task(task), status=status.HTTP_201_CREATED)
+
+
+class DealTaskDoneView(DealView):
+    """POST /api/v1/deals/tasks/<task_id>/done/ — выполнена или снова в работе."""
+
+    @extend_schema(operation_id="deals_task_done", summary="Отметить задачу", tags=["crm"],
+                   request=TaskDoneSerializer, responses=OpenApiResponse(description="Задача"))  # fmt: skip
+    def post(self, request: Request, task_id: UUID) -> Response:
+        body = TaskDoneSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        done = body.validated_data["done"]
+        try:
+            task = set_task_done(self.staff(), task_id, done, timezone.now())
+        except DealClosedError as error:
+            raise Conflict(str(error)) from None
+        except DealTask.DoesNotExist:
+            raise Http404 from None
+        return Response(_task(task))
+
+
+class MyDealTasksView(DealView):
+    """GET /api/v1/deals/tasks/ — невыполненные задачи по моим открытым сделкам, по сроку."""
+
+    @extend_schema(operation_id="deals_my_tasks", summary="Мои задачи", tags=["crm"],
+                   responses=OpenApiResponse(description="Задачи с номером и названием сделки"))  # fmt: skip
+    def get(self, request: Request) -> Response:
+        tasks = open_tasks().filter(deal__owner=self.staff()).select_related("deal")
+        return Response([
+            _task(task) | {"deal": {"number": task.deal.number, "title": task.deal.title,
+                                    "pipeline": task.deal.pipeline, "stage": task.deal.stage}}
+            for task in tasks.order_by("due_date", "created_at")
+        ])  # fmt: skip

@@ -100,6 +100,7 @@ class DealEvent(BaseModel):
         LOST = "lost", "Отказ"
         ANONYMIZED = "anonymized", "Контакт стёрт по сроку"
         COMPANY = "company", "Компания"
+        TASK = "task", "Задача"
 
     deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name="events")
     kind = models.CharField(max_length=16, choices=Kind.choices)
@@ -112,3 +113,29 @@ class DealEvent(BaseModel):
         verbose_name = "Событие сделки"
         verbose_name_plural = "События сделок"
         ordering = ["created_at"]
+
+
+class DealTask(BaseModel):
+    """Задача по сделке (#193, PR 5): текст, срок, отметка «выполнена».
+
+    Текст свободный и может содержать персональные данные: в историю и журнал он не пишется,
+    в письмах-напоминаниях его нет, у отказа он стирается вместе с контактом по сроку хранения.
+    ``reminded_*`` — когда ушли напоминания за день и в день срока, чтобы не слать повторно.
+    """
+
+    deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name="tasks")
+    text = models.CharField(max_length=500)
+    due_date = models.DateField()
+    created_by = models.ForeignKey(StaffMember, on_delete=models.PROTECT, related_name="+")
+    done_at = models.DateTimeField(null=True, blank=True)
+    reminded_before_at = models.DateTimeField(null=True, blank=True)
+    reminded_due_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "задача по сделке"
+        verbose_name_plural = "задачи по сделкам"
+        ordering = ("due_date", "created_at")
+        indexes = [models.Index(fields=("due_date", "done_at"))]
+
+    def __str__(self) -> str:
+        return f"Задача по сделке D-{self.deal.number}"

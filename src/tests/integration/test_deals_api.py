@@ -70,7 +70,7 @@ def every_method(api: APIClient, url: str) -> list[int]:
 
 
 def test_crm_routes_are_found() -> None:
-    assert len(crm_routes()) == 10
+    assert len(crm_routes()) == 13
 
 
 @pytest.mark.parametrize("role", list(StaffRole))
@@ -110,11 +110,13 @@ def test_full_flow_masks_contact_and_logs_views() -> None:
     )
     assert card["owner"] == {"id": str(sales.pk), "fullName": sales.full_name, "active": True}
     assert card["contactName"] == "Иван Петров"
-    assert "111-22-33" not in str(card) and "ivan@" not in str(card)
+    assert "111-22-33" not in str(card) and "1112233" not in str(card)
+    assert "ivan@" not in str(card)
 
     rows = api.get(LIST, {"pipeline": "workspace", "mine": "true"}).json()
     assert [r["number"] for r in rows] == [card["number"]]
     assert "contactName" not in rows[0] and "111-22-33" not in str(rows)
+    assert "1112233" not in str(rows)
     assert api.get(LIST, {"pipeline": "sales"}).json() == []
 
     contact = api.get(f"{deal}contact/").json()

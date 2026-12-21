@@ -250,6 +250,8 @@ AUDIT_ANCHOR_EMAILS = _emails("AUDIT_ANCHOR_EMAILS")
 # Отклонённые вебхуки хранятся столько дней, обработанные очищаются сразу (#81, ADR-0008).
 WEBHOOK_ERROR_RETENTION_DAYS = _positive("WEBHOOK_ERROR_RETENTION_DAYS", 7)
 APPLICATION_EMAIL_ENABLED = _flag("APPLICATION_EMAIL_ENABLED", default=True)
+# Напоминания о задачах по сделкам (#193): шлются, только пока включён модуль «Продажи (CRM)».
+DEAL_REMINDER_EMAIL_ENABLED = _flag("DEAL_REMINDER_EMAIL_ENABLED", default=True)
 # Замечания сотрудников о консоли (#172, ADR-0016): по умолчанию выключены.
 FEEDBACK_ENABLED = _flag("FEEDBACK_ENABLED")
 
@@ -418,6 +420,11 @@ CELERY_BEAT_SCHEDULE = {
     "anonymize_expired_deals_task": {
         "task": "support.tasks.anonymize_expired_deals_task",
         "schedule": crontab(hour=2, minute=50),
+    },
+    # Напоминания о задачах по сделкам (#193). 05:00 UTC — 08:00 МСК, к началу дня.
+    "remind_deal_tasks_task": {
+        "task": "support.tasks.remind_deal_tasks_task",
+        "schedule": crontab(hour=5, minute=0),
     },
     # Просроченные сессии консоли. 02:00 UTC — 05:00 МСК.
     "clear_sessions_task": {
