@@ -1,0 +1,10 @@
+# Контекст образа интерфейса (frontend/Dockerfile): только то, что нужно для `npm run build`.
+node_modules
+dist
+coverage
+e2e
+test-results
+playwright-report
+*.tsbuildinfo
+Dockerfile
+.dockerignore
