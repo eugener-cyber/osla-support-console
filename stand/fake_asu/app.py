@@ -3,7 +3,7 @@
 Сверено с операциями (docs/stand.md, раздел «Контракты»):
 - ASU-S-CORE internal-v1 1.4.143: ``core/company/`` (массив, обязателен ``X-User-Id``),
   ``core/company/{id}/``, ``core/organization/{id}/``, ``core/user/`` (limit/offset, ``ids``),
-  ``core/user/{id}/``;
+  ``core/user/{id}/``, ``core/user/{id}/permissions/`` (``company_id``);
 - ASU-S-CATALOG internal-v1 1.6.6: ``planning/production_calendar/``,
   ``planning/calendar_exception/`` (limit/offset, ``ids``, ``calendar_ids``, ``year_min``,
   ``year_max``, ``is_active``, ``country_code``);
@@ -106,6 +106,9 @@ class FakeAsu:
             ("GET", CORE + r"organization/(?P<id>[^/]+)/",
              lambda id: self._one(data.ORGANIZATIONS.get(id))),
             ("GET", CORE + r"user/", lambda: self._page(environ, query, data.USERS)),
+            ("GET", CORE + r"user/(?P<id>[^/]+)/permissions/",
+             lambda id: self._page(environ, query,
+                                   data.permissions(id, query.get("company_id", "")))),
             ("GET", CORE + r"user/(?P<id>[^/]+)/",
              lambda id: self._one(next((u for u in data.USERS if u["id"] == id), None))),
             ("GET", CATALOG + r"production_calendar/",
