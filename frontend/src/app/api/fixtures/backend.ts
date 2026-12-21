@@ -37,6 +37,7 @@ import { linkedApplications } from './applications';
 import { ForbiddenError, ValidationError } from './errors';
 
 export { ForbiddenError, ValidationError };
+export { createFeedback } from './feedback';
 export {
   closeApplication,
   contactApplication,
@@ -375,7 +376,7 @@ const ME: Record<OperatorLevel, Pick<Me, 'id' | 'fullName' | 'role'>> = {
 
 /** Сотрудник имитации по выбранной роли; настоящий сервер берёт его из сессии (ADR-0002). */
 export function getMe(): Me {
-  return { ...ME[operatorLevel()], sessionUntil: '2026-12-15T16:00:00Z' };
+  return { ...ME[operatorLevel()], sessionUntil: '2026-12-15T16:00:00Z', feedback: true };
 }
 
 export function getDashboard(): Dashboard {
