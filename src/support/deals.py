@@ -181,7 +181,7 @@ def open_deals_of(staff: StaffMember) -> QuerySet[Deal]:
 
 
 def anonymize_expired(now: datetime) -> int:
-    """Стереть контакт и пояснение у отказов старше ``DEAL_LOST_RETENTION_DAYS`` после закрытия.
+    """Стереть контакт, пояснение и ИНН предпринимателя у отказов старше ``DEAL_LOST_RETENTION_DAYS`` после закрытия.
 
     Сделка остаётся для аналитики. Работает и при выключенном модуле: это защита данных, а не
     функция раздела (ADR-0018). Если что-то стёрто — одна запись журнала с числом от SYSTEM.
@@ -198,6 +198,9 @@ def anonymize_expired(now: datetime) -> int:
         Deal.objects.filter(pk__in=expired).update(
             **{name: "" for name in _CONTACT}, loss_text="", anonymized_at=now
         )
+        # 12 цифр — ИНН индивидуального предпринимателя, это персональные данные; ИНН
+        # юрлица (10 цифр) остаётся для аналитики.
+        Deal.objects.filter(pk__in=expired, inn__regex=r"^[0-9]{12}$").update(inn="")
         DealEvent.objects.bulk_create(
             DealEvent(deal_id=pk, kind=DealEvent.Kind.ANONYMIZED) for pk in expired
         )

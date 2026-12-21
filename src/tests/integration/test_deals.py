@@ -226,11 +226,15 @@ def test_lost_deals_lose_contact_after_retention(settings: Any) -> None:
     sales = staff()
     now = timezone.now()
     old, fresh, won = new(sales), new(sales), new(sales)
+    person = new(sales, inn="500100732259")
+    lose(sales, person.id, "timing", "ИП", now=now - timedelta(days=400))
     lose(sales, old.id, "timing", "Перезвонить Ивану", now=now - timedelta(days=366))
     lose(sales, fresh.id, "timing", "позже", now=now - timedelta(days=10))
     move(sales, won.id, "won", now=now - timedelta(days=900))
-    assert anonymize_expired(now) == 1
+    assert anonymize_expired(now) == 2
     old.refresh_from_db()
+    person.refresh_from_db()
+    assert (person.inn, old.inn) == ("", "7701234567")
     assert (
         old.contact_name,
         old.contact_phone,
@@ -243,6 +247,6 @@ def test_lost_deals_lose_contact_after_retention(settings: Any) -> None:
     won.refresh_from_db()
     assert won.contact_email == "ivan@example.test"
     entry = AuditEntry.objects.get(action=AuditAction.DEALS_ANONYMIZED)
-    assert (entry.actor_id, entry.details) == (None, {"count": 1})
+    assert (entry.actor_id, entry.details) == (None, {"count": 2})
     assert anonymize_expired(now) == 0
     assert anonymize_expired_deals_task() == 0
