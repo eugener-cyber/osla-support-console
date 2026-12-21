@@ -119,10 +119,45 @@ export const LOSS_REASONS: readonly (readonly [string, string])[] = [
 
 /** Запись истории: только вид, стадии, имена полей и id — без контакта (ADR-0018). */
 export interface DealEvent {
-  kind: 'created' | 'stage' | 'owner' | 'fields' | 'lost' | 'anonymized' | 'company';
+  kind: 'created' | 'stage' | 'owner' | 'fields' | 'lost' | 'anonymized' | 'company' | 'task';
   at: string;
   details: Record<string, string | string[]>;
   staff: string | null;
+}
+
+export interface DealTask {
+  id: string;
+  dealId: string;
+  text: string;
+  /** Срок, «2026-12-16». */
+  dueDate: string;
+  doneAt: string | null;
+}
+
+export interface MyDealTask extends DealTask {
+  deal: { number: number; title: string; pipeline: Pipeline; stage: string };
+}
+
+/** Сегодня по Москве, «2026-12-16»: срок задачи сравнивается с ним, как на сервере. */
+export function moscowToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(now);
+}
+
+/** «просрочена», «сегодня» или null — для открытой задачи. */
+export function dueMark(task: Pick<DealTask, 'dueDate' | 'doneAt'>, today: string): string | null {
+  if (task.doneAt !== null) {
+    return null;
+  }
+  if (task.dueDate < today) {
+    return 'просрочена';
+  }
+  return task.dueDate === today ? 'сегодня' : null;
+}
+
+/** «16.12.2026» из «2026-12-16». */
+export function dueLabel(dueDate: string): string {
+  const [year = '', month = '', day = ''] = dueDate.split('-');
+  return `${day}.${month}.${year}`;
 }
 
 /** Сводка связанной компании: ровно эти поля, без ленты действий и пользователей (ADR-0018). */
@@ -161,6 +196,12 @@ export type DealChanges = Partial<
     utm: string;
   }
 >;
+
+const TASK_ACTIONS: Record<string, string> = {
+  added: 'Поставлена задача',
+  done: 'Задача выполнена',
+  reopened: 'Задача снова в работе',
+};
 
 const FIELD_LABELS: Record<string, string> = {
   title: 'название',
@@ -202,5 +243,7 @@ export function eventText(pipeline: Pipeline, event: DealEvent): string {
       return 'Контакт и пояснение стёрты по сроку хранения';
     case 'company':
       return detail(event, 'to') === '' ? 'Связь с компанией снята' : 'Связана с компанией';
+    case 'task':
+      return TASK_ACTIONS[detail(event, 'action')] ?? 'Задача';
   }
 }

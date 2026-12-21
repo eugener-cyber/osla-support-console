@@ -205,6 +205,7 @@ export function SalesPage() {
         <Link to={`/sales/new?pipeline=${isPipeline(view) ? view : 'workspace'}`}>
           Новая сделка
         </Link>
+        <Link to="/sales/tasks">Мои задачи</Link>
       </div>
       <p className={list.sub}>
         Открытых: {open}
