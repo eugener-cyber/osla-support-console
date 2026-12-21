@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +45,7 @@ def article(number: int, **over: Any) -> str:
     return f"---\n{head}\n---\n\n{body}\n"
 
 
-def pack(files: dict[str, str | bytes]) -> bytes:
+def pack(files: Mapping[str, str | bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, content in files.items():
@@ -106,6 +107,12 @@ def test_repeated_header_key_is_refused() -> None:
     text = article(1).replace("\ntype: ", '\ntype: "Обзор"\ntype: ', 1)
     with pytest.raises(KbError, match="поле type повторяется"):
         parse_article("OSLA-KB-001.md", text)
+
+
+def test_same_number_in_two_files_is_a_pack_error() -> None:
+    files = {"OSLA-KB-001.md": article(1), "OSLA-KB-0001.md": article(1, id="OSLA-KB-0001")}
+    with pytest.raises(KbError, match="номер 1 уже есть у OSLA-KB-001"):
+        read_pack(pack(files))
 
 
 # --- архив --------------------------------------------------------------------------

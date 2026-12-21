@@ -129,6 +129,7 @@ def read_pack(data: bytes) -> list[dict[str, Any]]:
     if len(infos) > FILES_MAX:
         raise KbError("архив", f"больше {FILES_MAX} файлов")
     seen: set[str] = set()
+    numbers: dict[int, str] = {}
     total = 0
     articles = []
     for info in infos:
@@ -156,7 +157,13 @@ def read_pack(data: bytes) -> list[dict[str, Any]]:
             text = content.decode("utf-8")
         except UnicodeDecodeError:
             raise KbError(name, "не UTF-8") from None
-        articles.append(parse_article(name, text))
+        article = parse_article(name, text)
+        if article["number"] in numbers:
+            raise KbError(
+                name, f"номер {article['number']} уже есть у {numbers[article['number']]}"
+            )
+        numbers[article["number"]] = article["id"]
+        articles.append(article)
     if not articles:
         raise KbError("архив", "нет статей")
     return articles
