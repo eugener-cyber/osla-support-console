@@ -112,6 +112,12 @@
 
 .person {
   max-width: 220px;
+
+  // На узком окне подпись прячется: имя есть в инициалах и в меню роли (замечание к #178).
+  @media (width < 1200px) {
+    display: none;
+  }
+
   color: var(--osla-semantic-text-secondary);
   font-size: 13px;
   line-height: 16px;

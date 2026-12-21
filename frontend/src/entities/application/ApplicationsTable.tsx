@@ -1,7 +1,8 @@
 import { Link } from 'react-router';
 
 import { dateTime } from '../../shared/lib/format';
-import { APPLICATION_STATUS_LABELS, type ApplicationItem } from './model';
+import { StatusChip } from '../../shared/ui/StatusChip';
+import { APPLICATION_STATUS_LABELS, APPLICATION_STATUS_TONES, type ApplicationItem } from './model';
 
 /** Срок первого контакта: просрочен, не рассчитан (нет календаря) или до какого времени. */
 export function DueLabel({ app }: { app: ApplicationItem }) {
@@ -46,7 +47,12 @@ export function ApplicationsTable({
               {app.innElsewhere !== null && <div>ИНН у другого АМ: {app.innElsewhere}</div>}
               {app.companyMatch && app.companyId === null && <div>Есть компания в Core</div>}
             </td>
-            <td>{APPLICATION_STATUS_LABELS[app.status]}</td>
+            <td>
+              <StatusChip
+                label={APPLICATION_STATUS_LABELS[app.status]}
+                tone={APPLICATION_STATUS_TONES[app.status]}
+              />
+            </td>
             <td>
               <DueLabel app={app} />
             </td>

@@ -2,7 +2,8 @@ import { type SyntheticEvent, useState } from 'react';
 
 import { useAddNoteMutation, useGetCompanyContactsQuery } from '../../app/api/consoleApi';
 import { CONTACT_CHANNEL_LABELS, type ContactEntry } from '../../entities/company/model';
-import { TICKET_STATUS_LABELS } from '../../entities/ticket/model';
+import { TICKET_STATUS_LABELS, TICKET_STATUS_TONES } from '../../entities/ticket/model';
+import { StatusChip } from '../../shared/ui/StatusChip';
 import styles from './CompanyPage.module.scss';
 import { ContactUserForm } from './ContactUserForm';
 import { dateTime } from '../../shared/lib/format';
@@ -82,7 +83,12 @@ export function ContactsTab({ companyId }: { companyId: string }) {
                     {ticket.subject}
                     {ticket.blocking && <div className={styles.sub}>блокирующее</div>}
                   </td>
-                  <td>{TICKET_STATUS_LABELS[ticket.status]}</td>
+                  <td>
+                    <StatusChip
+                      label={TICKET_STATUS_LABELS[ticket.status]}
+                      tone={TICKET_STATUS_TONES[ticket.status]}
+                    />
+                  </td>
                   <td>{dateTime.format(new Date(ticket.createdAt))}</td>
                 </tr>
               ))}

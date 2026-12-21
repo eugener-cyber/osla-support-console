@@ -1,3 +1,4 @@
+import type { Tone } from '../../shared/ui/StatusChip';
 import type { FeedEvent } from '../feed/model';
 
 // Статусы обращения на пилоте (решение Архитектора 16.12.2026).
@@ -16,6 +17,15 @@ export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = {
   waiting_user: 'Ждёт пользователя',
   resolved: 'Решено',
   closed: 'Закрыто',
+};
+
+/** Тон плашки статуса обращения (#176). */
+export const TICKET_STATUS_TONES: Record<TicketStatus, Tone> = {
+  new: 'new',
+  in_progress: 'work',
+  waiting_user: 'wait',
+  resolved: 'done',
+  closed: 'muted',
 };
 
 export interface TicketSummary {
