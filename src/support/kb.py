@@ -70,6 +70,8 @@ def parse_article(name: str, text: str) -> dict[str, Any]:
         key, colon, value = line.partition(": ")
         if not colon:
             raise KbError(name, f"строка заголовка без «: »: {line[:40]}")
+        if key in raw:
+            raise KbError(name, f"поле {key} повторяется")
         raw[key] = value
     article = _fields(name, raw)
     if article["id"] != name.removesuffix(".md"):

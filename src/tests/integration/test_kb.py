@@ -102,6 +102,12 @@ def test_file_name_must_match_pattern() -> None:
         parse_article("OSLA-KB-001.md\n", article(1))
 
 
+def test_repeated_header_key_is_refused() -> None:
+    text = article(1).replace("\ntype: ", '\ntype: "Обзор"\ntype: ', 1)
+    with pytest.raises(KbError, match="поле type повторяется"):
+        parse_article("OSLA-KB-001.md", text)
+
+
 # --- архив --------------------------------------------------------------------------
 
 
