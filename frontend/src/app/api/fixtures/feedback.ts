@@ -171,16 +171,28 @@ export function commentFeedback(id: string, text: string): FeedbackCard | null {
   return changeFeedback({ id, comment: text });
 }
 
+/** Что ждёт сотрудника — по правилам support/feedback.attention (#186). */
 export function getFeedbackAttention(): FeedbackAttention {
-  const items = visible()
-    .filter((item) =>
-      manages() ? item.status === 'new' && item.author.id !== ME.id : item.status === 'testing',
-    )
-    .map((item) => ({
-      id: item.id,
-      number: item.number,
-      kind: manages() ? ('new' as const) : ('fixed' as const),
-      text: item.text.slice(0, 140),
-    }));
+  const own = ITEMS.filter(
+    (item) => item.author.id === ME.id && item.status !== 'done' && item.status !== 'reject',
+  ).flatMap((item): { item: FeedbackCard; kind: 'fixed' | 'question' }[] => {
+    const last = item.events.at(-1);
+    if (item.status === 'testing') {
+      return [{ item, kind: 'fixed' }];
+    }
+    return last?.kind === 'comment' && last.staff.id !== ME.id ? [{ item, kind: 'question' }] : [];
+  });
+  const fresh = manages()
+    ? ITEMS.filter((item) => item.status === 'new' && item.author.id !== ME.id).map((item) => ({
+        item,
+        kind: 'new' as const,
+      }))
+    : [];
+  const items = [...own, ...fresh].map(({ item, kind }) => ({
+    id: item.id,
+    number: item.number,
+    kind,
+    text: item.text.slice(0, 140),
+  }));
   return { items, badge: items.length };
 }
