@@ -27,14 +27,14 @@ def api(admin: StaffMember) -> APIClient:
 
 
 def test_api_lists_without_uid(api: APIClient, admin: StaffMember) -> None:
-    staff(StaffRole.OPERATOR, "zed@osla.example", yandex_uid="777")
+    staff(StaffRole.OPERATOR, "zed@osla.example", yandex_uid="uid-777-secret")
     staff(StaffRole.LEAD, "abe@osla.example", is_blocked=True, blocked_at=T0)
     response = api.get("/api/v1/staff/")
     assert response.status_code == 200
     rows = response.json()
     assert [r["isBlocked"] for r in rows] == [False, False, True]
     zed = next(r for r in rows if r["yandexLogin"] == "zed@osla.example")
-    assert zed["bound"] is True and "777" not in str(rows)
+    assert zed["bound"] is True and "uid-777-secret" not in str(rows)
     assert set(zed) == {"id", "fullName", "yandexLogin", "role", "bound", "isBlocked", "blockedAt"}
     assert AuditEntry.objects.filter(actor_id=admin.pk).count() == 0  # просмотр не журналируется
 
