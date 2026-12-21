@@ -118,7 +118,7 @@ def test_create_needs_title_and_live_owner() -> None:
         with pytest.raises(DealRuleError, match="Ответственный"):
             create_deal(sales, NewDeal(Pipeline.SALES, "Сделка"), owner_id=owner.pk)
     lead = staff(StaffRole.LEAD)
-    assert create_deal(sales, NewDeal(Pipeline.SALES, "Сделка"), owner_id=lead.pk).owner == lead
+    assert create_deal(lead, NewDeal(Pipeline.SALES, "Сделка"), owner_id=sales.pk).owner == sales
 
 
 # --- стадии ---
@@ -196,7 +196,7 @@ def test_reassign_to_live_sales_or_lead() -> None:
     assert deal.owner == other
     assert changes()[-1] == {"change": "owner", "from": str(sales.pk), "to": str(other.pk)}
     with pytest.raises(DealRuleError):
-        reassign(sales, deal.id, staff(StaffRole.ENGINEER).pk)
+        reassign(other, deal.id, staff(StaffRole.ENGINEER).pk)
 
 
 def test_blocked_owner_deals_wait_for_the_lead_and_can_be_reassigned() -> None:
@@ -216,6 +216,9 @@ def test_role_change_refused_while_deals_are_open() -> None:
     with pytest.raises(staff_admin.StaffRuleError, match="открытые сделки: 1"):
         staff_admin.update_staff(admin, sales.pk, staff_admin.StaffChanges(role=StaffRole.OPERATOR))
     assert open_deals_of(sales).count() == 1
+    # Руководитель тоже может быть ответственным: переход sales ↔ lead сделкам не мешает.
+    lead = staff_admin.update_staff(admin, sales.pk, staff_admin.StaffChanges(role=StaffRole.LEAD))
+    assert lead.role == StaffRole.LEAD and open_deals_of(lead).count() == 1
 
 
 # --- срок хранения ---

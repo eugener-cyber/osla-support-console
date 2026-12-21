@@ -25,6 +25,15 @@ from support.api.client_tickets import (
 from support.api.company_permissions import CompanyPermissionsView
 from support.api.contacts import CompanyContactsView, CompanyNotesView
 from support.api.dashboard import DashboardView
+from support.api.deals import (
+    DealContactView,
+    DealDetailView,
+    DealListView,
+    DealLoseView,
+    DealOwnersView,
+    DealOwnerView,
+    DealStageView,
+)
 from support.api.feed import UserFeedView
 from support.api.feedback import (
     FeedbackAttentionView,
@@ -76,6 +85,13 @@ urlpatterns = [
     path("kb/", KbListView.as_view(), name="kb-list"),
     path("kb/<str:article_id>/", KbArticleView.as_view(), name="kb-article"),
     path("modules/", ModuleListView.as_view(), name="modules"),
+    path("deals/", DealListView.as_view(), name="deals"),
+    path("deals/owners/", DealOwnersView.as_view(), name="deal-owners"),
+    path("deals/<uuid:deal_id>/", DealDetailView.as_view(), name="deal"),
+    path("deals/<uuid:deal_id>/contact/", DealContactView.as_view(), name="deal-contact"),
+    path("deals/<uuid:deal_id>/stage/", DealStageView.as_view(), name="deal-stage"),
+    path("deals/<uuid:deal_id>/lose/", DealLoseView.as_view(), name="deal-lose"),
+    path("deals/<uuid:deal_id>/owner/", DealOwnerView.as_view(), name="deal-owner"),
     path("modules/<str:key>/", ModuleView.as_view(), name="module"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("work-hours/", WorkHoursView.as_view(), name="work-hours"),
