@@ -168,13 +168,14 @@ describe('вкладки: прочие клавиши и сбои', () => {
     const backend = await import('../../app/api/fixtures/backend');
     const real = backend.getCompanyPermissions('c1');
     if (!real) throw new Error('нет данных c1');
+    const denials = real.denials ?? [];
     vi.spyOn(backend, 'getCompanyPermissions').mockReturnValue({
       ...real,
-      denials: real.denials.map((d) => ({ ...d, lastChange: null, mayNotBeApplied: false })),
+      denials: denials.map((d) => ({ ...d, lastChange: null, mayNotBeApplied: false })),
     });
     renderAt('/companies/c1?tab=permissions');
     expect((await screen.findAllByText('Права пользователя не менялись.')).length).toBe(
-      real.denials.length,
+      denials.length,
     );
     expect(screen.queryByText(/могли ещё не примениться/)).toBeNull();
   });

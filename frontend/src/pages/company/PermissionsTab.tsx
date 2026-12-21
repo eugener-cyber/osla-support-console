@@ -1,10 +1,40 @@
+import { useState } from 'react';
+
 import { useGetCompanyPermissionsQuery } from '../../app/api/consoleApi';
 import styles from './CompanyPage.module.scss';
 import { dateTime } from '../../shared/lib/format';
 import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 
+const ACTIONS: Record<string, string> = {
+  read: 'просмотр',
+  create: 'создание',
+  update: 'изменение',
+  delete: 'удаление',
+};
+
+const SCOPES: Record<string, string> = {
+  SELF: 'свои',
+  ORGANIZATION: 'организация',
+  COMPANY: 'компания',
+  ALL: 'все',
+};
+
+/** Право одной строкой: «Задачи (компания): просмотр, создание, approve». */
+function describe(grant: {
+  module: string;
+  name?: string;
+  scope?: string | null;
+  actions: string[];
+}): string {
+  const scope = grant.scope ? ` (${SCOPES[grant.scope] ?? grant.scope})` : '';
+  const actions = grant.actions.map((action) => ACTIONS[action] ?? action).join(', ');
+  return `${grant.name ?? grant.module}${scope}: ${actions}`;
+}
+
 export function PermissionsTab({ companyId }: { companyId: string }) {
-  const { currentData, error, isFetching } = useGetCompanyPermissionsQuery(companyId);
+  const [shown, setShown] = useState({ companyId, offset: 0 });
+  const offset = shown.companyId === companyId ? shown.offset : 0;
+  const { currentData, error, isFetching } = useGetCompanyPermissionsQuery({ companyId, offset });
 
   if (isFetching && !currentData) {
     return <p role="status">Загрузка…</p>;
@@ -35,23 +65,36 @@ export function PermissionsTab({ companyId }: { companyId: string }) {
               {currentData.users.map((user) => (
                 <tr key={user.userId}>
                   <td>{user.name}</td>
-                  <td>{user.roles.join(', ')}</td>
+                  <td>{user.roles === null ? 'нет данных' : user.roles.join(', ')}</td>
                   <td>
-                    {user.granted.map((grant) => (
-                      <div key={grant.module}>
-                        {grant.module}: {grant.actions.join(', ')}
-                      </div>
-                    ))}
+                    {user.granted.length === 0
+                      ? 'нет прав'
+                      : user.granted.map((grant) => (
+                          <div key={`${grant.module}-${grant.name ?? ''}`}>{describe(grant)}</div>
+                        ))}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
+        {currentData.nextOffset != null && (
+          <button
+            type="button"
+            disabled={isFetching}
+            onClick={() => {
+              setShown({ companyId, offset: currentData.nextOffset ?? 0 });
+            }}
+          >
+            Показать ещё (показано {currentData.users.length} из {currentData.total})
+          </button>
+        )}
       </section>
       <section aria-labelledby="denials">
         <h2 id="denials">Почему отказано</h2>
-        {currentData.denials.length === 0 ? (
+        {currentData.denials === null ? (
+          <p>Данных об отказах пока нет: раздел заработает, когда ASU начнёт передавать отказы.</p>
+        ) : currentData.denials.length === 0 ? (
           <p>Отказов по правам не было.</p>
         ) : (
           <ul className={styles.list}>
