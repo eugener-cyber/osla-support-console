@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
+import * as backend from '../../app/api/fixtures/backend';
+import { setOperatorLevel } from '../../app/api/fixtures/session';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
 
@@ -76,5 +78,79 @@ describe('очередь: сбой', () => {
     });
     renderAt('/tickets');
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить обращения.');
+  });
+});
+
+describe('отборы очереди (#180)', () => {
+  afterEach(() => {
+    setOperatorLevel('L2');
+    vi.restoreAllMocks();
+  });
+
+  it('быстрые отборы со счётчиками и в адресе страницы', async () => {
+    const router = renderAt('/tickets');
+    const night = await screen.findByRole('button', { name: 'Ночные (1)' });
+    expect(screen.getByRole('button', { name: 'Все' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(night);
+    expect(router.state.location.search).toBe('?view=night');
+    expect(night).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => {
+      expect(ticketLinks()).toEqual(['№ 1045 · Не приходит приглашение сотруднику']);
+    });
+    await userEvent.click(screen.getByRole('button', { name: /^Просрочен норматив/ }));
+    await waitFor(() => {
+      expect(ticketLinks()).toEqual(['№ 1039 · Как настроить маршрут согласования']);
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Статус'), 'Новое');
+    expect(router.state.location.search).toBe('?view=overdue&status=new');
+    await userEvent.click(screen.getByRole('button', { name: 'Все' }));
+    expect(router.state.location.search).toBe('?status=new');
+  });
+
+  it('отбор по компании — из портфеля; колонка «Исполнитель»', async () => {
+    const router = renderAt('/tickets');
+    const select = await screen.findByLabelText('Компания');
+    await waitFor(() => {
+      expect(within(select).getAllByRole('option').length).toBeGreaterThan(1);
+    });
+    const option = within(select).getByRole<HTMLOptionElement>('option', {
+      name: 'Монолит-Инвест',
+    });
+    await userEvent.selectOptions(select, option);
+    expect(router.state.location.search).toBe(`?company=${option.value}`);
+    await waitFor(() => {
+      expect(ticketLinks()).toHaveLength(2);
+    });
+    expect(screen.getByRole('columnheader', { name: 'Исполнитель' })).toBeInTheDocument();
+    expect(screen.getAllByText('Оператор Анна').length).toBeGreaterThan(0);
+  });
+
+  it('«Исполнитель» — только у руководителя', async () => {
+    renderAt('/tickets');
+    await screen.findByRole('table');
+    expect(screen.queryByLabelText('Исполнитель')).toBeNull();
+  });
+
+  it('руководитель отбирает по исполнителю и «не назначен»', async () => {
+    setOperatorLevel('lead');
+    const router = renderAt('/tickets');
+    const select = await screen.findByLabelText('Исполнитель');
+    await within(select).findByRole('option', { name: 'Оператор Борис' });
+    await userEvent.selectOptions(select, 'Оператор Борис');
+    expect(router.state.location.search).toBe('?assignee=op2');
+    await userEvent.selectOptions(select, 'Не назначен');
+    expect(await screen.findByText('Обращений нет.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Мои (0)' })).toBeInTheDocument();
+  });
+
+  it('исполнитель не назначен — пометка в колонке', async () => {
+    const queue = backend.getTicketQueue({});
+    vi.spyOn(backend, 'getTicketQueue').mockReturnValue({
+      ...queue,
+      results: queue.results.map((row) => ({ ...row, assigneeId: null, assigneeName: null })),
+    });
+    renderAt('/tickets');
+    await screen.findByRole('table');
+    expect(screen.getAllByText('не назначен').length).toBe(queue.results.length);
   });
 });

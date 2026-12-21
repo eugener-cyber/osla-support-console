@@ -23,5 +23,20 @@
 }
 
 .filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 16px;
+}
+
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  button[aria-pressed='true'] {
+    border-color: var(--osla-semantic-fill-accent-500);
+    background: var(--osla-semantic-fill-accent-200);
+  }
 }

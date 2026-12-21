@@ -42,7 +42,12 @@ from support.api.staffing import (
     SubstitutionsView,
 )
 from support.api.stages import CompanyStageView
-from support.api.tickets import TicketDetailView, TicketQueueView, TicketReplyView
+from support.api.tickets import (
+    TicketAssigneesView,
+    TicketDetailView,
+    TicketQueueView,
+    TicketReplyView,
+)
 from support.api.work_hours import WorkHoursNowView, WorkHoursView
 
 urlpatterns = [
@@ -69,6 +74,7 @@ urlpatterns = [
     path("work-hours/now/", WorkHoursNowView.as_view(), name="work-hours-now"),
     path("companies/<uuid:company_id>/", CompanyCardView.as_view(), name="company-card"),
     path("tickets/", TicketQueueView.as_view(), name="tickets"),
+    path("tickets/assignees/", TicketAssigneesView.as_view(), name="ticket-assignees"),
     path("tickets/<uuid:ticket_id>/", TicketDetailView.as_view(), name="ticket"),
     path("tickets/<uuid:ticket_id>/reply/", TicketReplyView.as_view(), name="ticket-reply"),
     path(

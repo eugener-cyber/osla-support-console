@@ -51,8 +51,9 @@ const TICKET = {
 };
 
 // Форма support/api/tickets.py, QueuePageSerializer.
+/** Страница очереди обращений: счётчики быстрых отборов — с #180. */
 function page(results: unknown[], count = results.length) {
-  return { count, next: null, previous: null, results };
+  return { count, counts: { mine: 0, overdue: 0, night: 0 }, next: null, previous: null, results };
 }
 
 function queueItems(n: number) {
