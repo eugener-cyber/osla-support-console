@@ -8,7 +8,8 @@
   border: 0;
   border-radius: 20px;
   background: var(--osla-semantic-fill-accent-500);
-  color: var(--osla-semantic-text-primary);
+  // Gray/800 в обеих темах: на Accent-500 светлый текст тёмной темы не читается (#176).
+  color: var(--color-gray-800);
   font-weight: 600;
   box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
   cursor: pointer;

@@ -126,10 +126,14 @@ button {
   &.primary {
     border-color: var(--osla-semantic-fill-accent-500);
     background: var(--osla-semantic-fill-accent-500);
+    // Исключение из «только семантические токены»: фон акцента одинаков в обеих темах, а
+    // Text/Primary в тёмной светлый (контраст 1,9:1). Gray/800 даёт ~7:1 в обеих.
+    color: var(--color-gray-800);
     font-weight: 600;
   }
 
   &.primary:disabled {
+    color: var(--osla-semantic-text-secondary);
     border-color: var(--osla-semantic-border-primary);
     background: var(--osla-semantic-fill-tertiary);
   }
@@ -165,7 +169,6 @@ main table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  overflow: hidden;
   border: 1px solid var(--osla-semantic-border-primary);
   border-radius: var(--console-radius-card);
   background: var(--osla-semantic-fill-primary);
@@ -180,6 +183,15 @@ main table {
     font-weight: 500;
     text-align: left;
     white-space: nowrap;
+  }
+
+  // Без overflow: hidden у таблицы — иначе обрезается кольцо фокуса ссылок; углы скругляет шапка.
+  tr:first-child th:first-child {
+    border-top-left-radius: var(--console-radius-card);
+  }
+
+  tr:first-child th:last-child {
+    border-top-right-radius: var(--console-radius-card);
   }
 
   td {
