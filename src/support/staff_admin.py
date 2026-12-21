@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from support.applications import ASSIGNMENT_LOCK, move_tickets
 from support.audit import acting_as
+from support.deals import open_deals_of
 from support.models import (
     Application,
     ClientCompany,
@@ -158,6 +159,7 @@ def role_blockers(staff: StaffMember, now: datetime, removed: Collection[UUID]) 
         "открытые заявки": Application.objects.filter(
             assignee=staff, status__in=[s.value for s in OPEN_STATUSES]
         ),
+        "открытые сделки": open_deals_of(staff),
     }
     return [f"{kind}: {count}" for kind, rows in found.items() if (count := rows.count())]
 

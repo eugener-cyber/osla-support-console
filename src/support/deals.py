@@ -1,0 +1,206 @@
+"""Операции со сделками CRM (#193, ADR-0018).
+
+Каждая операция — одна транзакция под ``select_for_update`` сделки, запись истории сделки и
+журнала доступа от имени сотрудника. Персональные данные контакта в историю и журнал не
+пишутся: только имена изменённых полей, стадии и id.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Any, Final
+from uuid import UUID
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Q, QuerySet
+from django.utils import timezone
+
+from support.audit import SYSTEM, acting_as, record
+from support.models import AuditAction, Deal, DealEvent, StaffMember
+from support.services.deals import (
+    FINAL_STAGES,
+    LOST,
+    DealRuleError,
+    Pipeline,
+    check_loss,
+    check_move,
+    check_open,
+    phone_digits,
+)
+from support.services.visibility import StaffRole
+
+OWNER_ROLES: Final = (StaffRole.SALES, StaffRole.LEAD)
+EDITABLE: Final = (
+    "title", "inn", "contact_name", "contact_phone", "contact_email", "amount", "source", "utm",
+)  # fmt: skip
+_CONTACT: Final = ("contact_name", "contact_phone", "phone_digits", "contact_email")
+
+
+@dataclass(frozen=True)
+class NewDeal:
+    pipeline: Pipeline
+    title: str
+    fields: dict[str, Any] = field(default_factory=dict)
+
+
+def _owner(owner_id: UUID) -> StaffMember:
+    owner = StaffMember.objects.filter(pk=owner_id, role__in=OWNER_ROLES, is_blocked=False).first()
+    if owner is None:
+        raise DealRuleError("Ответственный — действующий менеджер продаж или руководитель")
+    return owner
+
+
+def _valid(deal: Deal) -> None:
+    if not deal.title.strip():
+        raise DealRuleError("Нужно название сделки")
+    if deal.inn and (not deal.inn.isdigit() or len(deal.inn) not in (10, 12)):
+        raise DealRuleError("ИНН — 10 или 12 цифр")
+    if deal.amount is not None and deal.amount < 0:
+        raise DealRuleError("Сумма не может быть отрицательной")
+    deal.phone_digits = phone_digits(deal.contact_phone)
+    try:
+        deal.full_clean(exclude=["number", "owner"])
+    except ValidationError as error:
+        raise DealRuleError("; ".join(error.messages)) from None
+
+
+def _log(deal: Deal, staff: StaffMember | None, kind: str, details: dict[str, Any]) -> None:
+    DealEvent.objects.create(deal=deal, kind=kind, staff=staff, details=details)
+    record(AuditAction.DEAL_CHANGED, object_type="support.deal", object_id=str(deal.id),
+           details={"change": kind} | details)  # fmt: skip
+
+
+def create_deal(staff: StaffMember, new: NewDeal, owner_id: UUID | None = None) -> Deal:
+    """Новая сделка на первой стадии воронки; ответственный — автор, если не указан другой."""
+    unknown = set(new.fields) - set(EDITABLE)
+    if unknown:
+        raise DealRuleError(f"Неизвестные поля: {', '.join(sorted(unknown))}")
+    with acting_as(staff), transaction.atomic():
+        owner = _owner(owner_id or staff.pk)
+        fields = {key: _cast(key, value) for key, value in new.fields.items()}
+        deal = Deal(pipeline=new.pipeline, title=new.title, owner=owner, **fields)
+        _valid(deal)
+        deal.save()
+        _log(deal, staff, DealEvent.Kind.CREATED,
+             {"pipeline": new.pipeline.value, "owner": str(owner.pk)})  # fmt: skip
+    return deal
+
+
+def _locked(deal_id: UUID) -> Deal:
+    return Deal.objects.select_for_update().get(pk=deal_id)
+
+
+def update_fields(staff: StaffMember, deal_id: UUID, changes: dict[str, Any]) -> Deal:
+    """Правка полей открытой сделки; в историю — только имена изменённых полей."""
+    unknown = set(changes) - set(EDITABLE)
+    if unknown:
+        raise DealRuleError(f"Неизвестные поля: {', '.join(sorted(unknown))}")
+    with acting_as(staff), transaction.atomic():
+        deal = _locked(deal_id)
+        check_open(deal.stage)
+        changed = sorted(k for k, v in changes.items() if getattr(deal, k) != _cast(k, v))
+        if not changed:
+            return deal
+        for key in changed:
+            setattr(deal, key, _cast(key, changes[key]))
+        _valid(deal)
+        deal.save()
+        _log(deal, staff, DealEvent.Kind.FIELDS, {"fields": changed})
+    return deal
+
+
+def _cast(key: str, value: Any) -> Any:
+    if key == "amount":
+        if value in (None, ""):
+            return None
+        try:
+            return Decimal(str(value))
+        except InvalidOperation:
+            raise DealRuleError("Сумма — число") from None
+    return "" if value is None else str(value).strip()
+
+
+def move(staff: StaffMember, deal_id: UUID, stage: str, now: datetime | None = None) -> Deal:
+    """Перевод вперёд по воронке или на «выиграно»."""
+    with acting_as(staff), transaction.atomic():
+        deal = _locked(deal_id)
+        check_move(Pipeline(deal.pipeline), deal.stage, stage)
+        was = deal.stage
+        deal.stage = stage
+        if stage in FINAL_STAGES:
+            deal.closed_at = now or timezone.now()
+        deal.save()
+        _log(deal, staff, DealEvent.Kind.STAGE, {"from": was, "to": stage})
+    return deal
+
+
+def lose(staff: StaffMember, deal_id: UUID, reason: str, text: str,
+         now: datetime | None = None) -> Deal:  # fmt: skip
+    """Отказ: причина из справочника и пояснение обязательны."""
+    check_loss(reason, text)
+    with acting_as(staff), transaction.atomic():
+        deal = _locked(deal_id)
+        check_open(deal.stage)
+        was = deal.stage
+        deal.stage, deal.loss_reason, deal.loss_text = LOST, reason, text.strip()
+        deal.closed_at = now or timezone.now()
+        deal.save()
+        _log(deal, staff, DealEvent.Kind.LOST, {"from": was, "reason": reason})
+    return deal
+
+
+def reassign(staff: StaffMember, deal_id: UUID, owner_id: UUID) -> Deal:
+    """Новый ответственный — действующий менеджер продаж или руководитель."""
+    with acting_as(staff), transaction.atomic():
+        deal = _locked(deal_id)
+        check_open(deal.stage)
+        owner = _owner(owner_id)
+        if owner.pk == deal.owner_id:
+            return deal
+        was = deal.owner_id
+        deal.owner = owner
+        deal.save()
+        _log(deal, staff, DealEvent.Kind.OWNER, {"from": str(was), "to": str(owner.pk)})
+    return deal
+
+
+def without_active_owner() -> QuerySet[Deal]:
+    """Открытые сделки, чей ответственный заблокирован или сменил роль: их переназначает
+    руководитель (блокировку по Яндекс 360 запретить нельзя, ADR-0018)."""
+    return Deal.objects.exclude(stage__in=FINAL_STAGES).filter(
+        Q(owner__is_blocked=True) | ~Q(owner__role__in=OWNER_ROLES)
+    )
+
+
+def open_deals_of(staff: StaffMember) -> QuerySet[Deal]:
+    return Deal.objects.filter(owner=staff).exclude(stage__in=FINAL_STAGES)
+
+
+def anonymize_expired(now: datetime) -> int:
+    """Стереть контакт и пояснение у отказов старше ``DEAL_LOST_RETENTION_DAYS`` после закрытия.
+
+    Сделка остаётся для аналитики. Работает и при выключенном модуле: это защита данных, а не
+    функция раздела (ADR-0018). Если что-то стёрто — одна запись журнала с числом от SYSTEM.
+    """
+    cutoff = now - timedelta(days=settings.DEAL_LOST_RETENTION_DAYS)
+    with acting_as(SYSTEM), transaction.atomic():
+        expired = list(
+            Deal.objects.select_for_update()
+            .filter(stage=LOST, closed_at__lt=cutoff, anonymized_at__isnull=True)
+            .values_list("pk", flat=True)
+        )
+        if not expired:
+            return 0
+        Deal.objects.filter(pk__in=expired).update(
+            **{name: "" for name in _CONTACT}, loss_text="", anonymized_at=now
+        )
+        DealEvent.objects.bulk_create(
+            DealEvent(deal_id=pk, kind=DealEvent.Kind.ANONYMIZED) for pk in expired
+        )
+        record(AuditAction.DEALS_ANONYMIZED, object_type="support.deal",
+               details={"count": len(expired)})  # fmt: skip
+    return len(expired)

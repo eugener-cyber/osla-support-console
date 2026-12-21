@@ -131,3 +131,11 @@ def delete_expired_applications_task() -> dict[str, int]:
     from support.applications import delete_expired_applications
 
     return delete_expired_applications(timezone.now())
+
+
+@shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
+def anonymize_expired_deals_task() -> int:
+    """Стереть контакты сделок с отказом старше срока хранения (ADR-0018)."""
+    from support.deals import anonymize_expired
+
+    return anonymize_expired(timezone.now())

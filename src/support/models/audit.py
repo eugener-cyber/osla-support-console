@@ -54,6 +54,11 @@ class AuditAction(models.TextChoices):
     FEEDBACK_VIEWED = "feedback_viewed", "Просмотр снимка замечания"
     KB_IMPORTED = "kb_imported", "Загрузка статей базы знаний"
     MODULE_TOGGLED = "module_toggled", "Включение или выключение модуля консоли"
+    DEALS_VIEWED = "deals_viewed", "Просмотр списка сделок"
+    DEAL_VIEWED = "deal_viewed", "Просмотр сделки"
+    DEAL_CONTACT_VIEWED = "deal_contact_viewed", "Просмотр контакта сделки"
+    DEAL_CHANGED = "deal_changed", "Изменение сделки"
+    DEALS_ANONYMIZED = "deals_anonymized", "Обезличивание сделок по сроку"
 
 
 class AuditBypassError(RuntimeError):
