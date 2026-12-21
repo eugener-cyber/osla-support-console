@@ -119,7 +119,11 @@ export function NewApplicationPage() {
             }}
           />
         </label>
-        <button type="submit" disabled={isLoading || incomplete || noContact || futureReceived}>
+        <button
+          type="submit"
+          className="primary"
+          disabled={isLoading || incomplete || noContact || futureReceived}
+        >
           Завести заявку
         </button>
         {error && (

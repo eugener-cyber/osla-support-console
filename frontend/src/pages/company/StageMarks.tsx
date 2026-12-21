@@ -52,7 +52,7 @@ function StageMark({ card, stage }: { card: CompanyCard; stage: Stage }) {
           }}
         />
       </label>
-      <button type="submit" disabled={isLoading || day === ''}>
+      <button type="submit" className="primary" disabled={isLoading || day === ''}>
         Отметить
       </button>
       {reachedAt && (

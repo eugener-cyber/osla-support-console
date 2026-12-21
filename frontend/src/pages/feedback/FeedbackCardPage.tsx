@@ -117,7 +117,7 @@ function Manage({ item }: { item: FeedbackCard }) {
           }}
         />
       </label>
-      <button type="submit" disabled={isLoading || same}>
+      <button type="submit" className="primary" disabled={isLoading || same}>
         Сохранить
       </button>
       {error && <p role="alert">{failure(error, `Не удалось сохранить: ${SERVER_DOWN}`)}</p>}
@@ -193,7 +193,7 @@ function Comment({ id }: { id: string }) {
           setText(e.target.value);
         }}
       />
-      <button type="submit" disabled={isLoading || text.trim() === ''}>
+      <button type="submit" className="primary" disabled={isLoading || text.trim() === ''}>
         Написать
       </button>
       {error && <p role="alert">{failure(error, `Не удалось отправить: ${SERVER_DOWN}`)}</p>}

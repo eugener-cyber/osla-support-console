@@ -61,3 +61,155 @@ body {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+// Базовый слой по дизайн-системе OSLA и прототипу консоли (#176). Только элементы и пара
+// служебных классов: оформление модулей страниц его уточняет, но не обязано повторять.
+:root {
+  --console-radius: 8px;
+  --console-radius-card: 12px;
+  --console-control-height: 36px;
+  --console-focus: 0 0 0 2px var(--osla-semantic-fill-accent-500);
+}
+
+body {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 700;
+}
+
+h2 {
+  margin: 24px 0 12px;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+a {
+  color: var(--osla-semantic-link-primary);
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--console-focus);
+}
+
+// Кнопка по умолчанию — вторичная. Основная — классом `primary`: белый текст на Accent-500 не
+// проходит контраст, поэтому текст тёмный (правило дизайн-системы).
+button {
+  min-height: var(--console-control-height);
+  padding: 7px 16px;
+  border: 1px solid var(--osla-semantic-border-primary);
+  border-radius: var(--console-radius);
+  background: var(--osla-semantic-fill-primary);
+  color: var(--osla-semantic-text-primary);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--osla-semantic-fill-accent-500);
+  }
+
+  &:disabled {
+    color: var(--osla-semantic-text-secondary);
+    background: var(--osla-semantic-fill-tertiary);
+    cursor: not-allowed;
+  }
+
+  &.primary {
+    border-color: var(--osla-semantic-fill-accent-500);
+    background: var(--osla-semantic-fill-accent-500);
+    // Исключение из «только семантические токены»: фон акцента одинаков в обеих темах, а
+    // Text/Primary в тёмной светлый (контраст 1,9:1). Gray/800 даёт ~7:1 в обеих.
+    color: var(--color-gray-800);
+    font-weight: 600;
+  }
+
+  &.primary:disabled {
+    color: var(--osla-semantic-text-secondary);
+    border-color: var(--osla-semantic-border-primary);
+    background: var(--osla-semantic-fill-tertiary);
+  }
+}
+
+input:not([type='checkbox'], [type='radio']),
+select,
+textarea {
+  min-height: var(--console-control-height);
+  padding: 7px 10px;
+  border: 1px solid var(--osla-semantic-border-primary);
+  border-radius: var(--console-radius);
+  background: var(--osla-semantic-fill-primary);
+  color: var(--osla-semantic-text-primary);
+  font: inherit;
+
+  &:focus-visible {
+    border-color: var(--osla-semantic-fill-accent-500);
+  }
+
+  &::placeholder {
+    color: var(--osla-semantic-text-secondary);
+  }
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--osla-semantic-fill-accent-500);
+}
+
+// Таблицы — карточкой, как в прототипе: рамка, скругление, приглушённая шапка.
+main table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--osla-semantic-border-primary);
+  border-radius: var(--console-radius-card);
+  background: var(--osla-semantic-fill-primary);
+
+  th {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--osla-semantic-border-primary);
+    background: var(--osla-semantic-fill-secondary);
+    color: var(--osla-semantic-text-secondary);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  // Без overflow: hidden у таблицы — иначе обрезается кольцо фокуса ссылок; углы скругляет шапка.
+  tr:first-child th:first-child {
+    border-top-left-radius: var(--console-radius-card);
+  }
+
+  tr:first-child th:last-child {
+    border-top-right-radius: var(--console-radius-card);
+  }
+
+  td {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--osla-semantic-border-secondary);
+    vertical-align: top;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  tbody tr:hover td {
+    background: var(--osla-semantic-fill-secondary);
+  }
+}
+
+fieldset {
+  border: 1px solid var(--osla-semantic-border-primary);
+  border-radius: var(--console-radius);
+}

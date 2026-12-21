@@ -103,7 +103,11 @@ export function ContactUserForm({ companyId }: { companyId: string }) {
           )}
         </select>
       </label>
-      <button type="submit" disabled={isLoading || userId === '' || text.trim() === ''}>
+      <button
+        type="submit"
+        className="primary"
+        disabled={isLoading || userId === '' || text.trim() === ''}
+      >
         Отправить пользователю
       </button>
       {error && <p role="alert">{sendFailure(error)}</p>}
