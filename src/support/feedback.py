@@ -46,6 +46,9 @@ _SIGNATURES: Final = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "i
 _EMAIL: Final = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 _QUERY: Final = re.compile(r"\?\S*")
 _NUMBER: Final = re.compile(r"\d{6,}")
+# Российский номер с разделителями: +7/8 и группы 3-3-2-2 (#186). Узкий формат не задевает
+# даты и время; номер без разделителей ловит и ``_NUMBER``. То же правило — в capture.ts.
+_PHONE: Final = re.compile(r"(?<!\d)(?:\+7|8)[ (-]*\d{3}[ )-]*\d{3}[ -]*\d{2}[ -]*\d{2}(?!\d)")
 
 
 class FeedbackError(Exception):
@@ -75,9 +78,10 @@ def visible(staff: StaffMember) -> Q:
 
 
 def scrub(line: str) -> str:
-    """Строка журнала браузера без строки запроса, почт и номеров от 6 цифр."""
+    """Строка журнала браузера без строки запроса, почт, телефонов и номеров от 6 цифр."""
     line = _QUERY.sub("?…", line)
     line = _EMAIL.sub("<email>", line)
+    line = _PHONE.sub("<phone>", line)  # до номеров: иначе хвост телефона станет <num>
     return _NUMBER.sub("<num>", line)
 
 
