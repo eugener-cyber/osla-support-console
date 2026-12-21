@@ -141,6 +141,19 @@ def test_core_requires_x_user_id_and_unknown_routes(fake: FakeAsu) -> None:
     assert client.get(f"/api/internal/v1/core/user/?ids={user('orlov')}").json()["count"] == 1
 
 
+def test_stub_permissions_only_for_members(fake: FakeAsu) -> None:
+    gateway = CoreGateway(transport=transport(fake))
+    forever = float("inf")
+
+    granted = gateway.permissions(user("petrov"), company("monolit"), deadline=forever)
+
+    assert [(p.module, p.actions) for p in granted] == [
+        ("DISK", ("read", "create")),
+        ("TASK", ("read", "approve")),
+    ]
+    assert gateway.permissions(user("petrov"), company("sever"), deadline=forever) == []
+
+
 # --- CATALOG -------------------------------------------------------------------------------
 
 

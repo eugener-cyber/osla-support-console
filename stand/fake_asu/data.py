@@ -102,6 +102,33 @@ USERS: Final = [
 ]
 
 
+def _grant(key: str, module: str, name: str, **flags: Any) -> dict[str, Any]:
+    return {
+        "id": str(uid(f"grant:{key}")),
+        "permission": {
+            "id": str(uid(f"permission:{module}")), "name": name, "alias": module.lower(),
+            "module": module, "defaults": {}, "created_at": CREATED, "updated_at": UPDATED,
+        },
+        "read": True, "create": False, "update": False, "delete": False, "actions": None,
+        "scope": "COMPANY",
+    } | flags  # fmt: skip
+
+
+def permissions(user_id: str, company_id: str) -> list[dict[str, Any]]:
+    """Права пользователя в компании (``user/{id}/permissions/``): только у участников."""
+    member = any(
+        u["id"] == user_id and any(m["company_id"] == company_id for m in u["company_users"])
+        for u in USERS
+    )
+    if not member:
+        return []
+    key = f"{user_id}:{company_id}"
+    return [
+        _grant(f"{key}:disk", "DISK", "Диск", create=True),
+        _grant(f"{key}:task", "TASK", "Задачи", actions={"approve": True, "export": False}),
+    ]
+
+
 def _calendar(key: str, year: int, organization: str | None = None) -> dict[str, Any]:
     return {
         "id": str(uid(f"calendar:{key}")), "api_client_id": None, "company_id": None,

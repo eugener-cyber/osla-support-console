@@ -113,9 +113,10 @@ export interface UserTechnical {
 export interface UserPermissions {
   userId: string;
   name: string;
-  roles: string[];
-  /** Права из ASU-S-CORE: модуль → включённые действия. */
-  granted: { module: string; actions: string[] }[];
+  /** null — роли ещё не приходят из ASU (#61). */
+  roles: string[] | null;
+  /** Права из ASU-S-CORE: модуль → включённые действия; с сервера — ещё название и область. */
+  granted: { module: string; name?: string; scope?: string | null; actions: string[] }[];
 }
 
 /** «Почему отказано»: право, которого не хватило, и последняя смена прав пользователя. */
@@ -132,7 +133,16 @@ export interface Denial {
 
 export interface CompanyPermissions {
   users: UserPermissions[];
-  denials: Denial[];
+  /** null — источника отказов ещё нет (#61). */
+  denials: Denial[] | null;
+  /** С сервера: всего пользователей и откуда читать следующую страницу (null — это последняя). */
+  total?: number;
+  nextOffset?: number | null;
+}
+
+export interface CompanyPermissionsQuery {
+  companyId: string;
+  offset: number;
 }
 
 export type ContactChannel = 'note' | 'call' | 'email' | 'in_app' | 'operator_message';

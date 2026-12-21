@@ -9,6 +9,7 @@ import type {
   CompanyCard,
   CompanyContacts,
   CompanyPermissions,
+  CompanyPermissionsQuery,
   ContactEntry,
   OperatorContact,
   PortfolioQuery,
@@ -199,8 +200,19 @@ export const consoleApi = createApi({
         'Portfolio',
       ],
     }),
-    getCompanyPermissions: build.query<CompanyPermissions, string>({
-      queryFn: endpoint((backend, id) => backend.getCompanyPermissions(id), null),
+    // Страницы по 20 копятся в одной записи кеша: «Показать ещё» дописывает следующую (#166).
+    getCompanyPermissions: build.query<CompanyPermissions, CompanyPermissionsQuery>({
+      queryFn: endpoint(
+        (backend, { companyId }) => backend.getCompanyPermissions(companyId),
+        ({ companyId, offset }) => ({
+          url: `companies/${companyId}/permissions/`,
+          params: offset ? { offset } : undefined,
+        }),
+      ),
+      serializeQueryArgs: ({ queryArgs }) => queryArgs.companyId,
+      merge: (cached, page, { arg }) =>
+        arg.offset === 0 ? page : { ...page, users: [...cached.users, ...page.users] },
+      forceRefetch: ({ currentArg, previousArg }) => currentArg?.offset !== previousArg?.offset,
     }),
     getCompanyContacts: build.query<CompanyContacts, string>({
       queryFn: endpoint(

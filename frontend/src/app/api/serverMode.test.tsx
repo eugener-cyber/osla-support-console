@@ -959,10 +959,73 @@ describe('консоль на настоящем API', () => {
     expect(offsets).toEqual(expect.arrayContaining(['0', '50', '100']));
   });
 
-  it('права пока не подключены', async () => {
-    serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/companies/c1/': { body: CARD } });
+  it('права с сервера: роли и отказы «нет данных», страницы по «Показать ещё» (#166)', async () => {
+    const person = (id: string, name: string) => ({
+      userId: id,
+      name,
+      roles: null,
+      granted: [
+        {
+          module: 'TASK',
+          name: 'Задачи',
+          scope: 'COMPANY',
+          actions: ['read', 'create', 'approve'],
+        },
+      ],
+    });
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/companies/c1/': { body: CARD },
+      'GET /api/v1/companies/c1/permissions/': {
+        body: { users: [person('u1', 'Пётр Петров')], total: 2, nextOffset: 1, denials: null },
+      },
+    });
     renderAt('/companies/c1?tab=permissions');
-    expect(await screen.findByText(/Права: раздел ещё не подключён/)).toBeVisible();
+    const roles = await screen.findByRole('region', { name: 'Роли и права' });
+    const row = within(roles).getByText('Пётр Петров').closest('tr') as HTMLElement;
+    expect(within(row).getByText('нет данных')).toBeVisible();
+    expect(within(row).getByText('Задачи (компания): просмотр, создание, approve')).toBeVisible();
+    expect(screen.getByText(/Данных об отказах пока нет/)).toBeVisible();
+    expect(screen.queryByText('Отказов по правам не было.')).toBeNull();
+    expect(calls.at(-1)?.url).toBe('/api/v1/companies/c1/permissions/');
+
+    serve({
+      'GET /api/v1/companies/c1/permissions/': {
+        body: { users: [person('u2', 'Анна Смирнова')], total: 2, nextOffset: null, denials: null },
+      },
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Показать ещё (показано 1 из 2)' }));
+    expect(await within(roles).findByText('Анна Смирнова')).toBeVisible();
+    expect(within(roles).getByText('Пётр Петров')).toBeVisible();
+    expect(calls.at(-1)?.url).toBe('/api/v1/companies/c1/permissions/?offset=1');
+    expect(screen.queryByRole('button', { name: /Показать ещё/ })).toBeNull();
+  });
+
+  it('права: у пользователя без прав так и написано', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/companies/c1/': { body: CARD },
+      'GET /api/v1/companies/c1/permissions/': {
+        body: {
+          users: [{ userId: 'u1', name: 'Пётр Петров', roles: null, granted: [] }],
+          total: 1,
+          nextOffset: null,
+          denials: null,
+        },
+      },
+    });
+    renderAt('/companies/c1?tab=permissions');
+    expect(await screen.findByText('нет прав')).toBeVisible();
+  });
+
+  it('права: Core не ответил — сообщение об ошибке', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/companies/c1/': { body: CARD },
+      'GET /api/v1/companies/c1/permissions/': { status: 503, body: { detail: 'Core не ответил' } },
+    });
+    renderAt('/companies/c1?tab=permissions');
+    expect(await screen.findByText('Не удалось загрузить права.')).toHaveAttribute('role', 'alert');
   });
 
   it('инженер видит карточку эскалации, но ручных отметок этапов не видит', async () => {
