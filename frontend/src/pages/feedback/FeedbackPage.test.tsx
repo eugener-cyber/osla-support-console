@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -151,6 +151,20 @@ describe('карточка замечания', () => {
     await user.click(screen.getByRole('button', { name: 'Написать' }));
     expect(await screen.findByText('Уточнение к замечанию')).toBeInTheDocument();
     expect(field).toHaveValue('');
+  });
+
+  it('разбор отправляет только изменённые поля (#186)', async () => {
+    setOperatorLevel('lead');
+    const item = createFeedback(draft('Только статус'));
+    const spy = vi.spyOn(backend, 'changeFeedback');
+    const user = userEvent.setup();
+    renderAt(`/feedback/${item.id}`);
+    const form = await screen.findByRole('form', { name: 'Разбор' });
+    await user.selectOptions(within(form).getByLabelText('Статус'), 'work');
+    await user.click(within(form).getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith({ id: item.id, status: 'work' });
+    });
   });
 
   it('ошибка сохранения разбора и комментария показывается', async () => {

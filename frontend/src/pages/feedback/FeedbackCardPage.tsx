@@ -67,7 +67,13 @@ function Manage({ item }: { item: FeedbackCard }) {
 
   function submit(event: SyntheticEvent) {
     event.preventDefault();
-    void change({ id: item.id, status, priority, note });
+    // Только изменённые поля: каждое пишется в журнал отдельным событием (#186).
+    void change({
+      id: item.id,
+      ...(status !== item.status && { status }),
+      ...(priority !== item.priority && { priority }),
+      ...(note !== item.note && { note }),
+    });
   }
 
   return (
