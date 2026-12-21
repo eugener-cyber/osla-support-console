@@ -53,6 +53,8 @@ import type { ConsoleModule, ModuleKey, ModuleState } from '../../entities/modul
 import type {
   DealCard,
   DealCompanySummary,
+  DealTask,
+  MyDealTask,
   DealChanges,
   DealContact,
   DealItem,
@@ -198,6 +200,7 @@ export const consoleApi = createApi({
     'Modules',
     'Deals',
     'Deal',
+    'DealTasks',
   ],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
@@ -538,8 +541,8 @@ export const consoleApi = createApi({
         (backend, id) => backend.getDealCompanySummary(id),
         (id) => `deals/${id}/company-summary/`,
       ),
+      // Без тегов: действия в карточке не перезапрашивают сводку и не пишут лишний просмотр.
       keepUnusedDataFor: 0,
-      providesTags: (_result, _error, id) => [{ type: 'Deal', id }],
     }),
     linkDealCompany: build.mutation<DealCard, { id: string; companyId: string | null }>({
       queryFn: endpoint(
@@ -551,6 +554,45 @@ export const consoleApi = createApi({
         }),
       ),
       invalidatesTags: (_result, _error, { id }) => ['Deals', { type: 'Deal', id }],
+    }),
+    getDealTasks: build.query<DealTask[], string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getDealTasks(id),
+        (id) => `deals/${id}/tasks/`,
+      ),
+      providesTags: ['DealTasks'],
+    }),
+    getMyDealTasks: build.query<MyDealTask[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getMyDealTasks(),
+        () => 'deals/tasks/',
+      ),
+      providesTags: ['DealTasks'],
+    }),
+    addDealTask: build.mutation<DealTask, { id: string; text: string; dueDate: string }>({
+      queryFn: endpoint(
+        (backend, draft) => backend.addDealTask(draft),
+        ({ id, text, dueDate }) => ({
+          url: `deals/${id}/tasks/`,
+          method: 'POST',
+          body: { text, dueDate },
+        }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => ['DealTasks', { type: 'Deal', id }],
+    }),
+    setDealTaskDone: build.mutation<DealTask, { taskId: string; done: boolean }>({
+      queryFn: endpoint(
+        (backend, change) => backend.setDealTaskDone(change),
+        ({ taskId, done }) => ({
+          url: `deals/tasks/${taskId}/done/`,
+          method: 'POST',
+          body: { done },
+        }),
+      ),
+      invalidatesTags: (result) => [
+        'DealTasks',
+        ...(result ? [{ type: 'Deal' as const, id: result.dealId }] : []),
+      ],
     }),
     getDealOwners: build.query<{ id: string; fullName: string }[], undefined>({
       queryFn: endpoint(
@@ -794,6 +836,10 @@ export const {
   useGetDealQuery,
   useLazyGetDealContactQuery,
   useGetDealOwnersQuery,
+  useGetDealTasksQuery,
+  useGetMyDealTasksQuery,
+  useAddDealTaskMutation,
+  useSetDealTaskDoneMutation,
   useLazyGetDealCompanyMatchQuery,
   useGetDealCompanySummaryQuery,
   useLinkDealCompanyMutation,

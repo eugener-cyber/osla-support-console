@@ -14,6 +14,9 @@ import {
   STAGES,
   validInn,
   type DealCompanySummary,
+  type DealTask,
+  type MyDealTask,
+  moscowToday,
 } from '../../../entities/deal/model';
 import { COMPANIES } from './companies';
 import { ConflictError, ForbiddenError, ValidationError } from './errors';
@@ -139,9 +142,26 @@ function seed(): StoredDeal[] {
 
 let deals = seed();
 
+function seedTasks(): DealTask[] {
+  return [
+    {
+      id: 't1',
+      dealId: 'd1',
+      text: 'Созвон: какой тариф нужен',
+      dueDate: '2026-12-16',
+      doneAt: null,
+    },
+    { id: 't2', dealId: 'd2', text: 'Первый звонок', dueDate: '2026-12-14', doneAt: null },
+    { id: 't3', dealId: 'd5', text: 'Демо для отдела ПТО', dueDate: '2026-12-19', doneAt: null },
+  ];
+}
+
+let tasks = seedTasks();
+
 /** Только для тестов: вернуть сделки имитации в исходное состояние. */
 export function resetDeals(): void {
   deals = seed();
+  tasks = seedTasks();
 }
 
 /** Как IsSalesStaff: модуль выключен — 404 (null), чужая роль — 403. */
@@ -553,4 +573,100 @@ export function getDealCompanySummary(id: string): DealCompanySummary | null {
     openTickets: company.openTickets,
     accountManager: 'Оператор Анна',
   };
+}
+
+export function getDealTasks(id: string): DealTask[] | null {
+  if (found(id) === null) {
+    return null;
+  }
+  return tasks
+    .filter((task) => task.dealId === id)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+}
+
+/** Невыполненные задачи по моим открытым сделкам, по сроку. */
+export function getMyDealTasks(): MyDealTask[] | null {
+  const current = me();
+  if (current === null) {
+    return null;
+  }
+  return tasks
+    .filter((task) => task.doneAt === null)
+    .flatMap((task) => {
+      const deal = deals.find((item) => item.id === task.dealId);
+      if (deal?.owner.id !== current.id || FINAL_STAGES.includes(deal.stage)) {
+        return [];
+      }
+      const { number, title, pipeline, stage } = deal;
+      return [{ ...task, deal: { number, title, pipeline, stage } }];
+    })
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+}
+
+export function addDealTask({
+  id,
+  text,
+  dueDate,
+}: {
+  id: string;
+  text: string;
+  dueDate: string;
+}): DealTask | null {
+  const hit = found(id, true);
+  if (hit === null) {
+    return null;
+  }
+  if (text.trim() === '' || text.length > 500) {
+    throw new ValidationError('Текст задачи — от 1 до 500 символов');
+  }
+  if (dueDate < moscowToday()) {
+    throw new ValidationError('Срок задачи не может быть в прошлом');
+  }
+  const task: DealTask = {
+    id: `t${String(tasks.length + 1)}`,
+    dealId: id,
+    text: text.trim(),
+    dueDate,
+    doneAt: null,
+  };
+  tasks = [...tasks, task];
+  change(
+    hit.deal,
+    hit.current,
+    {},
+    {
+      kind: 'task',
+      details: { task: task.id, action: 'added', due: dueDate },
+    },
+  );
+  return task;
+}
+
+export function setDealTaskDone({
+  taskId,
+  done,
+}: {
+  taskId: string;
+  done: boolean;
+}): DealTask | null {
+  const task = tasks.find((item) => item.id === taskId);
+  const hit = task && found(task.dealId, true);
+  if (!task || !hit) {
+    return null;
+  }
+  if ((task.doneAt !== null) === done) {
+    return task;
+  }
+  const next = { ...task, doneAt: done ? new Date().toISOString() : null };
+  tasks = tasks.map((item) => (item === task ? next : item));
+  change(
+    hit.deal,
+    hit.current,
+    {},
+    {
+      kind: 'task',
+      details: { task: task.id, action: done ? 'done' : 'reopened' },
+    },
+  );
+  return next;
 }
