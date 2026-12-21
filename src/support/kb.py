@@ -174,6 +174,15 @@ def import_pack(data: bytes, now: datetime) -> ImportResult:
     articles = read_pack(data)
     added = updated = 0
     with transaction.atomic(), acting_as(SYSTEM):
+        # Номер уже занят статьёй с другим id (OSLA-KB-001 против OSLA-KB-0001) — ошибка пакета
+        # до первой записи; уникальность в базе остаётся последней защитой (#191).
+        by_number = {article["number"]: article["id"] for article in articles}
+        taken = KbArticle.objects.filter(number__in=by_number).exclude(id__in=by_number.values())
+        other = taken.order_by("number").first()
+        if other is not None:
+            raise KbError(
+                f"{by_number[other.number]}.md", f"номер {other.number} уже есть у {other.id}"
+            )
         for article in articles:
             _, created = KbArticle.objects.update_or_create(
                 id=article["id"],

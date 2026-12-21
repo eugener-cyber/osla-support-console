@@ -363,6 +363,18 @@ describe('консоль на настоящем API', () => {
     expect(urls).toContain('/api/v1/kb/OSLA-KB-010/');
   });
 
+  it.each([
+    [404, 'Статья не найдена.'],
+    [500, 'Не удалось загрузить статью.'],
+  ])('статья базы знаний: ответ %i — своё сообщение (#191)', async (status, text) => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/kb/OSLA-KB-010/': { status, body: { detail: 'Нет' } },
+    });
+    renderAt('/kb/OSLA-KB-010');
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+  });
+
   it('компании для отбора очереди — из лёгкого списка, не из портфеля (#184)', async () => {
     serve({
       'GET /api/v1/me/': { body: ME },

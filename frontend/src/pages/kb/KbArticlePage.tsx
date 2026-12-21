@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useGetKbArticleQuery } from '../../app/api/consoleApi';
 import { ArticleBody } from '../../entities/kb/ArticleBody';
 import { KB_ID } from '../../entities/kb/model';
+import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 import styles from './KbPage.module.scss';
 
 /**
@@ -12,8 +13,21 @@ import styles from './KbPage.module.scss';
 export function KbArticlePage() {
   const { articleId = '' } = useParams();
   const valid = KB_ID.test(articleId);
-  const { data, isLoading, isError } = useGetKbArticleQuery(articleId, { skip: !valid });
+  const { data, error, isLoading, isError } = useGetKbArticleQuery(articleId, { skip: !valid });
+  const status = (error as { status?: number } | undefined)?.status;
 
+  if (isNotConnected(error)) {
+    return <NotConnected section="База знаний" />;
+  }
+  if (isError && status !== 404) {
+    return (
+      <>
+        <p role="alert">Не удалось загрузить статью.</p>
+        <Link to="/kb">К списку статей</Link>
+      </>
+    );
+  }
+  // Номер не по шаблону или 404 (#191).
   if (!valid || isError) {
     return (
       <>

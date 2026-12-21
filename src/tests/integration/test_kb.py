@@ -225,6 +225,17 @@ def test_error_in_last_file_loads_nothing() -> None:
     assert not AuditEntry.objects.filter(action=AuditAction.KB_IMPORTED).exists()
 
 
+def test_number_taken_in_database_loads_nothing() -> None:
+    import_pack(pack({"OSLA-KB-001.md": article(1)}), NOW)
+    with pytest.raises(KbError, match="OSLA-KB-0001.md: номер 1 уже есть у OSLA-KB-001"):
+        import_pack(
+            pack({"OSLA-KB-002.md": article(2), "OSLA-KB-0001.md": article(1, id="OSLA-KB-0001")}),
+            NOW,
+        )
+    assert list(KbArticle.objects.values_list("id", flat=True)) == ["OSLA-KB-001"]
+    assert AuditEntry.objects.filter(action=AuditAction.KB_IMPORTED).count() == 1
+
+
 def test_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     archive = tmp_path / "kb.zip"
     archive.write_bytes(pack(two()))
