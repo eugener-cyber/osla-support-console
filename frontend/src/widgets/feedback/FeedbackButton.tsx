@@ -170,7 +170,11 @@ function Form({ onClose, onSent }: { onClose: () => void; onSent: (number: numbe
       </div>
       {error && <p role="alert">{errorText(error)}</p>}
       <div className={styles.actions}>
-        <button type="submit" disabled={isLoading || tooShort || shot.state === 'taking'}>
+        <button
+          type="submit"
+          className="primary"
+          disabled={isLoading || tooShort || shot.state === 'taking'}
+        >
           Отправить
         </button>
         <button type="button" onClick={onClose}>

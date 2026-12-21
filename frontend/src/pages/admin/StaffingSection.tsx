@@ -212,7 +212,7 @@ function NewSubstitutionForm({ managers }: { managers: Person[] }) {
           }}
         />
       </label>{' '}
-      <button type="submit" disabled={isLoading || !ready}>
+      <button type="submit" className="primary" disabled={isLoading || !ready}>
         Назначить
       </button>
       {error && (

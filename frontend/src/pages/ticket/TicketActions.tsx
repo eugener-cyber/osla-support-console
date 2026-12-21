@@ -39,7 +39,7 @@ export function ReplyForm({ ticketId }: { ticketId: string }) {
           rows={4}
         />
       </label>
-      <button type="submit" disabled={isLoading || text.trim() === ''}>
+      <button type="submit" className="primary" disabled={isLoading || text.trim() === ''}>
         Отправить ответ
       </button>
       {isError && <p role="alert">Не удалось отправить ответ.</p>}
@@ -121,7 +121,11 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
           </label>
         </div>
       )}
-      <button type="submit" disabled={isLoading || unchanged || (needsReason && reason === '')}>
+      <button
+        type="submit"
+        className="primary"
+        disabled={isLoading || unchanged || (needsReason && reason === '')}
+      >
         Сохранить
       </button>
       {error && (

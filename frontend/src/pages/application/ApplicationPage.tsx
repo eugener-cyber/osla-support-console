@@ -70,7 +70,7 @@ function ContactForm({ id }: { id: string }) {
           }}
         />
       </label>
-      <button type="submit" disabled={isLoading}>
+      <button type="submit" className="primary" disabled={isLoading}>
         Записать контакт
       </button>
       {error && <p role="alert">{failure(error, 'Не удалось записать контакт.')}</p>}
@@ -150,7 +150,7 @@ function CloseForm({ id }: { id: string }) {
           />
         </label>
       )}
-      <button type="submit" disabled={isLoading || incomplete}>
+      <button type="submit" className="primary" disabled={isLoading || incomplete}>
         Закрыть заявку
       </button>
       {error && <p role="alert">{failure(error, 'Не удалось закрыть заявку.')}</p>}
@@ -188,7 +188,7 @@ function ReassignForm({ app }: { app: ApplicationCard }) {
             ))}
         </select>
       </label>
-      <button type="submit" disabled={isLoading || target === ''}>
+      <button type="submit" className="primary" disabled={isLoading || target === ''}>
         Переназначить
       </button>
       {error && <p role="alert">{failure(error, 'Не удалось переназначить заявку.')}</p>}

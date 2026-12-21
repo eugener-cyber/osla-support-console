@@ -167,7 +167,9 @@ export function AuditSection() {
             }}
           />
         </label>{' '}
-        <button type="submit">Показать</button>{' '}
+        <button type="submit" className="primary">
+          Показать
+        </button>{' '}
         <label>
           Действие{' '}
           <select

@@ -41,7 +41,7 @@ function NoteForm({ companyId }: { companyId: string }) {
           rows={3}
         />
       </label>
-      <button type="submit" disabled={isLoading || text.trim() === ''}>
+      <button type="submit" className="primary" disabled={isLoading || text.trim() === ''}>
         Сохранить заметку
       </button>
       {isError && <p role="alert">Не удалось сохранить заметку.</p>}

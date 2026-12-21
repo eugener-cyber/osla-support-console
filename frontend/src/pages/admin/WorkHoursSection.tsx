@@ -66,7 +66,7 @@ function HoursForm({
           }}
         />
       </label>{' '}
-      <button type="submit" disabled={isLoading || unchanged}>
+      <button type="submit" className="primary" disabled={isLoading || unchanged}>
         Сохранить
       </button>
       <p className={panel.sub}>

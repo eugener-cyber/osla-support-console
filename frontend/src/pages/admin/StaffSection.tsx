@@ -97,7 +97,11 @@ function NewStaffForm() {
         />
       </label>{' '}
       <RoleSelect value={role} onChange={setRole} />{' '}
-      <button type="submit" disabled={isLoading || fullName.trim() === '' || !validLogin(login)}>
+      <button
+        type="submit"
+        className="primary"
+        disabled={isLoading || fullName.trim() === '' || !validLogin(login)}
+      >
         Завести
       </button>
       {badLogin && <p className={panel.sub}>Логин — адрес в домене организации: имя@домен.</p>}
@@ -164,6 +168,7 @@ function EditRow({
           <RoleSelect value={role} onChange={setRole} disabled={self} />{' '}
           <button
             type="submit"
+            className="primary"
             disabled={isLoading || fullName.trim() === '' || !validLogin(login)}
           >
             Сохранить

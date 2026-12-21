@@ -110,7 +110,7 @@ export function CompanyLink({ app, lead }: Props) {
             }}
           />
         </label>{' '}
-        <button type="submit" disabled={query.trim().length < 2}>
+        <button type="submit" className="primary" disabled={query.trim().length < 2}>
           Найти
         </button>
       </form>
