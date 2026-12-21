@@ -52,6 +52,7 @@ class AuditAction(models.TextChoices):
     WORK_HOURS_CHANGED = "work_hours_changed", "Смена рабочих часов"
     FEEDBACK_CHANGED = "feedback_changed", "Замечание о консоли"
     FEEDBACK_VIEWED = "feedback_viewed", "Просмотр снимка замечания"
+    KB_IMPORTED = "kb_imported", "Загрузка статей базы знаний"
 
 
 class AuditBypassError(RuntimeError):

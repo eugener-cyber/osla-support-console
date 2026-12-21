@@ -1,0 +1,180 @@
+"""Пакет статей базы знаний: разбор zip и загрузка (ADR-0017).
+
+Пакет — zip с файлами ``OSLA-KB-NNN.md`` в корне. Файл — заголовок между строками ``---``
+из строк ``ключ: значение`` (значение — JSON, ``id`` — как есть) и тело в узком Markdown.
+Сначала разбирается весь пакет, потом одна транзакция: ошибка в любом файле — ничего не
+загружается.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import stat
+import zipfile
+import zlib
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Final
+
+from django.db import transaction
+
+from support.audit import SYSTEM, acting_as, record
+from support.models import AuditAction, KbArticle
+
+ARCHIVE_MAX: Final = 20 * 1024 * 1024
+FILES_MAX: Final = 1000
+FILE_MAX: Final = 64 * 1024
+UNPACKED_MAX: Final = 20 * 1024 * 1024
+QUERY_MAX: Final = 200
+
+NAME: Final = re.compile(r"^OSLA-KB-(\d{3,5})\.md$")
+ID: Final = re.compile(r"^OSLA-KB-(\d{3,5})$")
+# Разметки-тегов в статьях нет; похожее на тег — признак чужого файла.
+TAG: Final = re.compile(r"<[A-Za-z!/?]")
+
+_TEXT: Final = {"title": 300, "type": 100, "module": 100, "path": 500}
+_LISTS: Final = ("roles", "keywords", "questions", "related", "review_flags")
+
+
+class KbError(Exception):
+    """Ошибка пакета: файл и причина."""
+
+    def __init__(self, name: str, reason: str) -> None:
+        super().__init__(f"{name}: {reason}")
+
+
+@dataclass(frozen=True)
+class ImportResult:
+    added: int
+    updated: int
+    total: int
+
+
+def normalize(text: str) -> str:
+    """Для поиска: нижний регистр, «ё» как «е»."""
+    return text.lower().replace("ё", "е")
+
+
+def parse_article(name: str, text: str) -> dict[str, Any]:
+    """Поля статьи из файла; неизвестные поля заголовка пропускаются."""
+    match = NAME.match(name)
+    if match is None:
+        raise KbError(name, "имя файла не по шаблону OSLA-KB-NNN.md")
+    head, sep, body = text.removeprefix("---\n").partition("\n---\n")
+    if not text.startswith("---\n") or not sep:
+        raise KbError(name, "нет заголовка между строками ---")
+    raw: dict[str, str] = {}
+    for line in head.splitlines():
+        key, colon, value = line.partition(": ")
+        if not colon:
+            raise KbError(name, f"строка заголовка без «: »: {line[:40]}")
+        raw[key] = value
+    article = _fields(name, raw)
+    if article["id"] != name.removesuffix(".md"):
+        raise KbError(name, "id не совпадает с именем файла")
+    body = body.strip()
+    if not body:
+        raise KbError(name, "пустой текст")
+    if TAG.search(body):
+        raise KbError(name, "в тексте разметка HTML")
+    article |= {"number": int(match.group(1)), "body": body}
+    article["search_text"] = normalize(
+        " ".join([article["title"], article["path"], *article["keywords"], *article["questions"]])
+    )
+    return article
+
+
+def _fields(name: str, raw: dict[str, str]) -> dict[str, Any]:
+    article: dict[str, Any] = {}
+    if "id" not in raw:
+        raise KbError(name, "нет поля id")
+    article["id"] = raw["id"].strip().strip('"')
+    for key, limit in _TEXT.items():
+        value = _json(name, raw, key)
+        if not isinstance(value, str) or not value.strip() or len(value) > limit:
+            raise KbError(name, f"{key}: нужна непустая строка до {limit} символов")
+        article[key] = value.strip()
+    for key in _LISTS:
+        value = _json(name, raw, key)
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise KbError(name, f"{key}: нужен список строк")
+        article[key] = value
+    if not all(ID.match(item) for item in article["related"]):
+        raise KbError(name, "related: номера не по шаблону OSLA-KB-NNN")
+    return article
+
+
+def _json(name: str, raw: dict[str, str], key: str) -> Any:
+    if key not in raw:
+        raise KbError(name, f"нет поля {key}")
+    try:
+        return json.loads(raw[key])
+    except ValueError:
+        raise KbError(name, f"{key}: значение не JSON") from None
+
+
+def read_pack(data: bytes) -> list[dict[str, Any]]:
+    """Все статьи пакета или ``KbError``. Объёмы считаются по прочитанным байтам."""
+    if len(data) > ARCHIVE_MAX:
+        raise KbError("архив", f"больше {ARCHIVE_MAX // (1024 * 1024)} МБ")
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise KbError("архив", "не zip") from None
+    infos = archive.infolist()
+    if len(infos) > FILES_MAX:
+        raise KbError("архив", f"больше {FILES_MAX} файлов")
+    seen: set[str] = set()
+    total = 0
+    articles = []
+    for info in infos:
+        name = info.filename
+        if NAME.match(name) is None:
+            raise KbError(name, "лишняя запись: только файлы OSLA-KB-NNN.md в корне")
+        if name in seen:
+            raise KbError(name, "повтор имени в архиве")
+        seen.add(name)
+        if stat.S_ISLNK(info.external_attr >> 16):
+            raise KbError(name, "ссылка вместо файла")
+        if info.flag_bits & 0x1:
+            raise KbError(name, "зашифрованная запись")
+        try:
+            with archive.open(info) as stream:
+                content = stream.read(FILE_MAX + 1)
+        except (zipfile.BadZipFile, zlib.error, EOFError):
+            raise KbError(name, "запись повреждена") from None
+        if len(content) > FILE_MAX:
+            raise KbError(name, f"файл больше {FILE_MAX // 1024} КБ")
+        total += len(content)
+        if total > UNPACKED_MAX:
+            raise KbError("архив", f"распакованный больше {UNPACKED_MAX // (1024 * 1024)} МБ")
+        try:
+            text = content.decode("utf-8")
+        except UnicodeDecodeError:
+            raise KbError(name, "не UTF-8") from None
+        articles.append(parse_article(name, text))
+    if not articles:
+        raise KbError("архив", "нет статей")
+    return articles
+
+
+def import_pack(data: bytes, now: datetime) -> ImportResult:
+    """Разобрать пакет целиком, затем записать одной транзакцией вместе с записью журнала."""
+    articles = read_pack(data)
+    added = updated = 0
+    with transaction.atomic(), acting_as(SYSTEM):
+        for article in articles:
+            _, created = KbArticle.objects.update_or_create(
+                id=article["id"],
+                defaults={k: v for k, v in article.items() if k != "id"} | {"imported_at": now},
+            )
+            added += created
+            updated += not created
+        total = KbArticle.objects.count()
+        record(
+            AuditAction.KB_IMPORTED,
+            details={"added": added, "updated": updated, "total": total},
+        )
+    return ImportResult(added=added, updated=updated, total=total)
