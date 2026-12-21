@@ -26,6 +26,7 @@ from support.api.company_permissions import CompanyPermissionsView
 from support.api.contacts import CompanyContactsView, CompanyNotesView
 from support.api.dashboard import DashboardView
 from support.api.deals import (
+    DealAnalyticsView,
     DealCompanyMatchView,
     DealCompanySummaryView,
     DealCompanyView,
@@ -94,6 +95,7 @@ urlpatterns = [
     path("deals/", DealListView.as_view(), name="deals"),
     path("deals/owners/", DealOwnersView.as_view(), name="deal-owners"),
     path("deals/tasks/", MyDealTasksView.as_view(), name="deal-my-tasks"),
+    path("deals/analytics/", DealAnalyticsView.as_view(), name="deal-analytics"),
     path("deals/tasks/<uuid:task_id>/done/", DealTaskDoneView.as_view(), name="deal-task-done"),
     path("deals/<uuid:deal_id>/tasks/", DealTasksView.as_view(), name="deal-tasks"),
     path("deals/<uuid:deal_id>/", DealDetailView.as_view(), name="deal"),

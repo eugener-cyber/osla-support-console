@@ -36,6 +36,7 @@ from support.api.permissions import IsActiveStaff
 from support.api.portfolio import company_row
 from support.api.throttles import DealCompanyMatchThrottle
 from support.audit import acting_as, record
+from support.deal_analytics import Period, sales_analytics
 from support.deals import (
     EDITABLE,
     OWNER_ROLES,
@@ -503,3 +504,29 @@ class MyDealTasksView(DealView):
                                     "pipeline": task.deal.pipeline, "stage": task.deal.stage}}
             for task in tasks.order_by("due_date", "created_at")
         ])  # fmt: skip
+
+
+class AnalyticsQuery(serializers.Serializer[dict[str, Any]]):
+    pipeline = serializers.ChoiceField(choices=[p.value for p in Pipeline])
+    period = serializers.ChoiceField(choices=[p.value for p in Period], default=Period.MONTH.value)
+    date = serializers.DateField(required=False)
+
+
+class DealAnalyticsView(DealView):
+    """GET /api/v1/deals/analytics/?pipeline=&period=&date= — когорта сделок за период.
+
+    Только сводные числа и имена ответственных, без контактов и ИНН: в журнал не пишется.
+    """
+
+    @extend_schema(operation_id="deals_analytics", summary="Аналитика продаж", tags=["crm"],
+                   parameters=[AnalyticsQuery],
+                   responses=OpenApiResponse(description="Итоги, стадии, причины, менеджеры"))  # fmt: skip
+    def get(self, request: Request) -> Response:
+        query = AnalyticsQuery(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        day = params.get("date") or _today()
+        result = sales_analytics(
+            Pipeline(params["pipeline"]), Period(params["period"]), day, timezone.now()
+        )
+        return Response(result)
