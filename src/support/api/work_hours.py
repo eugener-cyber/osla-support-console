@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -16,8 +17,16 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support.api.permissions import CanChangeWorkHours
+from support.catalog.calendar import StoredCalendar
 from support.models import StaffMember
-from support.work_hours import NotAllowedError, WorkHoursError, change_hours, current_hours
+from support.services.business_time import CalendarGapError, is_working_moment
+from support.work_hours import (
+    NotAllowedError,
+    WorkHoursError,
+    change_hours,
+    current_hours,
+    current_schedule,
+)
 
 WorkHoursSchema = inline_serializer(
     "WorkHours",
@@ -103,3 +112,48 @@ class WorkHoursView(APIView):
         except NotAllowedError as error:
             raise PermissionDenied(str(error)) from None
         return Response(_body())
+
+
+WorkHoursNowSchema = inline_serializer(
+    "WorkHoursNow",
+    {
+        "dayStart": serializers.TimeField(format="%H:%M"),
+        "dayEnd": serializers.TimeField(format="%H:%M"),
+        "timezone": serializers.CharField(),
+        "workingNow": serializers.BooleanField(
+            allow_null=True, help_text="null — производственного календаря на сегодня нет"
+        ),
+    },
+)
+
+
+class WorkHoursNowView(APIView):
+    """GET /api/v1/work-hours/now/ — часы службы и идёт ли сейчас рабочее время (#180).
+
+    Любому активному сотруднику: строка в шапке консоли. Рабочее ли время — по тем же графику и
+    производственному календарю, что сроки обращений (``open_ticket``).
+    """
+
+    @extend_schema(
+        operation_id="work_hours_now",
+        summary="Рабочие часы сейчас",
+        description="Любой активный сотрудник. Без истории изменений и автора.",
+        tags=["admin"],
+        responses=WorkHoursNowSchema,
+    )
+    def get(self, request: Request) -> Response:
+        hours = current_hours()
+        try:
+            working: bool | None = is_working_moment(
+                timezone.now(), current_schedule(), StoredCalendar()
+            )
+        except CalendarGapError:
+            working = None
+        return Response(
+            {
+                "dayStart": hours.day_start.strftime("%H:%M"),
+                "dayEnd": hours.day_end.strftime("%H:%M"),
+                "timezone": hours.timezone,
+                "workingNow": working,
+            }
+        )

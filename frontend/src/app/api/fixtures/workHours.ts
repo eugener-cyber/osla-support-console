@@ -1,5 +1,5 @@
 // Рабочие часы в имитации сервера: те же правила, что в support/work_hours.py (#139).
-import type { WorkHours, WorkHoursChange } from '../../../entities/workHours/model';
+import type { WorkHours, WorkHoursChange, WorkHoursNow } from '../../../entities/workHours/model';
 import { ForbiddenError, ValidationError } from './errors';
 import { operatorLevel } from './session';
 
@@ -61,4 +61,14 @@ export function changeWorkHours(change: WorkHoursChange): WorkHours {
     };
   }
   return hours;
+}
+
+/** Часы сейчас — любому сотруднику; рабочее ли время, имитация не считает (рабочее). */
+export function getWorkHoursNow(): WorkHoursNow {
+  return {
+    dayStart: hours.dayStart,
+    dayEnd: hours.dayEnd,
+    timezone: hours.timezone,
+    workingNow: true,
+  };
 }

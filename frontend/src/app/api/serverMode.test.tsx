@@ -390,7 +390,9 @@ describe('консоль на настоящем API', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Раздел «Портфель» недоступен для роли «аудитор».',
     );
-    expect(calls.map((call) => call.url)).toEqual(['/api/v1/me/']);
+    // Часы службы в шапке (#180) — настройка, а не данные клиентов.
+    const data = calls.map((call) => call.url).filter((url) => url !== '/api/v1/work-hours/now/');
+    expect(data).toEqual(['/api/v1/me/']);
   });
 
   it.each([

@@ -275,3 +275,69 @@ def test_author_is_rechecked_under_the_lock() -> None:
     assert response.status_code == 403
     assert "меняют руководитель и администратор" in str(response.json())
     assert not WorkHoursChange.objects.exists()
+
+
+# --- Рабочие часы сейчас: строка в шапке (#180) ----------------------------------------------
+
+NOW_URL = "/api/v1/work-hours/now/"
+
+
+class NoDays:
+    """Календаря нет ни на один день."""
+
+    def day(self, value: date) -> CalendarDay | None:
+        return None
+
+
+class Holidays:
+    def day(self, value: date) -> CalendarDay | None:
+        return CalendarDay(is_working=False)
+
+
+@pytest.mark.parametrize("role", list(StaffRole))
+def test_now_available_to_every_active_role(role: StaffRole, monkeypatch: Any) -> None:
+    monkeypatch.setattr("support.api.work_hours.StoredCalendar", EveryDay)
+    response = api(role).get(NOW_URL)
+    assert response.status_code == 200
+    assert set(response.json()) == {"dayStart", "dayEnd", "timezone", "workingNow"}
+
+
+def test_now_requires_login() -> None:
+    assert APIClient().get(NOW_URL).status_code in (401, 403)
+
+
+def test_now_blocked_staff_denied() -> None:
+    staff = member(StaffRole.OPERATOR)
+    staff.is_blocked, staff.blocked_at = True, timezone.now()
+    with acting_as(staff):
+        staff.save()
+    client = APIClient()
+    client.force_authenticate(user=staff)  # type: ignore[arg-type]
+    assert client.get(NOW_URL).status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("moment", "calendar", "expected"),
+    [
+        (datetime(2026, 12, 15, 9, 0, tzinfo=UTC), EveryDay, True),  # 12:00 МСК
+        (datetime(2026, 12, 15, 20, 0, tzinfo=UTC), EveryDay, False),  # 23:00 МСК
+        (datetime(2026, 12, 15, 9, 0, tzinfo=UTC), Holidays, False),
+        (datetime(2026, 12, 15, 9, 0, tzinfo=UTC), NoDays, None),
+    ],
+)
+def test_now_working_moment(
+    moment: datetime, calendar: type, expected: bool | None, monkeypatch: Any
+) -> None:
+    monkeypatch.setattr("support.api.work_hours.StoredCalendar", calendar)
+    monkeypatch.setattr("support.api.work_hours.timezone.now", lambda: moment)
+    body = api(StaffRole.OPERATOR).get(NOW_URL).json()
+    assert body["workingNow"] is expected
+    assert (body["dayStart"], body["dayEnd"]) == ("10:00", "19:00")
+
+
+def test_now_follows_console_hours(monkeypatch: Any) -> None:
+    monkeypatch.setattr("support.api.work_hours.StoredCalendar", EveryDay)
+    with acting_as(lead := member(StaffRole.LEAD)):
+        change_hours(lead, *EVENING)
+    body = api(StaffRole.ENGINEER).get(NOW_URL).json()
+    assert (body["dayStart"], body["dayEnd"]) == ("20:00", "23:45")
