@@ -22,6 +22,7 @@ from support.api.client_tickets import (
     ClientTicketsView,
     ClientTicketView,
 )
+from support.api.company_permissions import CompanyPermissionsView
 from support.api.contacts import CompanyContactsView, CompanyNotesView
 from support.api.dashboard import DashboardView
 from support.api.feed import UserFeedView
@@ -62,6 +63,11 @@ urlpatterns = [
     path("tickets/", TicketQueueView.as_view(), name="tickets"),
     path("tickets/<uuid:ticket_id>/", TicketDetailView.as_view(), name="ticket"),
     path("tickets/<uuid:ticket_id>/reply/", TicketReplyView.as_view(), name="ticket-reply"),
+    path(
+        "companies/<uuid:company_id>/permissions/",
+        CompanyPermissionsView.as_view(),
+        name="company-permissions",
+    ),
     path(
         "companies/<uuid:company_id>/contacts/",
         CompanyContactsView.as_view(),
