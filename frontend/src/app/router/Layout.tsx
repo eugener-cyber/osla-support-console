@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 
 import {
   useGetApplicationsCounterQuery,
@@ -8,10 +8,57 @@ import {
 } from '../api/consoleApi';
 import { goToLogin } from '../api/navigation';
 import { useAppDispatch, useAppSelector } from '../store/store';
-import { toggleTheme } from '../store/uiSlice';
-import { roleLabel, type Section, sectionsFor } from './access';
+import { setTheme } from '../store/uiSlice';
+import { roleLabel, type Section, SECTIONS, sectionsFor } from './access';
+import { ExitIcon, MoonIcon, SectionIcon, SunIcon } from './icons';
 import styles from './Layout.module.scss';
+import logo from '../../shared/assets/osla-logo.svg';
 import { FeedbackButton } from '../../widgets/feedback/FeedbackButton';
+
+/** Инициалы для кружка в шапке: «Руководитель Лидия» → «РЛ». */
+export function initials(fullName: string): string {
+  return fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('');
+}
+
+/** Название раздела для шапки по адресу; вне разделов — пусто. */
+export function sectionTitle(pathname: string): string {
+  if (pathname.startsWith('/feedback')) {
+    return 'Замечания';
+  }
+  return SECTIONS.find((item) => pathname.startsWith(item.to))?.label ?? '';
+}
+
+function ThemeSwitch() {
+  const dispatch = useAppDispatch();
+  const theme = useAppSelector((state) => state.ui.theme);
+  return (
+    <div className={styles.themeSwitch} role="group" aria-label="Тема">
+      <button
+        type="button"
+        aria-label="Светлая тема"
+        title="Светлая тема"
+        aria-pressed={theme === 'light'}
+        onClick={() => dispatch(setTheme('light'))}
+      >
+        <SunIcon />
+      </button>
+      <button
+        type="button"
+        aria-label="Тёмная тема"
+        title="Тёмная тема"
+        aria-pressed={theme === 'dark'}
+        onClick={() => dispatch(setTheme('dark'))}
+      >
+        <MoonIcon />
+      </button>
+    </div>
+  );
+}
 
 function Account() {
   const { data: me } = useGetMeQuery(undefined);
@@ -21,11 +68,17 @@ function Account() {
   }
   return (
     <div className={styles.account}>
-      <span>
+      <span className={styles.role}>Роль: {roleLabel(me.role)}</span>
+      <span className={styles.avatar} aria-hidden="true">
+        {initials(me.fullName)}
+      </span>
+      <span className={styles.person}>
         {me.fullName}, {roleLabel(me.role)}
       </span>
       <button
         type="button"
+        className={styles.exit}
+        title="Выйти"
         disabled={isLoading}
         onClick={() => {
           void logout(undefined).then(() => {
@@ -33,9 +86,46 @@ function Account() {
           });
         }}
       >
+        <ExitIcon />
         Выйти
       </button>
     </div>
+  );
+}
+
+/** Пункт меню: пиктограмма, подпись всплывает при наведении и фокусе, число — красной точкой. */
+function RailLink({
+  to,
+  icon,
+  label,
+  count,
+  countLabel,
+}: {
+  to: string;
+  icon: Section['key'] | 'feedback';
+  label: string;
+  count?: number;
+  countLabel?: string;
+}) {
+  const waiting = count ?? 0;
+  return (
+    <NavLink
+      to={to}
+      className={styles.link}
+      aria-label={
+        waiting > 0 && countLabel !== undefined
+          ? `${label}, ${countLabel}: ${String(waiting)}`
+          : undefined
+      }
+    >
+      <SectionIcon name={icon} />
+      <span className={styles.tip}>{label}</span>
+      {waiting > 0 && (
+        <span className={styles.badge} aria-hidden="true">
+          {waiting}
+        </span>
+      )}
+    </NavLink>
   );
 }
 
@@ -46,68 +136,59 @@ function Account() {
  */
 function ApplicationsLink({ section }: { section: Section }) {
   const { data } = useGetApplicationsCounterQuery(undefined, { pollingInterval: 60_000 });
-  const waiting = data?.waiting ?? 0;
   return (
-    <NavLink
+    <RailLink
       to={section.to}
-      className={styles.link}
-      aria-label={
-        waiting > 0 ? `${section.label}, ждут первого контакта: ${String(waiting)}` : undefined
-      }
-    >
-      {section.label}
-      {waiting > 0 && (
-        <span className={styles.badge} aria-hidden="true">
-          {waiting}
-        </span>
-      )}
-    </NavLink>
+      icon={section.key}
+      label={section.label}
+      count={data?.waiting}
+      countLabel="ждут первого контакта"
+    />
   );
 }
 
 /** Пункт «Замечания» (#172) с числом ждущих внимания: исправленные свои, вопросы, новые — разбирающему. */
 function FeedbackLink() {
   const { data } = useGetFeedbackAttentionQuery(undefined, { pollingInterval: 60_000 });
-  const waiting = data?.badge ?? 0;
   return (
-    <NavLink
+    <RailLink
       to="/feedback"
-      className={styles.link}
-      aria-label={waiting > 0 ? `Замечания, ждут внимания: ${String(waiting)}` : undefined}
-    >
-      Замечания
-      {waiting > 0 && (
-        <span className={styles.badge} aria-hidden="true">
-          {waiting}
-        </span>
-      )}
-    </NavLink>
+      icon="feedback"
+      label="Замечания"
+      count={data?.badge}
+      countLabel="ждут внимания"
+    />
   );
 }
 
+/**
+ * Оболочка по прототипу консоли (#176): шапка с логотипом, разделом, темой и сотрудником; синяя
+ * полоса меню пиктограммами слева; содержимое раздела.
+ */
 export function Layout() {
-  const dispatch = useAppDispatch();
   const { data: me } = useGetMeQuery(undefined);
+  const { pathname } = useLocation();
   // Пока сотрудник не загружен, пунктов нет: лишние не мелькают.
   const sections = me === undefined ? [] : sectionsFor(me.role);
-  const theme = useAppSelector((state) => state.ui.theme);
   return (
     <div className={styles.layout}>
-      <nav className={styles.nav} aria-label="Разделы консоли">
+      <header className={styles.bar}>
+        <img className={styles.logo} src={logo} alt="OSLA" />
+        <span className={styles.product}>КОНСОЛЬ</span>
+        <span className={styles.crumb}>{sectionTitle(pathname)}</span>
+        <span className={styles.spacer} />
+        <ThemeSwitch />
+        <Account />
+      </header>
+      <nav className={styles.rail} aria-label="Разделы консоли">
         {sections.map((section) =>
           section.key === 'applications' ? (
             <ApplicationsLink key={section.to} section={section} />
           ) : (
-            <NavLink key={section.to} to={section.to} className={styles.link}>
-              {section.label}
-            </NavLink>
+            <RailLink key={section.to} to={section.to} icon={section.key} label={section.label} />
           ),
         )}
         {me?.feedback === true && <FeedbackLink />}
-        <button type="button" className={styles.theme} onClick={() => dispatch(toggleTheme())}>
-          {theme === 'light' ? 'Тёмная тема' : 'Светлая тема'}
-        </button>
-        <Account />
       </nav>
       <main className={styles.main}>
         <Outlet />

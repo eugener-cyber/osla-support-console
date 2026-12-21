@@ -145,7 +145,7 @@ describe('карточка замечания', () => {
     const user = userEvent.setup();
     renderAt(`/feedback/${item.id}`);
     expect(await screen.findByText('Истории пока нет.')).toBeInTheDocument();
-    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByRole('img', { name: /Снимок экрана/ })).toBeNull();
     const field = screen.getByLabelText('Текст комментария');
     await user.type(field, 'Уточнение к замечанию');
     await user.click(screen.getByRole('button', { name: 'Написать' }));

@@ -1,54 +1,231 @@
+// Оболочка по прототипу консоли (#176): шапка, синяя полоса меню, содержимое.
+// Синий полосы — фирменный синий логотипа (#0095DA, README дизайн-системы); в семантических
+// токенах его нет. В тёмной теме — приглушённый, как в прототипе консоли.
 .layout {
+  --rail-blue: #0095da;
+  --rail-text: #fff;
+
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template:
+    'bar bar' 60px
+    'rail main' 1fr / 68px minmax(0, 1fr);
   min-height: 100vh;
 }
 
-.nav {
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  grid-area: bar;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 24px 6px 10px;
+  border-bottom: 1px solid var(--osla-semantic-border-primary);
   background: var(--osla-semantic-fill-primary);
-  border-right: 1px solid var(--osla-semantic-border-primary);
 }
 
-.link {
-  padding: 8px 12px;
-  border-radius: 6px;
-  color: var(--osla-semantic-text-secondary);
-  text-decoration: none;
+.logo {
+  width: 48px;
+  height: 44px;
+}
 
-  &[aria-current='page'] {
-    background: var(--osla-semantic-fill-accent-200);
-    color: var(--osla-semantic-text-accent);
+.product {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.crumb {
+  padding-left: 16px;
+  border-left: 1px solid var(--osla-semantic-border-primary);
+  font-size: 16px;
+  font-weight: 500;
+
+  &:empty {
+    display: none;
   }
 }
 
-.badge {
-  float: right;
-  min-width: 20px;
-  padding: 0 6px;
-  border-radius: 10px;
-  background: var(--osla-semantic-fill-accent-200);
-  color: var(--osla-semantic-text-accent);
-  font-weight: 600;
-  text-align: center;
+.spacer {
+  flex: 1;
 }
 
-.theme {
-  margin-top: auto;
+.themeSwitch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--osla-semantic-border-primary);
+  border-radius: 8px;
+
+  button {
+    display: grid;
+    place-items: center;
+    min-height: 30px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--osla-semantic-icon-secondary);
+  }
+
+  button[aria-pressed='true'] {
+    background: var(--osla-semantic-fill-accent-200);
+    color: var(--osla-semantic-text-accent);
+  }
+
+  svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 }
 
 .account {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 8px;
-  border-top: 1px solid var(--osla-semantic-border-secondary);
+  align-items: center;
+  gap: 10px;
+}
+
+.role {
+  padding: 6px 10px;
+  border: 1px solid var(--osla-semantic-border-primary);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--osla-semantic-fill-tertiary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.person {
+  max-width: 220px;
   color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+
+  svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+// Синяя полоса меню: белая плитка у текущего раздела, подпись всплывает справа.
+.rail {
+  position: sticky;
+  top: 60px;
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: calc(100vh - 60px);
+  padding: 12px 0;
+  background: var(--rail-blue);
+}
+
+.link {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  color: var(--rail-text);
+
+  svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  &:hover {
+    background: rgb(255 255 255 / 16%);
+  }
+
+  &[aria-current='page'] {
+    background: var(--rail-text);
+    color: var(--rail-blue);
+  }
+
+  &:hover .tip,
+  &:focus-visible .tip {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+}
+
+// Подпись остаётся в дереве доступности (имя ссылки), видна при наведении и фокусе.
+.tip {
+  position: absolute;
+  top: 50%;
+  left: 58px;
+  z-index: 30;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--color-gray-800);
+  color: var(--rail-text);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-4px, -50%);
+  transition:
+    opacity 0.12s,
+    transform 0.12s;
+}
+
+.badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  box-shadow: 0 0 0 2px var(--rail-blue);
+  background: var(--osla-semantic-fill-danger-500);
+  color: var(--rail-text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
 }
 
 .main {
-  padding: 24px 32px;
+  grid-area: main;
+  min-width: 0;
+  padding: 24px 32px 96px;
+}
+
+:global(:root[data-theme='dark']) .layout {
+  --rail-blue: #0b6fa4;
 }
