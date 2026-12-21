@@ -28,6 +28,7 @@ import { failure } from '../../shared/lib/failure';
 import { dateTime } from '../../shared/lib/format';
 import styles from '../ticket/TicketPage.module.scss';
 import { DealCompany } from './DealCompany';
+import { DealTasks } from './DealTasks';
 
 /** Телефон и почта полностью — по кнопке: сервер пишет каждый показ в журнал (ADR-0018). */
 function Contact({ deal }: { deal: DealCard }) {
@@ -343,6 +344,7 @@ export function DealPage() {
           </ol>
         </section>
         <section aria-label="Действия">
+          <DealTasks dealId={deal.id} open={open} />
           <DealCompany deal={deal} open={open} />
           {open && me ? (
             <>
