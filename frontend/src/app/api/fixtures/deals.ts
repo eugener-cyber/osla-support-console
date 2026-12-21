@@ -2,12 +2,16 @@
 // Компании и люди придуманные.
 import {
   type DealCard,
+  type DealChanges,
   type DealContact,
   type DealEvent,
   type DealItem,
   type DealOwner,
   type DealsQuery,
+  FINAL_STAGES,
+  LOSS_REASONS,
   type NewDeal,
+  STAGES,
   validInn,
 } from '../../../entities/deal/model';
 import { ForbiddenError, ValidationError } from './errors';
@@ -240,13 +244,33 @@ function card(deal: StoredDeal): DealCard {
 }
 
 /** Сделка для чтения или правки; null — модуль выключен или сделки нет (404). */
-function found(id: string): { deal: StoredDeal; current: DealOwner } | null {
+function found(id: string, open = false): { deal: StoredDeal; current: DealOwner } | null {
   const current = me();
   const deal = deals.find((item) => item.id === id);
   if (current === null || deal === undefined) {
     return null;
   }
+  if (open && FINAL_STAGES.includes(deal.stage)) {
+    throw new ValidationError('Сделка закрыта');
+  }
   return { deal, current };
+}
+
+/** Изменение сделки с записью в историю, как ``_log`` на сервере. */
+function change(
+  deal: StoredDeal,
+  current: DealOwner,
+  next: Partial<StoredDeal>,
+  event: Pick<DealEvent, 'kind' | 'details'>,
+): DealCard {
+  const at = new Date().toISOString();
+  const updated: StoredDeal = {
+    ...deal,
+    ...next,
+    events: [...deal.events, { ...event, at, staff: current.fullName }],
+  };
+  deals = deals.map((item) => (item === deal ? updated : item));
+  return card(updated);
 }
 
 export function getDeal(id: string): DealCard | null {
@@ -264,6 +288,109 @@ export function getDealContact(id: string): DealContact | null {
   return { contactName, contactPhone, contactEmail };
 }
 
+const API_FIELDS: Record<keyof DealChanges, string> = {
+  title: 'title',
+  inn: 'inn',
+  contactName: 'contact_name',
+  contactPhone: 'contact_phone',
+  contactEmail: 'contact_email',
+  amount: 'amount',
+  source: 'source',
+  utm: 'utm',
+};
+
+export function updateDeal({ id, changes }: { id: string; changes: DealChanges }): DealCard | null {
+  const hit = found(id, true);
+  if (hit === null) {
+    return null;
+  }
+  const { deal, current } = hit;
+  if (changes.title?.trim() === '') {
+    throw new ValidationError('Нужно название сделки');
+  }
+  if (changes.inn !== undefined && changes.inn !== '' && !validInn(changes.inn)) {
+    throw new ValidationError('ИНН — 10 или 12 цифр');
+  }
+  const next = {
+    ...changes,
+    amount:
+      changes.amount === undefined
+        ? deal.amount
+        : changes.amount === null || changes.amount === ''
+          ? null
+          : Number(changes.amount).toFixed(2),
+  };
+  const changed = (Object.keys(changes) as (keyof DealChanges)[])
+    .filter((key) => next[key] !== deal[key])
+    .map((key) => API_FIELDS[key])
+    .sort();
+  if (changed.length === 0) {
+    return card(deal);
+  }
+  return change(deal, current, next, { kind: 'fields', details: { fields: changed } });
+}
+
+/** Только вперёд; «выиграно» — с любой открытой стадии; отказ — только через loseDeal. */
+export function moveDeal({ id, stage }: { id: string; stage: string }): DealCard | null {
+  const hit = found(id, true);
+  if (hit === null) {
+    return null;
+  }
+  const { deal, current } = hit;
+  const keys = STAGES[deal.pipeline].map(([key]) => key);
+  if (stage === 'lost') {
+    throw new ValidationError('Отказ оформляется с причиной и пояснением');
+  }
+  if (!keys.includes(stage)) {
+    throw new ValidationError('Нет такой стадии в воронке');
+  }
+  if (stage !== 'won' && keys.indexOf(stage) <= keys.indexOf(deal.stage)) {
+    throw new ValidationError('Назад по воронке нельзя: сделку двигают только вперёд');
+  }
+  const closedAt = stage === 'won' ? new Date().toISOString() : null;
+  return change(
+    deal,
+    current,
+    { stage, closedAt },
+    {
+      kind: 'stage',
+      details: { from: deal.stage, to: stage },
+    },
+  );
+}
+
+export function loseDeal({
+  id,
+  reason,
+  text,
+}: {
+  id: string;
+  reason: string;
+  text: string;
+}): DealCard | null {
+  const hit = found(id, true);
+  if (hit === null) {
+    return null;
+  }
+  if (!LOSS_REASONS.some(([key]) => key === reason)) {
+    throw new ValidationError('Причина — из справочника');
+  }
+  if (text.trim() === '') {
+    throw new ValidationError('Нужно пояснение к отказу');
+  }
+  const { deal, current } = hit;
+  const next = { stage: 'lost', lossReason: reason, lossText: text.trim() };
+  return change(
+    deal,
+    current,
+    { ...next, closedAt: new Date().toISOString() },
+    {
+      kind: 'lost',
+      details: { from: deal.stage, reason },
+    },
+  );
+}
+
 /** Руководитель — любую сделку кому угодно; менеджер продаж — себе или свою другому. */
 function mayAssign(current: DealOwner, ownerNow: string | null, ownerId: string): void {
   if (operatorLevel() === 'lead' || ownerId === current.id || ownerNow === current.id) {
@@ -278,6 +405,28 @@ function liveOwner(ownerId: string): DealOwner {
     throw new ValidationError('Ответственный — действующий менеджер продаж или руководитель');
   }
   return next;
+}
+
+export function reassignDeal({ id, ownerId }: { id: string; ownerId: string }): DealCard | null {
+  const hit = found(id, true);
+  if (hit === null) {
+    return null;
+  }
+  const { deal, current } = hit;
+  const next = liveOwner(ownerId);
+  mayAssign(current, deal.owner.id, next.id);
+  if (next.id === deal.owner.id) {
+    return card(deal);
+  }
+  return change(
+    deal,
+    current,
+    { owner: next },
+    {
+      kind: 'owner',
+      details: { from: deal.owner.id, to: next.id },
+    },
+  );
 }
 
 export function createDeal(draft: NewDeal): DealCard | null {
