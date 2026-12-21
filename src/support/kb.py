@@ -29,8 +29,8 @@ FILE_MAX: Final = 64 * 1024
 UNPACKED_MAX: Final = 20 * 1024 * 1024
 QUERY_MAX: Final = 200
 
-NAME: Final = re.compile(r"^OSLA-KB-(\d{3,5})\.md$")
-ID: Final = re.compile(r"^OSLA-KB-(\d{3,5})$")
+NAME: Final = re.compile(r"OSLA-KB-(\d{3,5})\.md")
+ID: Final = re.compile(r"OSLA-KB-(\d{3,5})")
 # Разметки-тегов в статьях нет; похожее на тег — признак чужого файла.
 TAG: Final = re.compile(r"<[A-Za-z!/?]")
 
@@ -59,7 +59,7 @@ def normalize(text: str) -> str:
 
 def parse_article(name: str, text: str) -> dict[str, Any]:
     """Поля статьи из файла; неизвестные поля заголовка пропускаются."""
-    match = NAME.match(name)
+    match = NAME.fullmatch(name)
     if match is None:
         raise KbError(name, "имя файла не по шаблону OSLA-KB-NNN.md")
     head, sep, body = text.removeprefix("---\n").partition("\n---\n")
@@ -70,6 +70,8 @@ def parse_article(name: str, text: str) -> dict[str, Any]:
         key, colon, value = line.partition(": ")
         if not colon:
             raise KbError(name, f"строка заголовка без «: »: {line[:40]}")
+        if key in raw:
+            raise KbError(name, f"поле {key} повторяется")
         raw[key] = value
     article = _fields(name, raw)
     if article["id"] != name.removesuffix(".md"):
@@ -101,7 +103,7 @@ def _fields(name: str, raw: dict[str, str]) -> dict[str, Any]:
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise KbError(name, f"{key}: нужен список строк")
         article[key] = value
-    if not all(ID.match(item) for item in article["related"]):
+    if not all(ID.fullmatch(item) for item in article["related"]):
         raise KbError(name, "related: номера не по шаблону OSLA-KB-NNN")
     return article
 
@@ -127,11 +129,12 @@ def read_pack(data: bytes) -> list[dict[str, Any]]:
     if len(infos) > FILES_MAX:
         raise KbError("архив", f"больше {FILES_MAX} файлов")
     seen: set[str] = set()
+    numbers: dict[int, str] = {}
     total = 0
     articles = []
     for info in infos:
         name = info.filename
-        if NAME.match(name) is None:
+        if NAME.fullmatch(name) is None:
             raise KbError(name, "лишняя запись: только файлы OSLA-KB-NNN.md в корне")
         if name in seen:
             raise KbError(name, "повтор имени в архиве")
@@ -154,7 +157,13 @@ def read_pack(data: bytes) -> list[dict[str, Any]]:
             text = content.decode("utf-8")
         except UnicodeDecodeError:
             raise KbError(name, "не UTF-8") from None
-        articles.append(parse_article(name, text))
+        article = parse_article(name, text)
+        if article["number"] in numbers:
+            raise KbError(
+                name, f"номер {article['number']} уже есть у {numbers[article['number']]}"
+            )
+        numbers[article["number"]] = article["id"]
+        articles.append(article)
     if not articles:
         raise KbError("архив", "нет статей")
     return articles

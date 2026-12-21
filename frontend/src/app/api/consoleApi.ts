@@ -1,3 +1,4 @@
+import type { KbArticle, KbListItem, KbQuery } from '../../entities/kb/model';
 import {
   type BaseQueryApi,
   type FetchArgs,
@@ -306,6 +307,22 @@ export const consoleApi = createApi({
       ),
       providesTags: ['TicketQueue'],
     }),
+    getKbArticles: build.query<KbListItem[], KbQuery>({
+      queryFn: endpoint(
+        (backend, params) => backend.getKbArticles(params),
+        (params) => ({
+          url: 'kb/',
+          // Пустой поиск не отправляется.
+          params: withoutUndefined({ ...params, query: params.query?.trim() || undefined }),
+        }),
+      ),
+    }),
+    getKbArticle: build.query<KbArticle, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getKbArticle(id),
+        (id) => `kb/${encodeURIComponent(id)}/`,
+      ),
+    }),
     getCompanyOptions: build.query<{ id: string; name: string }[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getCompanyOptions(),
@@ -609,6 +626,8 @@ export const {
   useGetTicketQueueQuery,
   useGetTicketAssigneesQuery,
   useGetCompanyOptionsQuery,
+  useGetKbArticlesQuery,
+  useGetKbArticleQuery,
   useGetUserFeedQuery,
   useReplyTicketMutation,
   useUpdateTicketMutation,

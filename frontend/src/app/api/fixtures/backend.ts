@@ -70,6 +70,7 @@ export {
   getSubstitutions,
 } from './staffing';
 export { changeWorkHours, getWorkHours, getWorkHoursNow } from './workHours';
+export { getKbArticle, getKbArticles } from './kb';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.

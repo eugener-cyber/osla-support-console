@@ -1,0 +1,65 @@
+import { Link, useParams } from 'react-router';
+
+import { useGetKbArticleQuery } from '../../app/api/consoleApi';
+import { ArticleBody } from '../../entities/kb/ArticleBody';
+import { KB_ID } from '../../entities/kb/model';
+import styles from './KbPage.module.scss';
+
+/**
+ * Статья (#188). Тело выводится как есть: «Где в системе», роли и «Как спрашивают» уже в нём,
+ * поэтому из полей они не повторяются. Номер не по шаблону — без запроса.
+ */
+export function KbArticlePage() {
+  const { articleId = '' } = useParams();
+  const valid = KB_ID.test(articleId);
+  const { data, isLoading, isError } = useGetKbArticleQuery(articleId, { skip: !valid });
+
+  if (!valid || isError) {
+    return (
+      <>
+        <p role="alert">Статья не найдена.</p>
+        <Link to="/kb">К списку статей</Link>
+      </>
+    );
+  }
+  if (isLoading || data === undefined) {
+    return <p role="status">Загрузка…</p>;
+  }
+  const related = data.related.filter((item) => KB_ID.test(item.id));
+  return (
+    <>
+      <p>
+        <Link to="/kb">← База знаний</Link>
+      </p>
+      <h1>{data.title}</h1>
+      <p className={styles.sub}>
+        {data.id} · {data.type} · {data.module}
+      </p>
+      {data.reviewFlags.length > 0 && (
+        <section className={styles.flags} aria-label="На доработке">
+          <strong>На доработке</strong>
+          <ul>
+            {data.reviewFlags.map((flag) => (
+              <li key={flag}>{flag}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <article className={styles.article}>
+        <ArticleBody text={data.body} skipTitle={data.title} />
+      </article>
+      {related.length > 0 && (
+        <section aria-label="Похожие статьи">
+          <h2>Похожие статьи</h2>
+          <ul>
+            {related.map((item) => (
+              <li key={item.id}>
+                <Link to={`/kb/${item.id}`}>{item.title}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}

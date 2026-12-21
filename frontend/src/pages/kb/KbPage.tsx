@@ -1,0 +1,110 @@
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+
+import { useGetKbArticlesQuery } from '../../app/api/consoleApi';
+import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
+import styles from './KbPage.module.scss';
+
+/** Модули — фиксированный список: справочника модулей у сервера нет. */
+const MODULES = ['Производство', 'Управление', 'Задачи', 'Закупки', 'Настройки', 'Верхнее меню'];
+
+/** База знаний (#188): поиск и модуль — в адресе страницы; поиск уходит с задержкой. */
+export function KbPage() {
+  const [params, setParams] = useSearchParams();
+  const query = params.get('query') ?? '';
+  const module = params.get('module') ?? undefined;
+  const [typed, setTyped] = useState(query);
+
+  useEffect(() => {
+    if (typed.trim() === query) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setParam('query', typed.trim());
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  });
+
+  function setParam(name: string, value: string | undefined) {
+    const next = new URLSearchParams(params);
+    if (value === undefined || value === '') {
+      next.delete(name);
+    } else {
+      next.set(name, value);
+    }
+    setParams(next, { replace: true });
+  }
+
+  const { data, error, isLoading, isFetching, isError } = useGetKbArticlesQuery({
+    query: query || undefined,
+    module,
+  });
+
+  return (
+    <>
+      <h1>База знаний</h1>
+      <div className={styles.filters}>
+        <label>
+          Поиск{' '}
+          <input
+            type="search"
+            placeholder="Название, вопрос или раздел"
+            value={typed}
+            onChange={(e) => {
+              setTyped(e.target.value);
+            }}
+          />
+        </label>
+        <label>
+          Модуль{' '}
+          <select
+            value={module ?? ''}
+            onChange={(e) => {
+              setParam('module', e.target.value);
+            }}
+          >
+            <option value="">Все</option>
+            {MODULES.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {isLoading && <p role="status">Загрузка…</p>}
+      {isNotConnected(error) ? (
+        <NotConnected section="База знаний" />
+      ) : (
+        isError && <p role="alert">Не удалось загрузить статьи.</p>
+      )}
+      {data?.length === 0 && <p>Статей не найдено.</p>}
+      {data !== undefined && data.length > 0 && (
+        <table className={styles.table} aria-busy={isFetching} aria-label="Статьи">
+          <thead>
+            <tr>
+              <th scope="col">Статья</th>
+              <th scope="col">Где в системе</th>
+              <th scope="col">Тип</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((item) => (
+              <tr key={item.id}>
+                <td>
+                  <Link to={`/kb/${item.id}`}>{item.title}</Link>
+                  {item.flagged && <span className={styles.flag}>на доработке</span>}
+                  <div className={styles.sub}>{item.id}</div>
+                </td>
+                <td>{item.path}</td>
+                <td>{item.type}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}

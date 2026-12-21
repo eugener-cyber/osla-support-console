@@ -327,6 +327,42 @@ describe('консоль на настоящем API', () => {
     );
   });
 
+  it('база знаний: поиск и модуль уходят параметрами, статья — по номеру (#188)', async () => {
+    const item = {
+      id: 'OSLA-KB-010',
+      title: 'Тестовая статья',
+      type: 'Инструкция',
+      module: 'Задачи',
+      path: 'Задачи',
+      flagged: false,
+    };
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/kb/': { body: [item] },
+      'GET /api/v1/kb/OSLA-KB-010/': {
+        body: {
+          ...item,
+          roles: [],
+          keywords: [],
+          questions: [],
+          reviewFlags: [],
+          body: 'Текст статьи',
+          related: [],
+        },
+      },
+    });
+    renderAt(
+      '/kb?query=%D0%B7%D0%B0%D0%B4%D0%B0%D1%87%D0%B0&module=%D0%97%D0%B0%D0%B4%D0%B0%D1%87%D0%B8',
+    );
+    await userEvent.click(await screen.findByRole('link', { name: 'Тестовая статья' }));
+    expect(await screen.findByText('Текст статьи')).toBeInTheDocument();
+    const urls = calls.map((call) => call.url);
+    expect(urls).toContain(
+      `/api/v1/kb/?query=${encodeURIComponent('задача')}&module=${encodeURIComponent('Задачи')}`,
+    );
+    expect(urls).toContain('/api/v1/kb/OSLA-KB-010/');
+  });
+
   it('компании для отбора очереди — из лёгкого списка, не из портфеля (#184)', async () => {
     serve({
       'GET /api/v1/me/': { body: ME },
@@ -394,11 +430,11 @@ describe('консоль на настоящем API', () => {
   });
 
   it.each([
-    ['operator', ['Портфель', 'Обращения', 'Заявки', 'Дашборд']],
-    ['engineer', ['Портфель', 'Обращения']],
-    ['lead', ['Портфель', 'Обращения', 'Заявки', 'Дашборд', 'Администрирование']],
-    ['admin', ['Администрирование']],
-    ['auditor', ['Администрирование']],
+    ['operator', ['Портфель', 'Обращения', 'Заявки', 'Дашборд', 'База знаний']],
+    ['engineer', ['Портфель', 'Обращения', 'База знаний']],
+    ['lead', ['Портфель', 'Обращения', 'Заявки', 'Дашборд', 'Администрирование', 'База знаний']],
+    ['admin', ['Администрирование', 'База знаний']],
+    ['auditor', ['Администрирование', 'База знаний']],
   ])('меню роли %s — только её разделы', async (role, sections) => {
     serve({ 'GET /api/v1/me/': { body: { ...ME, role } } });
     renderAt('/admin');

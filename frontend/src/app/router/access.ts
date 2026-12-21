@@ -9,6 +9,7 @@ export type Role = Me['role'];
  * - Портфель и обращения: администратор и аудитор не видят данных компаний (ADR-0002).
  * - Заявки: руководитель и аккаунт-менеджеры (ADR-0015, `IsApplicationStaff`).
  * - Дашборд: руководитель и аккаунт-менеджеры (ADR-0013, `IsDashboardViewer`).
+ * - База знаний: все роли, только чтение (ADR-0017).
  * - Администрирование: сотрудники и роли, закрепление и замещения, журнал (#21). Какие вкладки
  *   внутри видит каждая роль, решит #21; страница пока заглушка.
  */
@@ -23,6 +24,13 @@ export const SECTIONS = [
   { key: 'applications', to: '/applications', label: 'Заявки', roles: ['operator', 'lead'] },
   { key: 'dashboard', to: '/dashboard', label: 'Дашборд', roles: ['operator', 'lead'] },
   { key: 'admin', to: '/admin', label: 'Администрирование', roles: ['admin', 'lead', 'auditor'] },
+  // Последним: стартовым разделом ни для кого не становится (#188, ADR-0017).
+  {
+    key: 'kb',
+    to: '/kb',
+    label: 'База знаний',
+    roles: ['operator', 'engineer', 'lead', 'admin', 'auditor'],
+  },
 ] as const satisfies readonly { key: string; to: string; label: string; roles: readonly Role[] }[];
 
 export type SectionKey = (typeof SECTIONS)[number]['key'];

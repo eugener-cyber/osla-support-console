@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +45,7 @@ def article(number: int, **over: Any) -> str:
     return f"---\n{head}\n---\n\n{body}\n"
 
 
-def pack(files: dict[str, str | bytes]) -> bytes:
+def pack(files: Mapping[str, str | bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, content in files.items():
@@ -98,6 +99,20 @@ def test_bad_article_is_named(text: str, reason: str) -> None:
 def test_file_name_must_match_pattern() -> None:
     with pytest.raises(KbError, match="имя файла не по шаблону"):
         parse_article("статья.md", article(1))
+    with pytest.raises(KbError, match="имя файла не по шаблону"):
+        parse_article("OSLA-KB-001.md\n", article(1))
+
+
+def test_repeated_header_key_is_refused() -> None:
+    text = article(1).replace("\ntype: ", '\ntype: "Обзор"\ntype: ', 1)
+    with pytest.raises(KbError, match="поле type повторяется"):
+        parse_article("OSLA-KB-001.md", text)
+
+
+def test_same_number_in_two_files_is_a_pack_error() -> None:
+    files = {"OSLA-KB-001.md": article(1), "OSLA-KB-0001.md": article(1, id="OSLA-KB-0001")}
+    with pytest.raises(KbError, match="номер 1 уже есть у OSLA-KB-001"):
+        read_pack(pack(files))
 
 
 # --- архив --------------------------------------------------------------------------
@@ -275,7 +290,9 @@ def test_article_with_related_without_self_and_missing() -> None:
 
 
 @pytest.mark.usefixtures("loaded")
-@pytest.mark.parametrize("path", ["OSLA-KB-777", "OSLA-KB-1", "osla-kb-001", "..%2Fsecret"])
+@pytest.mark.parametrize(
+    "path", ["OSLA-KB-777", "OSLA-KB-1", "osla-kb-001", "..%2Fsecret", "OSLA-KB-001%0A"]
+)
 def test_unknown_or_malformed_id_is_404(path: str) -> None:
     assert client_for(member()).get(f"/api/v1/kb/{path}/").status_code == 404
 

@@ -14,6 +14,7 @@ const PATHS: Record<SectionKey | 'feedback', string[]> = {
     'M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
   ],
   feedback: ['M4 5h16v11H9l-5 4z', 'M12 8v3M12 13.5v.5'],
+  kb: ['M4 5a2 2 0 0 1 2-2h5v16H6a2 2 0 0 0-2 2z', 'M20 5a2 2 0 0 0-2-2h-5v16h5a2 2 0 0 1 2 2z'],
 };
 
 export function SectionIcon({ name }: { name: SectionKey | 'feedback' }) {
