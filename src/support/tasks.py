@@ -67,6 +67,14 @@ def delete_expired_events_task() -> int:
 
 
 @shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
+def trim_webhook_events_task() -> tuple[int, int]:
+    """Очистить тела обработанных вебхуков и удалить отклонённые старше срока (#81)."""
+    from support.webhooks.cleanup import trim_events
+
+    return trim_events(timezone.now())
+
+
+@shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
 def update_company_stages_task() -> int | None:
     """Пересчитать даты этапов компаний с новыми событиями (ADR-0012)."""
     from support.funnel.stages import update_stages
