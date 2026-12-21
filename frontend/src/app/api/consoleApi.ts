@@ -54,6 +54,8 @@ import type {
   DealCard,
   DealCompanySummary,
   DealTask,
+  DealAnalytics,
+  AnalyticsQuery,
   MyDealTask,
   DealChanges,
   DealContact,
@@ -562,6 +564,16 @@ export const consoleApi = createApi({
       ),
       providesTags: ['DealTasks'],
     }),
+    getDealAnalytics: build.query<DealAnalytics, AnalyticsQuery>({
+      queryFn: endpoint(
+        (backend, query) => backend.getDealAnalytics(query),
+        ({ pipeline, period, date }) => ({
+          url: 'deals/analytics/',
+          params: { pipeline, period, ...(date ? { date } : {}) },
+        }),
+      ),
+      providesTags: ['Deal'],
+    }),
     getMyDealTasks: build.query<MyDealTask[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getMyDealTasks(),
@@ -838,6 +850,7 @@ export const {
   useGetDealOwnersQuery,
   useGetDealTasksQuery,
   useGetMyDealTasksQuery,
+  useGetDealAnalyticsQuery,
   useAddDealTaskMutation,
   useSetDealTaskDoneMutation,
   useLazyGetDealCompanyMatchQuery,

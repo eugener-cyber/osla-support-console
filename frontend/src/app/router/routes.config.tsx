@@ -13,6 +13,7 @@ import { FeedbackPage } from '../../pages/feedback/FeedbackPage';
 import { KbArticlePage } from '../../pages/kb/KbArticlePage';
 import { KbPage } from '../../pages/kb/KbPage';
 import { DealPage } from '../../pages/sales/DealPage';
+import { AnalyticsPage } from '../../pages/sales/AnalyticsPage';
 import { MyTasksPage } from '../../pages/sales/MyTasksPage';
 import { NewDealPage } from '../../pages/sales/NewDealPage';
 import { SalesPage } from '../../pages/sales/SalesPage';
@@ -130,6 +131,14 @@ export const routes: RouteObject[] = [
         element: (
           <RoleGate section="sales">
             <NewDealPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'sales/analytics',
+        element: (
+          <RoleGate section="sales">
+            <AnalyticsPage />
           </RoleGate>
         ),
       },

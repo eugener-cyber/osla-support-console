@@ -161,6 +161,57 @@ export function dueLabel(dueDate: string): string {
 }
 
 /** Сводка связанной компании: ровно эти поля, без ленты действий и пользователей (ADR-0018). */
+export const PERIODS = ['week', 'month', 'quarter'] as const;
+export type Period = (typeof PERIODS)[number];
+export const PERIOD_LABELS: Record<Period, string> = {
+  week: 'Неделя',
+  month: 'Месяц',
+  quarter: 'Квартал',
+};
+
+export interface AnalyticsQuery {
+  pipeline: Pipeline;
+  period: Period;
+  /** Любой день периода, «2026-12-16»; без него — текущий период по Москве. */
+  date?: string;
+}
+
+/** Аналитика продаж по когорте сделок, созданных за период; null — выборка пуста («—»). */
+export interface DealAnalytics {
+  period: { start: string; end: string };
+  total: {
+    deals: number;
+    won: number;
+    wonAmount: string;
+    conversion: number | null;
+    medianCycleDays: number | null;
+  };
+  stages: {
+    stage: string;
+    entered: number;
+    advanced: number;
+    lost: number;
+    conversion: number | null;
+    medianDays: number | null;
+    open: number;
+  }[];
+  lossReasons: { reason: string; count: number }[];
+  managers: {
+    id: string;
+    name: string;
+    deals: number;
+    won: number;
+    lost: number;
+    open: number;
+    stale: number;
+  }[];
+}
+
+/** «—» вместо пустого значения; проценты и дни — с одним знаком. */
+export function metric(value: number | null, unit = ''): string {
+  return value === null ? '—' : `${value.toLocaleString('ru-RU')}${unit}`;
+}
+
 export interface DealCompanySummary {
   id: string;
   name: string;

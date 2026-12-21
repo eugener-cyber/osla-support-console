@@ -206,6 +206,7 @@ export function SalesPage() {
           Новая сделка
         </Link>
         <Link to="/sales/tasks">Мои задачи</Link>
+        <Link to="/sales/analytics">Аналитика</Link>
       </div>
       <p className={list.sub}>
         Открытых: {open}
