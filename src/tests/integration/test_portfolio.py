@@ -112,6 +112,7 @@ def test_new_company_without_events_is_on_space_ready(lead: APIClient) -> None:
         "id": "-", "name": "Новая", "inn": "7701000001", "stage": 2, "daysOnStage": 0,
         "signal": "ok", "signalHint": "Пространство готово: в пределах порога",
         "actions7d": 0, "openTickets": 0, "hasBlockingTicket": False, "lastContact": None,
+        "onSubstitution": False,
     }  # fmt: skip
 
 

@@ -13,6 +13,8 @@ import {
   type Signal,
   STAGES,
   type StageIndex,
+  needsAttention,
+  type PortfolioRow,
 } from '../../entities/company/model';
 import { SignalBadge } from '../../entities/company/SignalBadge';
 import { date } from '../../shared/lib/format';
@@ -44,23 +46,66 @@ function OpenApplications() {
   );
 }
 
+const PORTFOLIO_VIEWS = ['all', 'attention', 'substitution'] as const;
+type PortfolioView = (typeof PORTFOLIO_VIEWS)[number];
+
+const VIEW_LABELS: Record<PortfolioView, string> = {
+  all: 'Все',
+  attention: 'Требуют внимания',
+  substitution: 'На замещении',
+};
+
+const VIEW_TEST: Record<PortfolioView, (row: PortfolioRow) => boolean> = {
+  all: () => true,
+  attention: needsAttention,
+  substitution: (row) => row.onSubstitution,
+};
+
 export function PortfolioPage() {
   const { data: me } = useGetMeQuery(undefined);
   const withApplications = me?.role === 'operator' || me?.role === 'lead';
   const [signal, setSignal] = useState<Signal>();
   const [stage, setStage] = useState<StageIndex>();
   const [query, setQuery] = useState('');
-  const { data, error, isFetching, isLoading, isError } = useGetPortfolioQuery({
+  const [view, setView] = useState<PortfolioView>('all');
+  const {
+    data: all,
+    error,
+    isFetching,
+    isLoading,
+    isError,
+  } = useGetPortfolioQuery({
     signal,
     stage,
     query,
   });
+  // Быстрые отборы (#180) — на клиенте: портфель приходит целиком, без страниц.
+  const counts = {
+    all: all?.length ?? 0,
+    attention: all?.filter(needsAttention).length ?? 0,
+    substitution: all?.filter((row) => row.onSubstitution).length ?? 0,
+  };
+  const data = all?.filter(VIEW_TEST[view]);
 
   return (
     <>
       <h1>Портфель</h1>
       {withApplications && <OpenApplications />}
       <h2>Компании</h2>
+      <div className={styles.views} role="group" aria-label="Быстрый отбор">
+        {PORTFOLIO_VIEWS.map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={view === value}
+            onClick={() => {
+              setView(value);
+            }}
+          >
+            {VIEW_LABELS[value]} ({counts[value]})
+          </button>
+        ))}
+      </div>
       <div className={styles.filters}>
         <label>
           Сигнал{' '}

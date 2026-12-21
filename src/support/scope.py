@@ -59,6 +59,25 @@ def scope_for(staff: object, now: datetime) -> Scope:
     return visible_companies(record, now, assignments, substitutions, escalations)
 
 
+def substituting_companies(staff: object, now: datetime) -> frozenset[UUID]:
+    """Компании, которые сотрудник видит только потому, что сейчас замещает их аккаунт-менеджера
+    (#180, отбор «На замещении»). У компании один аккаунт-менеджер, поэтому свои сюда не
+    попадают. Те же замещения и закрепления, что в ``scope_for``."""
+    if not isinstance(staff, StaffMember):
+        return frozenset()
+    absent = [
+        s.absent_id
+        for s in Substitution.objects.live().filter(_active(now, open_end=False), substitute=staff)
+    ]
+    if not absent:
+        return frozenset()
+    return frozenset(
+        CompanyAssignment.objects.filter(
+            _active(now, open_end=True), operator__in=absent
+        ).values_list("company_id", flat=True)
+    )
+
+
 def application_filter(staff: object, now: datetime) -> Q | None:
     """Какие заявки видит сотрудник (ADR-0015); ``None`` — никакие.
 

@@ -14,6 +14,7 @@ export const COMPANIES: readonly PortfolioRow[] = [
     openTickets: 1,
     hasBlockingTicket: true,
     lastContact: '2026-12-14T11:20:00+03:00',
+    onSubstitution: false,
   },
   {
     id: 'c2',
@@ -27,6 +28,7 @@ export const COMPANIES: readonly PortfolioRow[] = [
     openTickets: 0,
     hasBlockingTicket: false,
     lastContact: null,
+    onSubstitution: false,
   },
   {
     id: 'c3',
@@ -40,6 +42,7 @@ export const COMPANIES: readonly PortfolioRow[] = [
     openTickets: 2,
     hasBlockingTicket: false,
     lastContact: '2026-12-11T15:00:00+03:00',
+    onSubstitution: false,
   },
   {
     id: 'c4',
@@ -53,6 +56,7 @@ export const COMPANIES: readonly PortfolioRow[] = [
     openTickets: 0,
     hasBlockingTicket: false,
     lastContact: '2026-12-03T10:00:00+03:00',
+    onSubstitution: false,
   },
   {
     id: 'c5',
@@ -66,6 +70,7 @@ export const COMPANIES: readonly PortfolioRow[] = [
     openTickets: 0,
     hasBlockingTicket: false,
     lastContact: null,
+    onSubstitution: true,
   },
   {
     id: 'c6',
@@ -79,6 +84,7 @@ export const COMPANIES: readonly PortfolioRow[] = [
     openTickets: 1,
     hasBlockingTicket: true,
     lastContact: '2026-12-08T16:30:00+03:00',
+    onSubstitution: false,
   },
   {
     id: 'c7',
@@ -92,6 +98,7 @@ export const COMPANIES: readonly PortfolioRow[] = [
     openTickets: 0,
     hasBlockingTicket: false,
     lastContact: null,
+    onSubstitution: false,
   },
   {
     id: 'c8',
@@ -105,5 +112,6 @@ export const COMPANIES: readonly PortfolioRow[] = [
     openTickets: 0,
     hasBlockingTicket: false,
     lastContact: '2026-11-25T12:00:00+03:00',
+    onSubstitution: false,
   },
 ];

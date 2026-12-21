@@ -42,7 +42,7 @@ from support.models import (
     Ticket,
     TicketMessage,
 )
-from support.scope import application_filter, scope_for
+from support.scope import application_filter, scope_for, substituting_companies
 from support.services.events import EventType, StepStatus
 from support.services.funnel import CompanySignal, Signal, Stage, portfolio_sort_key
 from support.services.tickets import TicketStatus, TicketType
@@ -174,6 +174,9 @@ class PortfolioRowSerializer(serializers.Serializer[Any]):
     openTickets = serializers.IntegerField()
     hasBlockingTicket = serializers.BooleanField()
     lastContact = serializers.DateTimeField(allow_null=True)
+    onSubstitution = serializers.BooleanField(
+        help_text="Компания видна, потому что вы замещаете её аккаунт-менеджера"
+    )
 
 
 class PortfolioView(APIView):
@@ -202,6 +205,9 @@ class PortfolioView(APIView):
             and (stage is None or row["stage"] == stage)
         ]  # fmt: skip
         rows.sort(key=lambda row: (row["_sort"], row["name"]))
+        substituting = substituting_companies(request.user, now)
+        for row in rows:
+            row["onSubstitution"] = UUID(row["id"]) in substituting
         with acting_as(request.user):
             record(
                 AuditAction.PORTFOLIO_VIEWED,
