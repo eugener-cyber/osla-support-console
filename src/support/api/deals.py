@@ -454,7 +454,12 @@ class DealTasksView(DealView):
                    responses=OpenApiResponse(description="id, dealId, text, dueDate, doneAt"))  # fmt: skip
     def get(self, request: Request, deal_id: UUID) -> Response:
         deal = _rules(lambda: Deal.objects.get(pk=deal_id))
-        return Response([_task(task) for task in deal.tasks.all()])
+        rows = [_task(task) for task in deal.tasks.all()]
+        # В тексте задачи может быть что угодно: показ пишется в журнал, как карточка.
+        with acting_as(self.staff()):
+            record(AuditAction.DEAL_VIEWED, object_type="support.deal", object_id=str(deal.pk),
+                   details={"part": "tasks", "count": len(rows)})  # fmt: skip
+        return Response(rows)
 
     @extend_schema(operation_id="deals_task_add", summary="Новая задача", tags=["crm"],
                    request=NewTaskSerializer,
@@ -499,11 +504,15 @@ class MyDealTasksView(DealView):
                    responses=OpenApiResponse(description="Задачи с номером и названием сделки"))  # fmt: skip
     def get(self, request: Request) -> Response:
         tasks = open_tasks().filter(deal__owner=self.staff()).select_related("deal")
-        return Response([
+        rows = [
             _task(task) | {"deal": {"number": task.deal.number, "title": task.deal.title,
                                     "pipeline": task.deal.pipeline, "stage": task.deal.stage}}
             for task in tasks.order_by("due_date", "created_at")
-        ])  # fmt: skip
+        ]  # fmt: skip
+        with acting_as(self.staff()):
+            record(AuditAction.DEALS_VIEWED, object_type="support.deal",
+                   details={"view": "tasks", "count": len(rows)})  # fmt: skip
+        return Response(rows)
 
 
 class AnalyticsQuery(serializers.Serializer[dict[str, Any]]):

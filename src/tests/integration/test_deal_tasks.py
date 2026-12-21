@@ -246,6 +246,9 @@ def test_api_tasks_of_a_deal_and_my_tasks(mocker: MockerFixture) -> None:
     done_url = f"/api/v1/deals/tasks/{created.json()['id']}/done/"
     assert api.post(done_url, {"done": True}, format="json").json()["doneAt"] is not None
     assert api.get("/api/v1/deals/tasks/").json() == []
+    seen = AuditEntry.objects.filter(action__in=["deal_viewed", "deals_viewed"])
+    assert {"part": "tasks", "count": 1} in [e.details for e in seen]
+    assert {"view": "tasks", "count": 0} in [e.details for e in seen]
     assert api.post(done_url, {}, format="json").status_code == 400
     assert (
         api.post(f"/api/v1/deals/tasks/{uuid4()}/done/", {"done": True}, format="json").status_code
