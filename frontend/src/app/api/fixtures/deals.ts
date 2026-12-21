@@ -17,6 +17,7 @@ import {
   type DealTask,
   type AnalyticsQuery,
   type DealAnalytics,
+  type Period,
   type MyDealTask,
   moscowToday,
 } from '../../../entities/deal/model';
@@ -677,6 +678,13 @@ export function setDealTaskDone({
  * Аналитика в имитации — приблизительная, по снимку сделок воронки без учёта периода: истории
  * переходов здесь нет. Сервер считает по истории (ADR-0018); имитация нужна для вида страницы.
  */
+/** Границы периода в имитации — периоды, в которые попадает 16.12.2026. */
+const PERIOD_DEMO: Record<Period, DealAnalytics['period']> = {
+  week: { start: '2026-12-14', end: '2026-12-20' },
+  month: { start: '2026-12-01', end: '2026-12-31' },
+  quarter: { start: '2026-10-01', end: '2026-12-31' },
+};
+
 export function getDealAnalytics({ pipeline, period }: AnalyticsQuery): DealAnalytics {
   const cohort = deals.filter((deal) => deal.pipeline === pipeline);
   const keys = STAGES[pipeline].map(([key]) => key).filter((key) => !FINAL_STAGES.includes(key));
@@ -709,10 +717,7 @@ export function getDealAnalytics({ pipeline, period }: AnalyticsQuery): DealAnal
     managers.set(deal.owner.id, row);
   }
   return {
-    period: {
-      start: period === 'week' ? '2026-12-14' : '2026-12-01',
-      end: period === 'week' ? '2026-12-20' : '2026-12-31',
-    },
+    period: PERIOD_DEMO[period],
     total: {
       deals: cohort.length,
       won: won.length,

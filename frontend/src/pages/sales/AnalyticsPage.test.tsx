@@ -51,5 +51,6 @@ describe('аналитика продаж (#193)', () => {
   it('имитация: вошедших в стадию не меньше, чем открытых в ней', () => {
     const result = getDealAnalytics({ pipeline: 'sales', period: 'quarter' });
     expect(result.stages.every((row) => row.entered >= row.open)).toBe(true);
+    expect(result.period).toEqual({ start: '2026-10-01', end: '2026-12-31' });
   });
 });
