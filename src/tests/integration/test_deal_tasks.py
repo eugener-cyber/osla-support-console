@@ -17,6 +17,7 @@ from rest_framework.test import APIClient
 
 from support import staff_admin
 from support.api.deals import _today
+from support.audit import SYSTEM, acting_as
 from support.deals import (
     NewDeal,
     add_task,
@@ -186,6 +187,12 @@ def test_no_letter_when_off_done_closed_or_blocked(fake: Fake) -> None:
     notices.send_deal_task_reminder(str(owned.pk), "due")
     move(sales, first.id, "won")
     notices.send_deal_task_reminder(str(item.pk), "due")
+    third = staff()
+    moved = task(third, deal(third))
+    third.role = StaffRole.OPERATOR
+    with acting_as(SYSTEM):
+        third.save()
+    notices.send_deal_task_reminder(str(moved.pk), "due")
     assert fake.requests == []
 
 
