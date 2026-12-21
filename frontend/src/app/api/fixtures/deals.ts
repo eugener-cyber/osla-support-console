@@ -1,7 +1,16 @@
 // Сделки в имитации сервера: те же правила, что в support/api/deals.py (#193, ADR-0018).
 // Компании и люди придуманные.
-import { type DealItem, type DealOwner, type DealsQuery } from '../../../entities/deal/model';
-import { ForbiddenError } from './errors';
+import {
+  type DealCard,
+  type DealContact,
+  type DealEvent,
+  type DealItem,
+  type DealOwner,
+  type DealsQuery,
+  type NewDeal,
+  validInn,
+} from '../../../entities/deal/model';
+import { ForbiddenError, ValidationError } from './errors';
 import { moduleState } from './modules';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
@@ -10,6 +19,11 @@ interface StoredDeal extends Omit<DealItem, 'phone' | 'email'> {
   contactPhone: string;
   contactEmail: string;
   source: string;
+  utm: string;
+  lossReason: string | null;
+  lossText: string;
+  anonymized: boolean;
+  events: DealEvent[];
 }
 
 const OWNERS: DealOwner[] = [
@@ -30,6 +44,11 @@ function seed(): StoredDeal[] {
     contactPhone: '',
     contactEmail: '',
     source: 'Форма сайта',
+    utm: '',
+    lossReason: null,
+    lossText: '',
+    anonymized: false,
+    events: [],
     closedAt: null,
     company: null,
   };
@@ -143,11 +162,11 @@ function maskPhone(phone: string): string {
 }
 
 function maskEmail(email: string): string {
-  const [name = '', domain = ''] = email.split('@');
-  if (email === '') {
-    return '';
+  const at = email.indexOf('@');
+  if (at < 0) {
+    return email === '' ? '' : '***';
   }
-  return name !== '' && domain !== '' ? `${name.slice(0, 1)}***@${domain}` : '***';
+  return `${email.slice(0, Math.min(at, 1))}***@${email.slice(at + 1)}`;
 }
 
 function phoneDigits(value: string): string {
@@ -198,4 +217,112 @@ export function getDeals(query: DealsQuery): DealItem[] | null {
     .filter((deal) => text === '' || matches(deal, text))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map(item);
+}
+
+export function getDealOwners(): Omit<DealOwner, 'active'>[] | null {
+  if (me() === null) {
+    return null;
+  }
+  return OWNERS.map(({ id, fullName }) => ({ id, fullName }));
+}
+
+function card(deal: StoredDeal): DealCard {
+  return {
+    ...item(deal),
+    contactName: deal.contactName,
+    source: deal.source,
+    utm: deal.utm,
+    lossReason: deal.lossReason,
+    lossText: deal.lossText,
+    anonymized: deal.anonymized,
+    events: deal.events,
+  };
+}
+
+/** Сделка для чтения или правки; null — модуль выключен или сделки нет (404). */
+function found(id: string): { deal: StoredDeal; current: DealOwner } | null {
+  const current = me();
+  const deal = deals.find((item) => item.id === id);
+  if (current === null || deal === undefined) {
+    return null;
+  }
+  return { deal, current };
+}
+
+export function getDeal(id: string): DealCard | null {
+  const hit = found(id);
+  return hit && card(hit.deal);
+}
+
+/** Контакт полностью: на сервере каждый такой запрос пишется в журнал. */
+export function getDealContact(id: string): DealContact | null {
+  const hit = found(id);
+  if (hit === null) {
+    return null;
+  }
+  const { contactName, contactPhone, contactEmail } = hit.deal;
+  return { contactName, contactPhone, contactEmail };
+}
+
+/** Руководитель — любую сделку кому угодно; менеджер продаж — себе или свою другому. */
+function mayAssign(current: DealOwner, ownerNow: string | null, ownerId: string): void {
+  if (operatorLevel() === 'lead' || ownerId === current.id || ownerNow === current.id) {
+    return;
+  }
+  throw new ForbiddenError('Поручить чужую сделку другому может руководитель');
+}
+
+function liveOwner(ownerId: string): DealOwner {
+  const next = OWNERS.find((item) => item.id === ownerId);
+  if (next === undefined) {
+    throw new ValidationError('Ответственный — действующий менеджер продаж или руководитель');
+  }
+  return next;
+}
+
+export function createDeal(draft: NewDeal): DealCard | null {
+  const current = me();
+  if (current === null) {
+    return null;
+  }
+  if (draft.title.trim() === '') {
+    throw new ValidationError('Нужно название сделки');
+  }
+  if (draft.inn !== '' && !validInn(draft.inn)) {
+    throw new ValidationError('ИНН — 10 или 12 цифр');
+  }
+  const next = liveOwner(draft.ownerId ?? current.id);
+  mayAssign(current, null, next.id);
+  const createdAt = new Date().toISOString();
+  const deal: StoredDeal = {
+    id: `d${String(deals.length + 1)}`,
+    number: 101 + deals.length,
+    pipeline: draft.pipeline,
+    stage: 'new',
+    title: draft.title.trim(),
+    inn: draft.inn,
+    amount: draft.amount === '' ? null : Number(draft.amount).toFixed(2),
+    contactName: draft.contactName.trim(),
+    contactPhone: draft.contactPhone.trim(),
+    contactEmail: draft.contactEmail.trim(),
+    source: draft.source.trim(),
+    utm: '',
+    lossReason: null,
+    lossText: '',
+    anonymized: false,
+    events: [
+      {
+        kind: 'created',
+        at: createdAt,
+        details: { pipeline: draft.pipeline, owner: next.id },
+        staff: current.fullName,
+      },
+    ],
+    owner: next,
+    closedAt: null,
+    createdAt,
+    company: null,
+  };
+  deals = [deal, ...deals];
+  return card(deal);
 }
