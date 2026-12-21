@@ -120,6 +120,9 @@ async function call<T>(
       if (error instanceof backend.ForbiddenError) {
         return { error: { status: 403, message: error.message } };
       }
+      if (error instanceof backend.ConflictError) {
+        return { error: { status: 409, message: error.message } };
+      }
       throw error;
     }
   } catch (error) {

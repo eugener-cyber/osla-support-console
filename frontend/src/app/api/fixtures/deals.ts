@@ -16,7 +16,7 @@ import {
   type DealCompanySummary,
 } from '../../../entities/deal/model';
 import { COMPANIES } from './companies';
-import { ForbiddenError, ValidationError } from './errors';
+import { ConflictError, ForbiddenError, ValidationError } from './errors';
 import { moduleState } from './modules';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
@@ -253,7 +253,7 @@ function found(id: string, open = false): { deal: StoredDeal; current: DealOwner
     return null;
   }
   if (open && FINAL_STAGES.includes(deal.stage)) {
-    throw new ValidationError('Сделка закрыта');
+    throw new ConflictError('Сделка закрыта');
   }
   return { deal, current };
 }
