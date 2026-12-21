@@ -2,7 +2,7 @@ POETRY ?= poetry
 # Переменные из cfg/test.env для тестов и локального запуска (заглушки, не секреты).
 WITH_TEST_ENV = set -a && . cfg/test.env && set +a &&
 
-.PHONY: install lint typecheck test docs check services run migrate worker image-check stand-env stand-up stand-down stand-logs e2e
+.PHONY: install lint typecheck test docs check services run migrate worker image-check frontend-image-check stand-env stand-up stand-down stand-logs e2e
 
 install:
 	$(POETRY) install --no-root
@@ -40,6 +40,10 @@ worker:
 # Сборка и проверка образа Dockerfile.ci (docs/deploy.md); нужны `make services` и pypi.env.
 image-check:
 	scripts/image_check.sh
+
+# Образ интерфейса (#163): статика, защитные заголовки, прокси в API и закрытые маршруты.
+frontend-image-check:
+	scripts/frontend_image_check.sh
 
 # Внутренний тестовый стенд на заглушках ASU (docs/stand.md).
 stand-env:
