@@ -70,7 +70,7 @@ def every_method(api: APIClient, url: str) -> list[int]:
 
 
 def test_crm_routes_are_found() -> None:
-    assert len(crm_routes()) == 13
+    assert len(crm_routes()) == 14
 
 
 @pytest.mark.parametrize("role", list(StaffRole))

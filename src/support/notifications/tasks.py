@@ -38,6 +38,7 @@ from support.notifications.gateway import (
 )
 from support.services.applications import OPEN_STATUSES
 from support.services.deals import FINAL_STAGES
+from support.services.visibility import StaffRole
 
 logger = logging.getLogger(__name__)
 
@@ -200,7 +201,7 @@ def send_deal_task_reminder(task_id: str, kind: str) -> None:
     """Напоминание ответственному по сделке на его адрес в домене организации.
 
     Не шлём, если напоминания выключены, модуль CRM выключен, задачу выполнили, сделку
-    закрыли или ответственного заблокировали, пока письмо ждало очереди. В лог — только номер
+    закрыли, ответственного заблокировали или он ушёл из продаж, пока письмо ждало очереди. В лог — только номер
     сделки, id сотрудника и класс ошибки.
     """
     if not settings.DEAL_REMINDER_EMAIL_ENABLED or not module_enabled(ModuleKey.CRM):
@@ -209,7 +210,8 @@ def send_deal_task_reminder(task_id: str, kind: str) -> None:
     if task is None or task.done_at is not None or task.deal.stage in FINAL_STAGES:
         return
     owner = task.deal.owner
-    if owner.is_blocked:
+    # Ответственный мог уйти из продаж: письмо — только действующему sales или lead.
+    if owner.is_blocked or owner.role not in (StaffRole.SALES, StaffRole.LEAD):
         return
     title, text = deal_task_notice(task, kind, settings.CONSOLE_PUBLIC_URL)
     try:
