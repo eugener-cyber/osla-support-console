@@ -50,7 +50,14 @@ import type {
   Substitution,
 } from '../../entities/staffing/model';
 import type { ConsoleModule, ModuleKey, ModuleState } from '../../entities/modules/model';
-import type { DealItem, DealsQuery } from '../../entities/deal/model';
+import type {
+  DealCard,
+  DealChanges,
+  DealContact,
+  DealItem,
+  DealsQuery,
+  NewDeal,
+} from '../../entities/deal/model';
 import type { WorkHours, WorkHoursChange, WorkHoursNow } from '../../entities/workHours/model';
 import type {
   Ticket,
@@ -186,6 +193,7 @@ export const consoleApi = createApi({
     'Me',
     'Modules',
     'Deals',
+    'Deal',
   ],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
@@ -495,6 +503,70 @@ export const consoleApi = createApi({
       ),
       providesTags: ['Deals'],
     }),
+    getDeal: build.query<DealCard, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getDeal(id),
+        (id) => `deals/${id}/`,
+      ),
+      providesTags: (_result, _error, id) => [{ type: 'Deal', id }],
+    }),
+    // Каждый запрос контакта на сервере пишется в журнал: только по кнопке, без кеша.
+    getDealContact: build.query<DealContact, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getDealContact(id),
+        (id) => `deals/${id}/contact/`,
+      ),
+      keepUnusedDataFor: 0,
+    }),
+    getDealOwners: build.query<{ id: string; fullName: string }[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getDealOwners(),
+        () => 'deals/owners/',
+      ),
+    }),
+    createDeal: build.mutation<DealCard, NewDeal>({
+      queryFn: endpoint(
+        (backend, draft) => backend.createDeal(draft),
+        (draft) => ({
+          url: 'deals/',
+          method: 'POST',
+          body: withoutUndefined({ ...draft, amount: draft.amount === '' ? null : draft.amount }),
+        }),
+      ),
+      invalidatesTags: ['Deals'],
+    }),
+    updateDeal: build.mutation<DealCard, { id: string; changes: DealChanges }>({
+      queryFn: endpoint(
+        (backend, change) => backend.updateDeal(change),
+        ({ id, changes }) => ({ url: `deals/${id}/`, method: 'PATCH', body: changes }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => ['Deals', { type: 'Deal', id }],
+    }),
+    moveDeal: build.mutation<DealCard, { id: string; stage: string }>({
+      queryFn: endpoint(
+        (backend, move) => backend.moveDeal(move),
+        ({ id, stage }) => ({ url: `deals/${id}/stage/`, method: 'POST', body: { stage } }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => ['Deals', { type: 'Deal', id }],
+    }),
+    loseDeal: build.mutation<DealCard, { id: string; reason: string; text: string }>({
+      queryFn: endpoint(
+        (backend, loss) => backend.loseDeal(loss),
+        ({ id, reason, text }) => ({
+          url: `deals/${id}/lose/`,
+          method: 'POST',
+          body: { reason, text },
+        }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => ['Deals', { type: 'Deal', id }],
+    }),
+    reassignDeal: build.mutation<DealCard, { id: string; ownerId: string }>({
+      queryFn: endpoint(
+        (backend, change) => backend.reassignDeal(change),
+        ({ id, ownerId }) => ({ url: `deals/${id}/owner/`, method: 'POST', body: { ownerId } }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => ['Deals', { type: 'Deal', id }],
+    }),
     toggleModule: build.mutation<ConsoleModule, { key: ModuleKey; enabled: boolean }>({
       queryFn: endpoint(
         (backend, change) => backend.toggleModule(change),
@@ -685,6 +757,14 @@ export const {
   useEndSubstitutionMutation,
   useGetModulesQuery,
   useGetDealsQuery,
+  useGetDealQuery,
+  useLazyGetDealContactQuery,
+  useGetDealOwnersQuery,
+  useCreateDealMutation,
+  useUpdateDealMutation,
+  useMoveDealMutation,
+  useLoseDealMutation,
+  useReassignDealMutation,
   useGetWorkHoursQuery,
   useToggleModuleMutation,
   useGetWorkHoursNowQuery,

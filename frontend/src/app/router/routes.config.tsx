@@ -12,6 +12,8 @@ import { FeedbackCardPage } from '../../pages/feedback/FeedbackCardPage';
 import { FeedbackPage } from '../../pages/feedback/FeedbackPage';
 import { KbArticlePage } from '../../pages/kb/KbArticlePage';
 import { KbPage } from '../../pages/kb/KbPage';
+import { DealPage } from '../../pages/sales/DealPage';
+import { NewDealPage } from '../../pages/sales/NewDealPage';
 import { SalesPage } from '../../pages/sales/SalesPage';
 import { NotFoundPage } from '../../pages/not-found/NotFoundPage';
 import { PortfolioPage } from '../../pages/portfolio/PortfolioPage';
@@ -119,6 +121,22 @@ export const routes: RouteObject[] = [
         element: (
           <RoleGate section="sales">
             <SalesPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'sales/new',
+        element: (
+          <RoleGate section="sales">
+            <NewDealPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'sales/deals/:dealId',
+        element: (
+          <RoleGate section="sales">
+            <DealPage />
           </RoleGate>
         ),
       },

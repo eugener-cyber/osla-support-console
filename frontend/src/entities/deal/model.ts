@@ -83,3 +83,110 @@ export function formatAmount(amount: string | null): string {
   const value = Number(amount);
   return `${value.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ₽`;
 }
+
+export interface NewDeal {
+  pipeline: Pipeline;
+  title: string;
+  inn: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
+  amount: string;
+  source: string;
+  ownerId?: string;
+}
+
+export function validInn(value: string): boolean {
+  return /^(\d{10}|\d{12})$/.test(value);
+}
+
+export const LOSS_REASONS: readonly (readonly [string, string])[] = [
+  ['product', 'Продукт'],
+  ['ux', 'Удобство (UX)'],
+  ['technical', 'Техническая'],
+  ['commercial', 'Коммерческая (цена, условия)'],
+  ['organizational', 'Организационная'],
+  ['migration', 'Миграция'],
+  ['timing', 'Сроки'],
+  ['trust', 'Доверие'],
+  ['verification', 'Не прошла проверку'],
+  ['no_need', 'Нет потребности'],
+  ['duplicate', 'Дубль'],
+  ['unknown', 'Не установлена'],
+];
+
+/** Запись истории: только вид, стадии, имена полей и id — без контакта (ADR-0018). */
+export interface DealEvent {
+  kind: 'created' | 'stage' | 'owner' | 'fields' | 'lost' | 'anonymized' | 'company';
+  at: string;
+  details: Record<string, string | string[]>;
+  staff: string | null;
+}
+
+/** Карточка: имя контакта полностью, телефон и почта — маской, как в списке. */
+export interface DealCard extends DealItem {
+  contactName: string;
+  source: string;
+  utm: string;
+  lossReason: string | null;
+  lossText: string;
+  anonymized: boolean;
+  events: DealEvent[];
+}
+
+export interface DealContact {
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
+}
+
+/** Поля правки: имена — как в API. */
+export type DealChanges = Partial<
+  Pick<NewDeal, 'title' | 'inn' | 'contactName' | 'contactPhone' | 'contactEmail' | 'source'> & {
+    amount: string | null;
+    utm: string;
+  }
+>;
+
+const FIELD_LABELS: Record<string, string> = {
+  title: 'название',
+  inn: 'ИНН',
+  contact_name: 'контакт',
+  contact_phone: 'телефон',
+  contact_email: 'почта',
+  amount: 'сумма',
+  source: 'источник',
+  utm: 'UTM',
+};
+
+export function lossLabel(reason: string): string {
+  return LOSS_REASONS.find(([key]) => key === reason)?.[1] ?? reason;
+}
+
+function detail(event: DealEvent, name: string): string {
+  const value = event.details[name];
+  return typeof value === 'string' ? value : '';
+}
+
+/** Текст записи истории для карточки. */
+export function eventText(pipeline: Pipeline, event: DealEvent): string {
+  switch (event.kind) {
+    case 'created':
+      return 'Сделка создана';
+    case 'stage':
+      return `${stageLabel(pipeline, detail(event, 'from'))} → ${stageLabel(pipeline, detail(event, 'to'))}`;
+    case 'owner':
+      return 'Сменился ответственный';
+    case 'fields': {
+      const fields = event.details.fields;
+      const names = Array.isArray(fields) ? fields : [];
+      return `Изменены поля: ${names.map((name) => FIELD_LABELS[name] ?? name).join(', ')}`;
+    }
+    case 'lost':
+      return `Закрыта отказом: ${lossLabel(detail(event, 'reason'))}`;
+    case 'anonymized':
+      return 'Контакт и пояснение стёрты по сроку хранения';
+    case 'company':
+      return detail(event, 'to') === '' ? 'Связь с компанией снята' : 'Связана с компанией';
+  }
+}

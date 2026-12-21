@@ -75,7 +75,17 @@ export {
 export { changeWorkHours, getWorkHours, getWorkHoursNow } from './workHours';
 export { getKbArticle, getKbArticles } from './kb';
 export { getModules, toggleModule } from './modules';
-export { getDeals } from './deals';
+export {
+  createDeal,
+  getDeal,
+  getDealContact,
+  getDealOwners,
+  getDeals,
+  loseDeal,
+  moveDeal,
+  reassignDeal,
+  updateDeal,
+} from './deals';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.

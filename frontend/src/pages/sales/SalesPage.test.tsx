@@ -49,9 +49,8 @@ describe('доска сделок (#193)', () => {
     const user = userEvent.setup();
     renderAt('sales', '/sales');
     await user.click(await screen.findByRole('button', { name: 'Управляемые продажи' }));
-    expect(
-      await within(screen.getByRole('region', { name: 'Демо / пилот' })).findByText('ДСК «Восток»'),
-    ).toBeInTheDocument();
+    const demo = await screen.findByRole('region', { name: 'Демо / пилот' });
+    expect(within(demo).getByText('ДСК «Восток»')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Мои сделки' }));
     const table = await screen.findByRole('table');
     expect(within(table).getAllByRole('row')).toHaveLength(3);
@@ -76,23 +75,24 @@ describe('доска сделок (#193)', () => {
 
   it('поиск: название по части, телефон только целиком', async () => {
     const user = userEvent.setup();
-    const router = renderAt('sales', '/sales');
+    renderAt('sales', '/sales');
     const search = await screen.findByRole('searchbox', { name: 'Поиск' });
+    // Одной проверкой «есть одна и нет другой»: так ждём именно ответа на новый поиск.
+    async function only(shown: string, hidden: string) {
+      await waitFor(() => {
+        expect(screen.getByText(shown)).toBeInTheDocument();
+        expect(screen.queryByText(hidden)).toBeNull();
+      });
+    }
     await user.type(search, 'северн');
-    await waitFor(() => {
-      expect(router.state.location.search).toContain('query=');
-    });
-    await waitFor(() => {
-      expect(screen.queryByText('СтройМонтаж-Север')).toBeNull();
-    });
-    expect(screen.getByText('ООО «Северный проект»')).toBeInTheDocument();
+    await only('ООО «Северный проект»', 'СтройМонтаж-Север');
     await user.clear(search);
     await user.type(search, '8 911 482-30-17');
-    expect(await screen.findByText('СтройМонтаж-Север')).toBeInTheDocument();
+    await only('СтройМонтаж-Север', 'ООО «Северный проект»');
     await user.clear(search);
     await user.type(search, '482-30');
     await waitFor(() => {
-      expect(screen.queryByText('СтройМонтаж-Север')).toBeNull();
+      expect(screen.getAllByText('Нет сделок')).toHaveLength(8);
     });
   });
 });

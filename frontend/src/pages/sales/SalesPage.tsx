@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { useGetDealsQuery, useGetMeQuery } from '../../app/api/consoleApi';
 import {
@@ -46,7 +46,9 @@ function queryFor(view: View, query: string): DealsQuery {
 function DealCard({ deal }: { deal: DealItem }) {
   return (
     <article className={styles.card} aria-label={`Сделка D-${String(deal.number)}`}>
-      <b>{deal.title}</b>
+      <Link to={`/sales/deals/${deal.id}`}>
+        <b>{deal.title}</b>
+      </Link>
       <span>{formatAmount(deal.amount)}</span>
       <span className={styles.meta}>
         <span>{deal.phone || 'без телефона'}</span>
@@ -97,7 +99,7 @@ function Table({ deals }: { deals: DealItem[] }) {
         {deals.map((deal) => (
           <tr key={deal.id}>
             <td>
-              {deal.title}
+              <Link to={`/sales/deals/${deal.id}`}>{deal.title}</Link>
               <div className={list.sub}>
                 D-{deal.number} · {deal.company ? 'связана с компанией' : 'не привязана'}
               </div>
@@ -124,7 +126,13 @@ export function SalesPage() {
   const query = params.get('query') ?? '';
   const [typed, setTyped] = useState(query);
   const { data: me } = useGetMeQuery(undefined);
-  const { data, isLoading, isError, isFetching } = useGetDealsQuery(queryFor(view, query));
+  // currentData, а не data: при смене вида не показывать сделки прежнего вида под новым.
+  const {
+    currentData: data,
+    isLoading,
+    isError,
+    isFetching,
+  } = useGetDealsQuery(queryFor(view, query));
   const views: View[] = [
     ...PIPELINES,
     'mine',
@@ -194,13 +202,16 @@ export function SalesPage() {
             }}
           />
         </label>
+        <Link to={`/sales/new?pipeline=${isPipeline(view) ? view : 'workspace'}`}>
+          Новая сделка
+        </Link>
       </div>
       <p className={list.sub}>
         Открытых: {open}
         {closed > 0 && ` · + ${String(closed)} закрыто`}. Почта и телефон ищутся только целиком; на
         доске телефон скрыт.
       </p>
-      {isLoading && <p role="status">Загрузка…</p>}
+      {(isLoading || (data === undefined && isFetching)) && <p role="status">Загрузка…</p>}
       {isError && <p role="alert">Не удалось загрузить сделки.</p>}
       {data && isPipeline(view) && <Board pipeline={view} deals={data} />}
       {data && !isPipeline(view) && data.length > 0 && <Table deals={data} />}
@@ -209,7 +220,7 @@ export function SalesPage() {
           {view === 'mine' ? 'За вами нет сделок.' : 'Все сделки при действующих ответственных.'}
         </p>
       )}
-      {isFetching && !isLoading && <p role="status">Обновление…</p>}
+      {isFetching && data !== undefined && <p role="status">Обновление…</p>}
     </>
   );
 }
