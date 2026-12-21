@@ -41,6 +41,13 @@ export interface PortfolioRow {
   openTickets: number;
   hasBlockingTicket: boolean;
   lastContact: string | null;
+  /** Видна, потому что сотрудник замещает её аккаунт-менеджера (#180). */
+  onSubstitution: boolean;
+}
+
+/** Требует внимания: тот же признак, что поднимает компанию вверх портфеля (#180). */
+export function needsAttention(row: Pick<PortfolioRow, 'signal' | 'hasBlockingTicket'>): boolean {
+  return row.hasBlockingTicket || (row.signal !== null && row.signal !== 'ok');
 }
 
 export type Platform = 'web' | 'mobile';
