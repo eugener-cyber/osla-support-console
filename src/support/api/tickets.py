@@ -25,8 +25,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support import tickets
+from support.api.kb import KbListItemSerializer
 from support.api.permissions import IsLead
 from support.audit import acting_as, record
+from support.kb_suggest import suggest
 from support.models import AuditAction, StaffMember, Ticket, TicketMessage
 from support.notifications.tasks import Kind, notify_after_commit
 from support.queue import hide_old_final, queue_order
@@ -412,3 +414,23 @@ class TicketAssigneesView(APIView):
             role__in=[StaffRole.OPERATOR, StaffRole.ENGINEER, StaffRole.LEAD],
         ).order_by("full_name", "id")
         return Response(AssigneeSerializer(staff, many=True).data)  # type: ignore[arg-type]
+
+
+class TicketKbSuggestionsView(APIView):
+    """GET /api/v1/tickets/<id>/kb-suggestions/ — статьи базы знаний по теме обращения (#196).
+
+    Видимость — как у карточки (404 на чужое). Не журналируется: просмотр обращения записан
+    карточкой, а чтение статей не журналируется (ADR-0017). В ответе только поля статей.
+    """
+
+    @extend_schema(
+        operation_id="ticket_kb_suggestions",
+        summary="Статьи базы знаний по теме обращения",
+        tags=["kb"],
+        responses=KbListItemSerializer(many=True),
+    )
+    def get(self, request: Request, ticket_id: UUID) -> Response:
+        ticket = _visible_ticket(request, ticket_id)
+        first = ticket.messages.filter(sender="user").order_by("created_at").first()
+        text = " ".join([ticket.subject, first.text if first else ""])
+        return Response(KbListItemSerializer(suggest(text), many=True).data)  # type: ignore[arg-type]

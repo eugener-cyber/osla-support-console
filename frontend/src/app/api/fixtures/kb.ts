@@ -41,6 +41,20 @@ const ARTICLES: KbArticle[] = [
     body: '# Обзор раздела «Сметы»\n\nВ разделе собраны сметы по объектам:\n\n- загрузка\n- проверка',
     related: [],
   },
+  {
+    id: 'OSLA-KB-003',
+    title: 'Как загрузить файл на Диск',
+    type: 'Инструкция',
+    module: 'Управление',
+    path: 'Управление › Диск',
+    flagged: false,
+    roles: ['Прораб'],
+    keywords: ['загрузка файлов'],
+    questions: ['Почему не загружается файл?'],
+    reviewFlags: [],
+    body: '# Как загрузить файл на Диск\n\n1. Откройте Диск\n2. Нажмите **«Загрузить»**',
+    related: [],
+  },
 ];
 
 function normalize(text: string): string {
@@ -64,4 +78,85 @@ export function getKbArticles(params: KbQuery): KbListItem[] {
 
 export function getKbArticle(id: string): KbArticle | null {
   return ARTICLES.find((item) => item.id === id) ?? null;
+}
+
+// Подбор к обращению — тот же алгоритм, что в support/kb_suggest.py (#196).
+const TEXT_MAX = 2000;
+const STEMS_MAX = 50;
+const STOP = new Set([
+  'добрый',
+  'здравствуйте',
+  'пожалуйста',
+  'спасибо',
+  'подскажите',
+  'почему',
+  'когда',
+  'который',
+  'которые',
+  'можно',
+  'нужно',
+  'через',
+  'после',
+  'сейчас',
+  'этот',
+  'этой',
+  'этом',
+  'есть',
+  'было',
+  'были',
+  'будет',
+  'очень',
+  'тоже',
+  'также',
+  'если',
+  'чтобы',
+  'только',
+  'ошибка',
+  'проблема',
+  'вопрос',
+]);
+
+export function stem(word: string): string {
+  return word.slice(0, Math.max(4, Math.min(6, word.length - 1)));
+}
+
+export function stems(text: string): Set<string> {
+  const found = new Set<string>();
+  for (const word of normalize(text.slice(0, TEXT_MAX)).match(/[а-яa-z0-9]+/g) ?? []) {
+    if (word.length >= 4 && !STOP.has(word)) {
+      found.add(stem(word));
+      if (found.size === STEMS_MAX) {
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+function score(article: KbArticle, wanted: Set<string>): number {
+  const left = new Set(wanted);
+  let total = 0;
+  const fields: [string, number][] = [
+    [article.title, 3],
+    [article.keywords.join(' '), 2],
+    [article.questions.join(' '), 2],
+    [article.path, 1],
+  ];
+  for (const [text, weight] of fields) {
+    for (const found of stems(text)) {
+      if (left.delete(found)) {
+        total += weight;
+      }
+    }
+  }
+  return total;
+}
+
+export function suggestKb(text: string): KbListItem[] {
+  const wanted = stems(text);
+  return ARTICLES.map((article) => ({ article, weight: score(article, wanted) }))
+    .filter(({ weight }) => weight > 0)
+    .sort((a, b) => b.weight - a.weight || a.article.id.localeCompare(b.article.id))
+    .slice(0, 5)
+    .map(({ article }) => listItem(article));
 }

@@ -323,6 +323,12 @@ export const consoleApi = createApi({
         }),
       ),
     }),
+    getKbSuggestions: build.query<KbListItem[], string>({
+      queryFn: endpoint(
+        (backend, ticketId) => backend.getKbSuggestions(ticketId),
+        (ticketId) => `tickets/${ticketId}/kb-suggestions/`,
+      ),
+    }),
     getKbArticle: build.query<KbArticle, string>({
       queryFn: endpoint(
         (backend, id) => backend.getKbArticle(id),
@@ -648,6 +654,7 @@ export const {
   useGetTicketAssigneesQuery,
   useGetCompanyOptionsQuery,
   useGetKbArticlesQuery,
+  useGetKbSuggestionsQuery,
   useGetKbArticleQuery,
   useGetUserFeedQuery,
   useReplyTicketMutation,

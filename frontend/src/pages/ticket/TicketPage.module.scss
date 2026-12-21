@@ -36,3 +36,23 @@
   background: var(--osla-semantic-fill-primary);
   margin-bottom: 16px;
 }
+
+// Статьи по теме обращения (#196).
+.articles {
+  margin: 8px 0 0;
+  padding-left: 18px;
+
+  li + li {
+    margin-top: 8px;
+  }
+}
+
+.articleTitle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--osla-semantic-link-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
