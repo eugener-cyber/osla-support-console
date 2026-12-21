@@ -1,5 +1,5 @@
 # Консоль поддержки OSLA: интерфейс и прокси в API (ADR-0005, docs/deploy.md).
-# ${CONSOLE_API_HOST} подставляет entrypoint образа; переменные nginx не трогаются.
+# ${CONSOLE_API_HOST} и ${CONSOLE_LISTEN} подставляет entrypoint образа; переменные nginx не трогаются.
 
 # Сервис API внутри кластера, по HTTP. Имя разрешается при старте nginx.
 upstream console_api {
@@ -19,7 +19,8 @@ map $http_x_forwarded_proto $console_forwarded_proto {
 }
 
 server {
-    listen 8080;
+    # Адрес прослушивания: 8080 в кластере, 127.0.0.1:8080 на стенде (сеть хоста).
+    listen ${CONSOLE_LISTEN};
     server_name _;
     server_tokens off;
     access_log /dev/stdout console;

@@ -90,7 +90,8 @@ curl -X POST http://localhost:8000/api/v1/client/tickets/ -H "Authorization: Bea
 пишет «раздел ещё не подключён к серверу», пока Core не отдаёт роли и права (#61).
 
 С `STAND_CONSOLE=image` (например, `STAND_CONSOLE=image make e2e`) вместо `vite preview`
-запускается образ интерфейса `frontend/Dockerfile` — контейнер `osla-support-ui` в сети хоста,
+запускается образ интерфейса `frontend/Dockerfile` — контейнер `osla-support-ui` в сети хоста
+(слушает только 127.0.0.1:8080),
 как в кластере: с защитными заголовками и закрытыми маршрутами (#163). `stand-down` его
 останавливает.
 

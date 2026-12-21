@@ -33,7 +33,13 @@ for bad in "" "http://api:8000" "api:8000/x" "api"; do
     fail "контейнер стартовал с CONSOLE_API_HOST='$bad'"
   fi
 done
-echo "без верного CONSOLE_API_HOST контейнер не стартует"
+if timeout 30 docker run --rm -e CONSOLE_API_HOST=api:8000 -e CONSOLE_LISTEN="0.0.0.0" "$IMAGE" >/dev/null 2>&1; then
+  fail "контейнер стартовал с неверным CONSOLE_LISTEN"
+fi
+docker run --rm -e CONSOLE_API_HOST=127.0.0.1:1 -e CONSOLE_LISTEN=127.0.0.1:8080 --entrypoint sh "$IMAGE" \
+  -c '/docker-entrypoint.sh nginx -T 2>/dev/null' | grep -qE '^\s*listen 127\.0\.0\.1:8080;' \
+  || fail "CONSOLE_LISTEN не попал в конфиг nginx"
+echo "без верного CONSOLE_API_HOST и CONSOLE_LISTEN контейнер не стартует; адрес прослушивания задаётся"
 
 GATEWAY="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
 STUB_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("",0)); print(s.getsockname()[1])')"

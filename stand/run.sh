@@ -98,7 +98,9 @@ up() {
   if [[ "${STAND_CONSOLE:-preview}" == image ]]; then
     docker build -q -t "$UI:stand" "$ROOT/frontend" >"$RUN/console-build.log" 2>&1
     docker rm -f "$UI" >/dev/null 2>&1 || true
+    # Сеть хоста, но слушаем только 127.0.0.1, как и остальные процессы стенда (ревью #164).
     docker run -d --rm --name "$UI" --network host -e CONSOLE_API_HOST=127.0.0.1:8000 \
+      -e CONSOLE_LISTEN=127.0.0.1:8080 \
       "$UI:stand" >/dev/null
   else
     (cd "$ROOT/frontend" && npm run build --silent >"$RUN/console-build.log" 2>&1)
