@@ -13,8 +13,10 @@ import {
   type NewDeal,
   STAGES,
   validInn,
+  type DealCompanySummary,
 } from '../../../entities/deal/model';
-import { ForbiddenError, ValidationError } from './errors';
+import { COMPANIES } from './companies';
+import { ConflictError, ForbiddenError, ValidationError } from './errors';
 import { moduleState } from './modules';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
@@ -80,7 +82,7 @@ function seed(): StoredDeal[] {
       pipeline: 'workspace',
       stage: 'new',
       title: 'ООО «Северный проект»',
-      inn: '7804556781',
+      inn: '7203445019',
       contactName: 'Елена Громова',
       contactPhone: '+7 812 640-22-19',
       contactEmail: 'gromova@sevproekt.example',
@@ -251,7 +253,7 @@ function found(id: string, open = false): { deal: StoredDeal; current: DealOwner
     return null;
   }
   if (open && FINAL_STAGES.includes(deal.stage)) {
-    throw new ValidationError('Сделка закрыта');
+    throw new ConflictError('Сделка закрыта');
   }
   return { deal, current };
 }
@@ -327,7 +329,22 @@ export function updateDeal({ id, changes }: { id: string; changes: DealChanges }
   if (changed.length === 0) {
     return card(deal);
   }
-  return change(deal, current, next, { kind: 'fields', details: { fields: changed } });
+  const edited = change(deal, current, next, { kind: 'fields', details: { fields: changed } });
+  // Связь держится на совпадении ИНН: новый ИНН снимает её, как на сервере.
+  const linked = deal.company;
+  if (linked === null || !changed.includes('inn')) {
+    return edited;
+  }
+  const saved = deals.find((item) => item.id === id) ?? deal;
+  return change(
+    saved,
+    current,
+    { company: null },
+    {
+      kind: 'company',
+      details: { from: linked.id, to: '' },
+    },
+  );
 }
 
 /** Только вперёд; «выиграно» — с любой открытой стадии; отказ — только через loseDeal. */
@@ -474,4 +491,66 @@ export function createDeal(draft: NewDeal): DealCard | null {
   };
   deals = [deal, ...deals];
   return card(deal);
+}
+
+/** Подсказка: компания с тем же ИНН, что у сделки, только точно (на сервере — с лимитом). */
+export function getDealCompanyMatch(
+  id: string,
+): { match: { id: string; name: string } | null } | null {
+  const hit = found(id);
+  if (hit === null) {
+    return null;
+  }
+  const company = hit.deal.inn === '' ? undefined : COMPANIES.find((c) => c.inn === hit.deal.inn);
+  return { match: company ? { id: company.id, name: company.name } : null };
+}
+
+export function linkDealCompany({
+  id,
+  companyId,
+}: {
+  id: string;
+  companyId: string | null;
+}): DealCard | null {
+  const hit = found(id, true);
+  if (hit === null) {
+    return null;
+  }
+  const { deal, current } = hit;
+  const company = COMPANIES.find((c) => c.id === companyId);
+  if (companyId !== null) {
+    if (deal.inn === '') {
+      throw new ValidationError('Сначала укажите ИНН сделки');
+    }
+    if (company?.inn !== deal.inn) {
+      throw new ValidationError('Нет компании с ИНН этой сделки');
+    }
+  }
+  if ((deal.company?.id ?? null) === companyId) {
+    return card(deal);
+  }
+  return change(
+    deal,
+    current,
+    { company: company ? { id: company.id, name: company.name } : null },
+    { kind: 'company', details: { from: deal.company?.id ?? '', to: companyId ?? '' } },
+  );
+}
+
+/** Сводка связанной компании; null — связи нет или ИНН разошёлся (на сервере 404). */
+export function getDealCompanySummary(id: string): DealCompanySummary | null {
+  const hit = found(id);
+  const company = COMPANIES.find((c) => c.id === hit?.deal.company?.id);
+  if (hit === null || company === undefined || company.inn !== hit.deal.inn) {
+    return null;
+  }
+  return {
+    id: company.id,
+    name: company.name,
+    stage: company.stage,
+    activated: company.stage !== null && company.stage >= 7,
+    signal: company.signal,
+    openTickets: company.openTickets,
+    accountManager: 'Оператор Анна',
+  };
 }

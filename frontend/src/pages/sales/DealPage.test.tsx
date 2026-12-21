@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
+import { ConflictError } from '../../app/api/fixtures/errors';
 import { createDeal, moveDeal, reassignDeal, resetDeals } from '../../app/api/fixtures/deals';
 import { resetModules, toggleModule } from '../../app/api/fixtures/modules';
 import { type OperatorLevel, setOperatorLevel } from '../../app/api/fixtures/session';
@@ -120,7 +121,7 @@ describe('имитация сервера: правила сделки', () => {
     expect(() => moveDeal({ id: 'd1', stage: 'demo' })).toThrow('Нет такой');
     expect(() => reassignDeal({ id: 'd5', ownerId: 'op1' })).toThrow('руководитель');
     expect(() => reassignDeal({ id: 'd1', ownerId: 'gone' })).toThrow('действующий');
-    expect(() => moveDeal({ id: 'd3', stage: 'won' })).toThrow('закрыта');
+    expect(() => moveDeal({ id: 'd3', stage: 'won' })).toThrow(ConflictError);
     expect(moveDeal({ id: 'nope', stage: 'won' })).toBeNull();
     const draft = {
       pipeline: 'sales' as const,

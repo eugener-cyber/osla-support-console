@@ -36,12 +36,12 @@ import { CURRENT_OPERATOR_ID, type OperatorLevel, operatorLevel } from './sessio
 import { CURRENT_ADMIN_ID } from './staff';
 import type { Me } from '../consoleApi';
 import { linkedApplications } from './applications';
-import { ForbiddenError, ValidationError } from './errors';
+import { ConflictError, ForbiddenError, ValidationError } from './errors';
 import type { KbListItem } from '../../../entities/kb/model';
 import { suggestKb } from './kb';
 import { moduleState } from './modules';
 
-export { ForbiddenError, ValidationError };
+export { ConflictError, ForbiddenError, ValidationError };
 export {
   changeFeedback,
   commentFeedback,
@@ -78,7 +78,10 @@ export { getModules, toggleModule } from './modules';
 export {
   createDeal,
   getDeal,
+  getDealCompanyMatch,
+  getDealCompanySummary,
   getDealContact,
+  linkDealCompany,
   getDealOwners,
   getDeals,
   loseDeal,
