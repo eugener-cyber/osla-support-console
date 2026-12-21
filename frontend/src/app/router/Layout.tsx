@@ -10,6 +10,7 @@ import { useAppDispatch, useAppSelector } from '../store/store';
 import { toggleTheme } from '../store/uiSlice';
 import { roleLabel, type Section, sectionsFor } from './access';
 import styles from './Layout.module.scss';
+import { FeedbackButton } from '../../widgets/feedback/FeedbackButton';
 
 function Account() {
   const { data: me } = useGetMeQuery(undefined);
@@ -89,6 +90,7 @@ export function Layout() {
       <main className={styles.main}>
         <Outlet />
       </main>
+      {me?.feedback === true && <FeedbackButton />}
     </div>
   );
 }

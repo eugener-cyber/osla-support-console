@@ -1,0 +1,105 @@
+// Плавающая кнопка и форма замечания (#172). Стили — файлом, не встроенным <style>: CSP консоли.
+.fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--osla-semantic-fill-accent-500);
+  color: var(--osla-semantic-text-white);
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+  cursor: pointer;
+}
+
+.panel {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(420px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--osla-semantic-border-primary);
+  border-radius: 8px;
+  background: var(--osla-semantic-fill-primary);
+  color: var(--osla-semantic-text-primary);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: 4px;
+  }
+}
+
+.kind {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  textarea {
+    resize: vertical;
+    font: inherit;
+  }
+}
+
+.shot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preview {
+  max-width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  border: 1px solid var(--osla-semantic-border-secondary);
+}
+
+.sub {
+  margin: 0;
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.sent {
+  position: fixed;
+  right: 24px;
+  bottom: 76px;
+  z-index: 20;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--osla-semantic-status-success-light);
+  color: var(--osla-semantic-text-primary);
+}

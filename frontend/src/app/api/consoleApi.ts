@@ -28,6 +28,7 @@ import type {
   NewApplication,
 } from '../../entities/application/model';
 import type { Dashboard } from '../../entities/dashboard/model';
+import type { FeedbackItem, NewFeedback } from '../../entities/feedback/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
 import type { AuditFilter, AuditPage, ChainState } from '../../entities/audit/model';
 import type { NewStaff, StaffMember, StaffUpdate } from '../../entities/staff/model';
@@ -58,6 +59,8 @@ export interface Me {
   fullName: string;
   role: 'operator' | 'engineer' | 'lead' | 'admin' | 'auditor';
   sessionUntil: string;
+  /** Включены замечания о консоли (#172): показывать кнопку «Сообщить о находке». */
+  feedback?: boolean;
 }
 
 export const NOT_CONNECTED = 'Раздел ещё не подключён к серверу';
@@ -136,6 +139,21 @@ function withoutUndefined(query: object): Record<string, unknown> {
   return Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined));
 }
 
+/** Замечание как multipart: снимок — файлом, остальное — полями формы. */
+function feedbackForm(draft: NewFeedback): FormData {
+  const form = new FormData();
+  form.append('kind', draft.kind);
+  form.append('text', draft.text);
+  form.append('route', draft.route);
+  form.append('appVersion', draft.appVersion);
+  form.append('platform', draft.platform);
+  form.append('clientLog', draft.clientLog);
+  if (draft.screenshot !== null) {
+    form.append('screenshot', draft.screenshot, 'screenshot.jpg');
+  }
+  return form;
+}
+
 export const consoleApi = createApi({
   reducerPath: 'consoleApi',
   baseQuery: serverQuery,
@@ -157,6 +175,12 @@ export const consoleApi = createApi({
       queryFn: endpoint(
         (backend) => backend.getMe(),
         () => 'me/',
+      ),
+    }),
+    createFeedback: build.mutation<FeedbackItem, NewFeedback>({
+      queryFn: endpoint(
+        (backend, draft) => backend.createFeedback(draft),
+        (draft) => ({ url: 'feedback/', method: 'POST', body: feedbackForm(draft) }),
       ),
     }),
     logout: build.mutation<null, undefined>({
@@ -509,6 +533,7 @@ export const {
   useGetDashboardQuery,
   useGetMeQuery,
   useLogoutMutation,
+  useCreateFeedbackMutation,
   useMarkStageMutation,
   useGetPortfolioQuery,
   useGetTicketQuery,
