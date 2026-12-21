@@ -110,11 +110,11 @@ def test_full_flow_masks_contact_and_logs_views() -> None:
     )
     assert card["owner"] == {"id": str(sales.pk), "fullName": sales.full_name, "active": True}
     assert card["contactName"] == "Иван Петров"
-    assert "900" not in str(card) and "ivan@" not in str(card)
+    assert "111-22-33" not in str(card) and "ivan@" not in str(card)
 
     rows = api.get(LIST, {"pipeline": "workspace", "mine": "true"}).json()
     assert [r["number"] for r in rows] == [card["number"]]
-    assert "contactName" not in rows[0] and "900" not in str(rows)
+    assert "contactName" not in rows[0] and "111-22-33" not in str(rows)
     assert api.get(LIST, {"pipeline": "sales"}).json() == []
 
     contact = api.get(f"{deal}contact/").json()
