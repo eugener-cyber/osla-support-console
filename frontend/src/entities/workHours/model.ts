@@ -14,3 +14,17 @@ export interface WorkHoursChange {
   dayStart: string;
   dayEnd: string;
 }
+
+/** Часы службы и идёт ли сейчас рабочее время (GET /api/v1/work-hours/now/, #180). */
+export interface WorkHoursNow {
+  dayStart: string;
+  dayEnd: string;
+  timezone: string;
+  /** null — производственного календаря на сегодня нет. */
+  workingNow: boolean | null;
+}
+
+/** Короткое имя пояса для строки в шапке; незнакомый пояс — как есть. */
+export function zoneLabel(zone: string): string {
+  return zone === 'Europe/Moscow' ? 'МСК' : zone;
+}

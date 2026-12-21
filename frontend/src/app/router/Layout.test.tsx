@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../App';
+import * as backend from '../api/fixtures/backend';
+import { zoneLabel } from '../../entities/workHours/model';
 import { setOperatorLevel } from '../api/fixtures/session';
 import { createStore } from '../store/store';
 import { initials, sectionTitle } from './Layout';
@@ -16,6 +18,7 @@ function renderAt(path: string) {
 
 afterEach(() => {
   setOperatorLevel('L2');
+  vi.restoreAllMocks();
 });
 
 describe('оболочка консоли', () => {
@@ -69,5 +72,35 @@ describe('вспомогательные', () => {
     ['/', ''],
   ])('раздел для %s — «%s»', (path, title) => {
     expect(sectionTitle(path)).toBe(title);
+  });
+});
+
+describe('рабочие часы в шапке', () => {
+  it.each([
+    [true, 'Рабочие часы 10:00–19:00 МСК · сейчас рабочее время'],
+    [false, 'Рабочие часы 10:00–19:00 МСК · сейчас нерабочее время'],
+    [null, 'Рабочие часы 10:00–19:00 МСК'],
+  ])('workingNow=%s', async (workingNow, text) => {
+    vi.spyOn(backend, 'getWorkHoursNow').mockReturnValue({
+      dayStart: '10:00',
+      dayEnd: '19:00',
+      timezone: 'Europe/Moscow',
+      workingNow,
+    });
+    renderAt('/portfolio');
+    expect(await within(screen.getByRole('banner')).findByText(text)).toBeInTheDocument();
+  });
+
+  it('ошибка — строки нет', async () => {
+    vi.spyOn(backend, 'getWorkHoursNow').mockImplementation(() => {
+      throw new backend.ForbiddenError('нет');
+    });
+    renderAt('/portfolio');
+    await screen.findByText('Роль: аккаунт-менеджер');
+    expect(screen.queryByText(/Рабочие часы/)).toBeNull();
+  });
+
+  it('незнакомый пояс показывается как есть', () => {
+    expect(zoneLabel('Asia/Yekaterinburg')).toBe('Asia/Yekaterinburg');
   });
 });

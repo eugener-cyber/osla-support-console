@@ -4,12 +4,14 @@ import {
   useGetApplicationsCounterQuery,
   useGetFeedbackAttentionQuery,
   useGetMeQuery,
+  useGetWorkHoursNowQuery,
   useLogoutMutation,
 } from '../api/consoleApi';
 import { goToLogin } from '../api/navigation';
 import { useAppDispatch, useAppSelector } from '../store/store';
 import { setTheme } from '../store/uiSlice';
 import { roleLabel, type Section, SECTIONS, sectionsFor } from './access';
+import { zoneLabel } from '../../entities/workHours/model';
 import { ExitIcon, MoonIcon, SectionIcon, SunIcon } from './icons';
 import styles from './Layout.module.scss';
 import logo from '../../shared/assets/osla-logo.svg';
@@ -31,6 +33,29 @@ export function sectionTitle(pathname: string): string {
     return 'Замечания';
   }
   return SECTIONS.find((item) => pathname.startsWith(item.to))?.label ?? '';
+}
+
+/**
+ * Часы службы и идёт ли сейчас рабочее время (#180): от этого зависит, тикает ли норматив.
+ * Обновляется раз в 5 минут; ошибка — строки нет. Запрос — только после загрузки сотрудника.
+ */
+function WorkHoursLine() {
+  const { data } = useGetWorkHoursNowQuery(undefined, { pollingInterval: 300_000 });
+  if (data === undefined) {
+    return null;
+  }
+  const state =
+    data.workingNow === null
+      ? ''
+      : data.workingNow
+        ? ' · сейчас рабочее время'
+        : ' · сейчас нерабочее время';
+  return (
+    <span className={styles.hours} data-working={String(data.workingNow)}>
+      Рабочие часы {data.dayStart}–{data.dayEnd} {zoneLabel(data.timezone)}
+      {state}
+    </span>
+  );
 }
 
 function ThemeSwitch() {
@@ -177,6 +202,7 @@ export function Layout() {
         <span className={styles.product}>КОНСОЛЬ</span>
         <span className={styles.crumb}>{sectionTitle(pathname)}</span>
         <span className={styles.spacer} />
+        {me !== undefined && <WorkHoursLine />}
         <ThemeSwitch />
         <Account />
       </header>

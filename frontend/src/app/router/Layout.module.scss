@@ -51,6 +51,20 @@
   flex: 1;
 }
 
+.hours {
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+
+  &[data-working='false'] {
+    color: var(--osla-semantic-text-warning);
+  }
+
+  @media (width < 1400px) {
+    display: none;
+  }
+}
+
 .themeSwitch {
   display: flex;
   gap: 2px;
