@@ -32,8 +32,9 @@ from support.models import (
     StaffMember,
 )
 from support.models.feedback import TEXT_MAX, TEXT_MIN
+from support.services.visibility import StaffRole
 
-MANAGER_ROLES: Final = frozenset({"lead", "admin"})
+MANAGER_ROLES: Final = frozenset({StaffRole.LEAD, StaffRole.ADMIN})
 LOG_LINES: Final = 40
 LOG_LINE_MAX: Final = 300
 ROUTE: Final = re.compile(r"^/[A-Za-z0-9/:_-]{0,199}$")
