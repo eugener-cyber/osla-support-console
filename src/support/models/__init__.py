@@ -6,6 +6,14 @@ from support.models.calendar import CalendarDayCopy, CalendarYear
 from support.models.contacts import ContactEntry
 from support.models.core import ClientCompany, ClientUser, CompanyMembership
 from support.models.events import ProcessedEvent, ProductEvent
+from support.models.feedback import (
+    Feedback,
+    FeedbackEvent,
+    FeedbackKind,
+    FeedbackPriority,
+    FeedbackScreenshot,
+    FeedbackStatus,
+)
 from support.models.funnel import CompanyStage, CompanyUserActivity, FunnelCursor
 from support.models.staff import (
     CompanyAssignment,
@@ -32,6 +40,12 @@ __all__ = (
     "CompanyUserActivity",
     "ContactEntry",
     "Escalation",
+    "Feedback",
+    "FeedbackEvent",
+    "FeedbackKind",
+    "FeedbackPriority",
+    "FeedbackScreenshot",
+    "FeedbackStatus",
     "FunnelCursor",
     "JournaledModel",
     "ProcessedEvent",
