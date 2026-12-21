@@ -1,0 +1,69 @@
+import { render, screen, within } from '@testing-library/react';
+
+import { ArticleBody, parseBlocks } from './ArticleBody';
+
+function renderBody(text: string, skipTitle?: string) {
+  const { container } = render(<ArticleBody text={text} skipTitle={skipTitle} />);
+  return container;
+}
+
+describe('тело статьи (#188)', () => {
+  it('заголовки, цитата с переносом, списки, абзацы и жирный', () => {
+    const body = renderBody(
+      [
+        '# Заголовок',
+        '',
+        '> **Где:** Раздел  ',
+        '> **Роли:** Прораб',
+        '',
+        '## Шаги',
+        '',
+        '1. Открыть **карточку**',
+        '2. Сохранить',
+        '',
+        '- пункт',
+        '',
+        'Первая строка',
+        'продолжение абзаца',
+      ].join('\n'),
+      'Заголовок',
+    );
+    expect(screen.queryByRole('heading', { name: 'Заголовок' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Шаги' })).toBeInTheDocument();
+    const quote = body.querySelector('blockquote');
+    expect(quote?.querySelectorAll('br')).toHaveLength(1);
+    // <br> текста не даёт: строки цитаты идут подряд.
+    expect(quote).toHaveTextContent('Где: РазделРоли: Прораб');
+    const [ordered, plain] = screen.getAllByRole('list');
+    expect(ordered?.tagName).toBe('OL');
+    expect(within(ordered as HTMLElement).getByText('карточку').tagName).toBe('STRONG');
+    expect(plain?.tagName).toBe('UL');
+    expect(screen.getByText('Первая строка продолжение абзаца')).toBeInTheDocument();
+  });
+
+  it('заголовок в теле, не совпадающий с названием, остаётся', () => {
+    renderBody('# Другое');
+    expect(screen.getByRole('heading', { name: 'Другое' })).toBeInTheDocument();
+  });
+
+  it('незакрытые и лишние звёздочки — текст', () => {
+    renderBody('**жирный** и **хвост\n\n- **в списке** и *одна*');
+    expect(screen.getByText('жирный').tagName).toBe('STRONG');
+    expect(screen.getByText(/и \*\*хвост/)).toBeInTheDocument();
+    expect(screen.getByText('в списке').tagName).toBe('STRONG');
+    expect(screen.getByText(/и \*одна\*/)).toBeInTheDocument();
+  });
+
+  it('HTML и адреса остаются текстом', () => {
+    const body = renderBody(
+      '<script>alert(1)</script>\n\n[ссылка](javascript:alert(1)) <img src=x onerror=alert(1)>',
+    );
+    expect(body.querySelector('script, img, a, [style], [href], [src]')).toBeNull();
+    expect(body).toHaveTextContent('<script>alert(1)</script>');
+    expect(body).toHaveTextContent('[ссылка](javascript:alert(1))');
+  });
+
+  it('пустые строки не дают пустых абзацев', () => {
+    expect(parseBlocks('\n\nтекст\n\n\n')).toEqual([{ kind: 'p', lines: ['текст'] }]);
+  });
+});

@@ -10,6 +10,8 @@ import { LoginPage } from '../../pages/login/LoginPage';
 import { DashboardPage } from '../../pages/dashboard/DashboardPage';
 import { FeedbackCardPage } from '../../pages/feedback/FeedbackCardPage';
 import { FeedbackPage } from '../../pages/feedback/FeedbackPage';
+import { KbArticlePage } from '../../pages/kb/KbArticlePage';
+import { KbPage } from '../../pages/kb/KbPage';
 import { NotFoundPage } from '../../pages/not-found/NotFoundPage';
 import { PortfolioPage } from '../../pages/portfolio/PortfolioPage';
 import { TicketPage } from '../../pages/ticket/TicketPage';
@@ -92,6 +94,22 @@ export const routes: RouteObject[] = [
         element: (
           <RoleGate section="dashboard">
             <DashboardPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'kb',
+        element: (
+          <RoleGate section="kb">
+            <KbPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'kb/:articleId',
+        element: (
+          <RoleGate section="kb">
+            <KbArticlePage />
           </RoleGate>
         ),
       },
