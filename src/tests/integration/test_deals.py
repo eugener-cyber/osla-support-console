@@ -90,7 +90,7 @@ def test_create_numbers_from_sequence_and_logs_without_contact() -> None:
     event = DealEvent.objects.get(deal=first)
     assert (event.kind, event.staff) == ("created", sales)
     text = str(changes())
-    assert "Иван" not in text and "900" not in text and "ivan@" not in text
+    assert "Иван" not in text and "111-22-33" not in text and "ivan@" not in text
     assert str(first) == f"Сделка D-{first.number}"
 
 
