@@ -75,22 +75,6 @@ export interface DealsQuery {
   query?: string;
 }
 
-export interface NewDeal {
-  pipeline: Pipeline;
-  title: string;
-  inn: string;
-  contactName: string;
-  contactPhone: string;
-  contactEmail: string;
-  amount: string;
-  source: string;
-  ownerId?: string;
-}
-
-export function validInn(value: string): boolean {
-  return /^(\d{10}|\d{12})$/.test(value);
-}
-
 /** «12 499 ₽» — без копеек, если их нет; «сумма не указана» для null. */
 export function formatAmount(amount: string | null): string {
   if (amount === null) {

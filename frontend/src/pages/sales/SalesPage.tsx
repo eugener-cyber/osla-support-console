@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
 import { useGetDealsQuery, useGetMeQuery } from '../../app/api/consoleApi';
 import {
@@ -194,9 +194,6 @@ export function SalesPage() {
             }}
           />
         </label>
-        <Link to={`/sales/new?pipeline=${isPipeline(view) ? view : 'workspace'}`}>
-          Новая сделка
-        </Link>
       </div>
       <p className={list.sub}>
         Открытых: {open}

@@ -50,7 +50,7 @@ import type {
   Substitution,
 } from '../../entities/staffing/model';
 import type { ConsoleModule, ModuleKey, ModuleState } from '../../entities/modules/model';
-import type { DealItem, DealsQuery, NewDeal } from '../../entities/deal/model';
+import type { DealItem, DealsQuery } from '../../entities/deal/model';
 import type { WorkHours, WorkHoursChange, WorkHoursNow } from '../../entities/workHours/model';
 import type {
   Ticket,
@@ -495,23 +495,6 @@ export const consoleApi = createApi({
       ),
       providesTags: ['Deals'],
     }),
-    getDealOwners: build.query<{ id: string; fullName: string }[], undefined>({
-      queryFn: endpoint(
-        (backend) => backend.getDealOwners(),
-        () => 'deals/owners/',
-      ),
-    }),
-    createDeal: build.mutation<DealItem, NewDeal>({
-      queryFn: endpoint(
-        (backend, draft) => backend.createDeal(draft),
-        (draft) => ({
-          url: 'deals/',
-          method: 'POST',
-          body: withoutUndefined({ ...draft, amount: draft.amount === '' ? null : draft.amount }),
-        }),
-      ),
-      invalidatesTags: ['Deals'],
-    }),
     toggleModule: build.mutation<ConsoleModule, { key: ModuleKey; enabled: boolean }>({
       queryFn: endpoint(
         (backend, change) => backend.toggleModule(change),
@@ -702,8 +685,6 @@ export const {
   useEndSubstitutionMutation,
   useGetModulesQuery,
   useGetDealsQuery,
-  useGetDealOwnersQuery,
-  useCreateDealMutation,
   useGetWorkHoursQuery,
   useToggleModuleMutation,
   useGetWorkHoursNowQuery,

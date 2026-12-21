@@ -1,14 +1,7 @@
 // Сделки в имитации сервера: те же правила, что в support/api/deals.py (#193, ADR-0018).
 // Компании и люди придуманные.
-import {
-  type DealItem,
-  type DealOwner,
-  type DealsQuery,
-  type NewDeal,
-  STAGES,
-  validInn,
-} from '../../../entities/deal/model';
-import { ForbiddenError, ValidationError } from './errors';
+import { type DealItem, type DealOwner, type DealsQuery } from '../../../entities/deal/model';
+import { ForbiddenError } from './errors';
 import { moduleState } from './modules';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
@@ -205,47 +198,4 @@ export function getDeals(query: DealsQuery): DealItem[] | null {
     .filter((deal) => text === '' || matches(deal, text))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map(item);
-}
-
-export function getDealOwners(): Omit<DealOwner, 'active'>[] | null {
-  if (me() === null) {
-    return null;
-  }
-  return OWNERS.map(({ id, fullName }) => ({ id, fullName }));
-}
-
-export function createDeal(draft: NewDeal): DealItem | null {
-  const current = me();
-  if (current === null) {
-    return null;
-  }
-  if (draft.title.trim() === '') {
-    throw new ValidationError('Нужно название сделки');
-  }
-  if (draft.inn !== '' && !validInn(draft.inn)) {
-    throw new ValidationError('ИНН — 10 или 12 цифр');
-  }
-  const ownerId = draft.ownerId ?? current.id;
-  if (operatorLevel() !== 'lead' && ownerId !== current.id) {
-    throw new ForbiddenError('Поручить чужую сделку другому может руководитель');
-  }
-  const deal: StoredDeal = {
-    id: `d${String(deals.length + 1)}`,
-    number: 101 + deals.length,
-    pipeline: draft.pipeline,
-    stage: STAGES[draft.pipeline][0]?.[0] ?? 'new',
-    title: draft.title.trim(),
-    inn: draft.inn,
-    amount: draft.amount === '' ? null : Number(draft.amount).toFixed(2),
-    contactName: draft.contactName.trim(),
-    contactPhone: draft.contactPhone.trim(),
-    contactEmail: draft.contactEmail.trim(),
-    source: draft.source.trim(),
-    owner: owner(ownerId),
-    closedAt: null,
-    createdAt: new Date().toISOString(),
-    company: null,
-  };
-  deals = [deal, ...deals];
-  return item(deal);
 }
