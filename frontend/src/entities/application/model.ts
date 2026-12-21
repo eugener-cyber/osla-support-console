@@ -1,3 +1,4 @@
+import type { Tone } from '../../shared/ui/StatusChip';
 // Заявка на подключение (ADR-0015, #105). Правила проверяет сервер; здесь — подписи и проверка
 // ИНН до отправки, чтобы ошибка была видна сразу.
 
@@ -18,6 +19,16 @@ export const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
   rejected: 'Отказ',
   duplicate: 'Дубль',
   spam: 'Спам',
+};
+
+/** Тон плашки статуса заявки (#176). */
+export const APPLICATION_STATUS_TONES: Record<ApplicationStatus, Tone> = {
+  new: 'new',
+  in_work: 'work',
+  linked: 'done',
+  rejected: 'muted',
+  duplicate: 'muted',
+  spam: 'muted',
 };
 
 export const OPEN_STATUSES: ReadonlySet<ApplicationStatus> = new Set(['new', 'in_work']);

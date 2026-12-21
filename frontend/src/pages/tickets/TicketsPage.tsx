@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { useGetTicketQueueQuery } from '../../app/api/consoleApi';
+import { StatusChip } from '../../shared/ui/StatusChip';
 import { NormTimer } from '../../entities/ticket/NormTimer';
 import {
   QUEUE_MAX_LIMIT,
   QUEUE_PAGE,
   TICKET_STATUS_LABELS,
+  TICKET_STATUS_TONES,
   TICKET_STATUSES,
   TICKET_TYPE_LABELS,
   type TicketStatus,
@@ -79,7 +81,12 @@ export function TicketsPage() {
                   <div className={styles.sub}>{ticket.authorName}</div>
                 </td>
                 <td>{TICKET_TYPE_LABELS[ticket.type]}</td>
-                <td>{TICKET_STATUS_LABELS[ticket.status]}</td>
+                <td>
+                  <StatusChip
+                    label={TICKET_STATUS_LABELS[ticket.status]}
+                    tone={TICKET_STATUS_TONES[ticket.status]}
+                  />
+                </td>
                 <td>
                   <NormTimer firstResponse={ticket.firstResponse} />
                 </td>

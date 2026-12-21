@@ -7,10 +7,12 @@ import {
   KIND_LABEL,
   PRIORITY_LABEL,
   STATUS_LABEL,
+  STATUS_TONE,
   STATUSES,
 } from '../../entities/feedback/model';
 import { failure, SERVER_DOWN } from '../../shared/lib/failure';
 import { dateTime } from '../../shared/lib/format';
+import { StatusChip } from '../../shared/ui/StatusChip';
 import styles from './FeedbackPage.module.scss';
 
 /**
@@ -77,7 +79,9 @@ export function FeedbackPage() {
                 </td>
                 <td>{KIND_LABEL[item.kind]}</td>
                 <td className={styles.text}>{item.text}</td>
-                <td>{STATUS_LABEL[item.status]}</td>
+                <td>
+                  <StatusChip label={STATUS_LABEL[item.status]} tone={STATUS_TONE[item.status]} />
+                </td>
                 <td>{PRIORITY_LABEL[item.priority]}</td>
                 <td>{item.author.fullName}</td>
                 <td>{dateTime.format(new Date(item.createdAt))}</td>

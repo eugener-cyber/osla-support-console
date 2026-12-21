@@ -1,3 +1,4 @@
+import type { Tone } from '../../shared/ui/StatusChip';
 /** Замечания сотрудников о консоли (#172, ADR-0016). */
 
 export type FeedbackKind = 'bug' | 'net' | 'mesh' | 'idea' | 'feat';
@@ -20,6 +21,15 @@ export const STATUS_LABEL: Record<FeedbackStatus, string> = {
   testing: 'Исправлено',
   done: 'Принято',
   reject: 'Отклонено',
+};
+
+/** Тон плашки статуса замечания (#176). */
+export const STATUS_TONE: Record<FeedbackStatus, Tone> = {
+  new: 'new',
+  work: 'work',
+  testing: 'wait',
+  done: 'done',
+  reject: 'muted',
 };
 
 export const PRIORITY_LABEL: Record<FeedbackPriority, string> = {

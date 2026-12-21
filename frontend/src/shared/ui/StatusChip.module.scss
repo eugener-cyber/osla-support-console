@@ -1,0 +1,56 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: var(--osla-semantic-fill-tertiary);
+  color: var(--osla-semantic-text-primary);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--osla-semantic-icon-secondary);
+}
+
+.work {
+  background: var(--osla-semantic-fill-accent-200);
+
+  .dot {
+    background: var(--osla-semantic-fill-accent-500);
+  }
+}
+
+.wait {
+  background: var(--osla-semantic-status-warning-ultralight);
+
+  .dot {
+    background: var(--osla-semantic-status-warning);
+  }
+}
+
+.done {
+  background: var(--osla-semantic-status-success-light);
+
+  .dot {
+    background: var(--osla-semantic-status-success);
+  }
+}
+
+.danger {
+  background: var(--osla-semantic-status-danger-ultralight);
+
+  .dot {
+    background: var(--osla-semantic-status-danger);
+  }
+}
+
+.muted {
+  color: var(--osla-semantic-text-secondary);
+}
