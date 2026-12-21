@@ -7,9 +7,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from time import monotonic
 from typing import Any
 from uuid import UUID
 
@@ -22,6 +23,9 @@ from support.asu_gateway import AsuGateway, ContractError, Fields, ServiceUnavai
 
 # Размер страницы при полном проходе по пользователям (core_sync).
 USERS_PAGE_SIZE = 200
+# Размер страницы при чтении прав пользователя.
+PERMISSIONS_PAGE_SIZE = 100
+_CRUD = ("read", "create", "update", "delete")
 
 
 class CoreUnavailable(ServiceUnavailable):
@@ -62,6 +66,45 @@ class CoreUser:
     is_blocked: bool
     created_at: datetime
     memberships: tuple[CoreMembership, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CorePermission:
+    """Право пользователя в компании (``RolePermission`` Core): включённые действия."""
+
+    module: str
+    name: str
+    alias: str
+    scope: str | None
+    actions: tuple[str, ...]
+
+
+def _permission(raw: object, index: int) -> CorePermission:
+    """Разбор права; необязательные поля схемы: флаги — ``false``, ``scope`` — ``null``."""
+    where = f"permissions[{index}]"
+    row = Fields(CoreContractError, raw, where)
+    row.uuid("id")
+    perm = Fields(CoreContractError, row.raw.get("permission"), f"{where}.permission")
+    enabled = [name for name in _CRUD if _optional_flag(row, name)]
+    extra = row.raw.get("actions")
+    if extra is not None:
+        if not isinstance(extra, Mapping):
+            raise CoreContractError(f"{where}.actions: ожидался объект")
+        enabled += [str(name) for name, value in extra.items() if value is True]
+    scope = row.raw.get("scope")
+    if scope is not None and not isinstance(scope, str):
+        raise CoreContractError(f"{where}.scope: ожидалась строка")
+    return CorePermission(
+        module=perm.text("module"),
+        name=perm.text("name"),
+        alias=perm.text("alias"),
+        scope=scope,
+        actions=tuple(enabled),
+    )
+
+
+def _optional_flag(row: Fields, name: str) -> bool:
+    return False if row.raw.get(name) is None else row.flag(name)
 
 
 def _company(raw: object) -> CoreCompany:
@@ -110,7 +153,7 @@ class CoreGateway(AsuGateway):
     def _companies(self) -> Any:
         # Core требует X-User-Id и для сервисных запросов: какой — задаёт ASU (письмо 15).
         return self._connector(
-            AsuCoreCompanyConnector, **{"X-User-Id": settings.CORE_SERVICE_USER_ID}
+            AsuCoreCompanyConnector, headers={"X-User-Id": settings.CORE_SERVICE_USER_ID}
         )
 
     def company(self, company_id: UUID) -> CoreCompany | None:
@@ -134,6 +177,36 @@ class CoreGateway(AsuGateway):
             if raw is None
             else Fields(CoreContractError, raw, "organization").optional_text("itn") or None
         )
+
+    def permissions(
+        self, user_id: UUID, company_id: UUID, *, deadline: float
+    ) -> list[CorePermission]:
+        """Права пользователя в компании, все страницы.
+
+        ``deadline`` — момент ``monotonic()``, после которого Core больше не вызываем:
+        бюджет запроса консоли. Каждый вызов ограничен остатком бюджета; бюджет вышел —
+        ``CoreUnavailable``. Пользователь не найден — пустой список.
+        """
+        found: list[CorePermission] = []
+        offset = 0
+        while True:
+            left = deadline - monotonic()
+            if left <= 0:
+                raise CoreUnavailable("Core отвечает слишком долго: права не прочитаны")
+            c = self._connector(AsuCoreUserConnector, timeout=min(self._timeout, left))
+            raw = self._call(
+                c,
+                f"{c.v1_user_url}{user_id}/permissions/",
+                {"company_id": str(company_id), "limit": PERMISSIONS_PAGE_SIZE, "offset": offset},
+            )
+            if raw is None:
+                return found
+            page = Fields(CoreContractError, raw, "permissions/")
+            results = page.items("results")
+            found += [_permission(item, offset + i) for i, item in enumerate(results)]
+            offset += len(results)
+            if not results or page.raw.get("next") is None:
+                return found
 
     def user(self, user_id: UUID) -> CoreUser | None:
         c = self._connector(AsuCoreUserConnector)

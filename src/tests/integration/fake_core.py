@@ -68,6 +68,28 @@ def membership(company_id: str, **over: Any) -> dict[str, Any]:
     } | over
 
 
+def grant(module: str = "DISK", name: str = "Диск", **over: Any) -> dict[str, Any]:
+    """Право пользователя по схеме ``RolePermissionSmallInternal``."""
+    return {
+        "id": str(uuid4()),
+        "permission": {
+            "id": str(uuid4()),
+            "name": name,
+            "alias": module.lower(),
+            "module": module,
+            "defaults": {},
+            "created_at": T0,
+            "updated_at": T0,
+        },
+        "read": True,
+        "create": False,
+        "update": False,
+        "delete": False,
+        "actions": None,
+        "scope": "COMPANY",
+    } | over
+
+
 def user(*companies: str, **over: Any) -> dict[str, Any]:
     return {
         "id": str(uuid4()),
@@ -94,6 +116,8 @@ class FakeCore:
     companies: dict[str, dict[str, Any]] = field(default_factory=dict)
     organizations: dict[str, dict[str, Any]] = field(default_factory=dict)
     users: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Права: (id пользователя, id компании) → строки ответа ``user/{id}/permissions/``.
+    permissions: dict[tuple[str, str], list[Any]] = field(default_factory=dict)
     requests: list[httpx.Request] = field(default_factory=list)
     fail: int | None = None
     on_request: Callable[[httpx.Request], None] | None = None
@@ -116,14 +140,19 @@ class FakeCore:
         store = {"company": self.companies, "organization": self.organizations, "user": self.users}[
             kind
         ]
+        if rest[1:] == ["permissions"]:
+            rows = self.permissions.get((rest[0], request.url.params["company_id"]), [])
+            return self._page(request, rows)
         if rest:
             found = store.get(rest[0])
             return httpx.Response(200, json=found) if found else httpx.Response(404, json={})
         if kind == "company":
             return httpx.Response(200, json=list(store.values()))
+        return self._page(request, list(store.values()))
+
+    def _page(self, request: httpx.Request, items: list[Any]) -> httpx.Response:
         limit = int(request.url.params["limit"])
         offset = int(request.url.params["offset"])
-        items = list(store.values())
         page = items[offset : offset + limit]
         more = offset + limit < len(items)
         return httpx.Response(

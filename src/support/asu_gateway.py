@@ -92,12 +92,14 @@ class AsuGateway:
     def __init__(self, *, transport: httpx.BaseTransport | None = None, timeout: int = 30) -> None:
         self._transport, self._timeout = transport, timeout
 
-    def _connector(self, kind: Any, **headers: str) -> Any:
-        connector = kind(max_retries=0, timeout=self._timeout)
+    def _connector(
+        self, kind: Any, *, timeout: float | None = None, headers: Mapping[str, str] | None = None
+    ) -> Any:
+        connector = kind(max_retries=0, timeout=self._timeout if timeout is None else timeout)
         options = connector.client_options  # тот же словарь использует транспорт SDK
         options["base_url"] = getattr(settings, self.host_setting)
         # SDK не умеет передать свой заголовок в get(): headers уходит в запрос дважды.
-        options["headers"] = {**options["headers"], **headers}
+        options["headers"] = {**options["headers"], **(headers or {})}
         if self._transport is not None:
             options["transport"] = self._transport
         return connector
