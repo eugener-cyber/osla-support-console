@@ -306,6 +306,12 @@ export const consoleApi = createApi({
       ),
       providesTags: ['TicketQueue'],
     }),
+    getCompanyOptions: build.query<{ id: string; name: string }[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getCompanyOptions(),
+        () => 'companies/',
+      ),
+    }),
     getTicketAssignees: build.query<{ id: string; fullName: string }[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getTicketAssignees(),
@@ -602,6 +608,7 @@ export const {
   useGetTicketQuery,
   useGetTicketQueueQuery,
   useGetTicketAssigneesQuery,
+  useGetCompanyOptionsQuery,
   useGetUserFeedQuery,
   useReplyTicketMutation,
   useUpdateTicketMutation,

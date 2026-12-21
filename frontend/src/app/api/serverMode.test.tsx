@@ -303,6 +303,19 @@ describe('консоль на настоящем API', () => {
     });
   });
 
+  it('компании для отбора очереди — из лёгкого списка, не из портфеля (#184)', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/tickets/': { body: page([QUEUE_ITEM]) },
+      'GET /api/v1/companies/': { body: [{ id: QUEUE_ITEM.companyId, name: 'Смета-Строй' }] },
+    });
+    renderAt('/tickets');
+    expect(await screen.findByRole('option', { name: 'Смета-Строй' })).toBeInTheDocument();
+    const urls = calls.map((call) => call.url);
+    expect(urls).toContain('/api/v1/companies/');
+    expect(urls.some((url) => url.startsWith('/api/v1/portfolio/'))).toBe(false);
+  });
+
   it('у потолка сервера кнопки нет — просим уточнить фильтр', async () => {
     serve({
       'GET /api/v1/me/': { body: ME },

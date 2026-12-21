@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 
 import {
   useGetMeQuery,
-  useGetPortfolioQuery,
+  useGetCompanyOptionsQuery,
   useGetTicketAssigneesQuery,
   useGetTicketQueueQuery,
 } from '../../app/api/consoleApi';
@@ -62,7 +62,7 @@ export function TicketsPage() {
   const company = params.get('company') ?? undefined;
   const assignee = params.get('assignee') ?? undefined;
   const { data: me } = useGetMeQuery(undefined);
-  const { data: companies } = useGetPortfolioQuery({});
+  const { data: companies } = useGetCompanyOptionsQuery(undefined);
   // Сколько первых обращений показать; смена фильтра начинает с одной страницы.
   const key = params.toString();
   const [shown, setShown] = useState({ key, limit: QUEUE_PAGE });
