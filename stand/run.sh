@@ -9,6 +9,7 @@ RUN="$ROOT/stand/.run"
 POETRY="${POETRY:-poetry}"
 PG=osla-support-pg
 REDIS=osla-support-redis
+UI=osla-support-ui
 PROCESSES=(fake_asu api worker beat console)
 PORTS=(8090 8000)
 
@@ -90,11 +91,19 @@ up() {
   wait_port 8000
   (cd "$ROOT" && "${py[@]}" -m stand.send_events)
   (cd "$ROOT" && "${py[@]}" -m stand.recount_stages)
-  # Консоль: production-сборка (без имитации сервера) за vite preview, который проксирует
-  # /api и /auth на :8000. Один адрес http://localhost:8080 — для браузера, redirect URI
-  # Яндекса и ALLOWED_HOSTS (ревью #76, п. 1).
-  (cd "$ROOT/frontend" && npm run build --silent >"$RUN/console-build.log" 2>&1)
-  start console "$ROOT/frontend" "$ROOT/frontend/node_modules/.bin/vite" preview
+  # Консоль: production-сборка (без имитации сервера) за прокси на :8000 для /api и /auth.
+  # Один адрес http://localhost:8080 — для браузера, redirect URI Яндекса и ALLOWED_HOSTS
+  # (ревью #76, п. 1). По умолчанию прокси — vite preview; STAND_CONSOLE=image запускает
+  # образ интерфейса frontend/Dockerfile, как в кластере (#163).
+  if [[ "${STAND_CONSOLE:-preview}" == image ]]; then
+    docker build -q -t "$UI:stand" "$ROOT/frontend" >"$RUN/console-build.log" 2>&1
+    docker rm -f "$UI" >/dev/null 2>&1 || true
+    docker run -d --rm --name "$UI" --network host -e CONSOLE_API_HOST=127.0.0.1:8000 \
+      "$UI:stand" >/dev/null
+  else
+    (cd "$ROOT/frontend" && npm run build --silent >"$RUN/console-build.log" 2>&1)
+    start console "$ROOT/frontend" "$ROOT/frontend/node_modules/.bin/vite" preview
+  fi
   wait_port 8080
   echo "Стенд работает: консоль http://localhost:8080 (вход — «Войти через Яндекс»)"
 }
@@ -109,6 +118,10 @@ down() {
     fi
     rm -f "$RUN/$name.pid"
   done
+  if [[ -n "$(docker ps -q -f "name=^${UI}$")" ]]; then
+    docker rm -f "$UI" >/dev/null
+    echo "Остановлен $UI"
+  fi
 }
 
 logs() { tail -n 30 "$RUN"/*.log; }
