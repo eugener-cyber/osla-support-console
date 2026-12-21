@@ -139,3 +139,23 @@ def anonymize_expired_deals_task() -> int:
     from support.deals import anonymize_expired
 
     return anonymize_expired(timezone.now())
+
+
+@shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
+def remind_deal_tasks_task() -> int:
+    """Напоминания о задачах по сделкам: за день до срока и в день срока (#193).
+
+    Модуль выключен — ничего не отмечаем: после включения напоминания пойдут с ближайшего утра.
+    """
+    from support.deals import due_reminders
+    from support.models import ModuleKey
+    from support.modules import module_enabled
+    from support.notifications.tasks import send_deal_task_reminder
+
+    if not module_enabled(ModuleKey.CRM):
+        return 0
+    now = timezone.now()
+    found = due_reminders(timezone.localdate(now, settings.SUPPORT_SCHEDULE.timezone), now)
+    for task_id, kind in found:
+        send_deal_task_reminder.delay(str(task_id), kind)
+    return len(found)

@@ -5,7 +5,7 @@ from support.models.audit import AuditAction, AuditEntry
 from support.models.calendar import CalendarDayCopy, CalendarYear
 from support.models.contacts import ContactEntry
 from support.models.core import ClientCompany, ClientUser, CompanyMembership
-from support.models.deals import Deal, DealEvent
+from support.models.deals import Deal, DealEvent, DealTask
 from support.models.events import ProcessedEvent, ProductEvent
 from support.models.feedback import (
     Feedback,
@@ -44,6 +44,7 @@ __all__ = (
     "ContactEntry",
     "Deal",
     "DealEvent",
+    "DealTask",
     "Escalation",
     "Feedback",
     "FeedbackEvent",

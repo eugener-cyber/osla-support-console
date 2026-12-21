@@ -36,6 +36,9 @@ from support.api.deals import (
     DealOwnersView,
     DealOwnerView,
     DealStageView,
+    DealTaskDoneView,
+    DealTasksView,
+    MyDealTasksView,
 )
 from support.api.feed import UserFeedView
 from support.api.feedback import (
@@ -90,6 +93,9 @@ urlpatterns = [
     path("modules/", ModuleListView.as_view(), name="modules"),
     path("deals/", DealListView.as_view(), name="deals"),
     path("deals/owners/", DealOwnersView.as_view(), name="deal-owners"),
+    path("deals/tasks/", MyDealTasksView.as_view(), name="deal-my-tasks"),
+    path("deals/tasks/<uuid:task_id>/done/", DealTaskDoneView.as_view(), name="deal-task-done"),
+    path("deals/<uuid:deal_id>/tasks/", DealTasksView.as_view(), name="deal-tasks"),
     path("deals/<uuid:deal_id>/", DealDetailView.as_view(), name="deal"),
     path("deals/<uuid:deal_id>/contact/", DealContactView.as_view(), name="deal-contact"),
     path("deals/<uuid:deal_id>/stage/", DealStageView.as_view(), name="deal-stage"),
