@@ -8,12 +8,14 @@ import { CompanyPage } from '../../pages/company/CompanyPage';
 import { UserFeedPage } from '../../pages/user-feed/UserFeedPage';
 import { LoginPage } from '../../pages/login/LoginPage';
 import { DashboardPage } from '../../pages/dashboard/DashboardPage';
+import { FeedbackCardPage } from '../../pages/feedback/FeedbackCardPage';
+import { FeedbackPage } from '../../pages/feedback/FeedbackPage';
 import { NotFoundPage } from '../../pages/not-found/NotFoundPage';
 import { PortfolioPage } from '../../pages/portfolio/PortfolioPage';
 import { TicketPage } from '../../pages/ticket/TicketPage';
 import { TicketsPage } from '../../pages/tickets/TicketsPage';
 import { Layout } from './Layout';
-import { HomeRedirect, RoleGate } from './RoleGate';
+import { FeedbackGate, HomeRedirect, RoleGate } from './RoleGate';
 
 export const routes: RouteObject[] = [
   { path: 'login', element: <LoginPage /> },
@@ -99,6 +101,22 @@ export const routes: RouteObject[] = [
           <RoleGate section="admin">
             <AdminPage />
           </RoleGate>
+        ),
+      },
+      {
+        path: 'feedback',
+        element: (
+          <FeedbackGate>
+            <FeedbackPage />
+          </FeedbackGate>
+        ),
+      },
+      {
+        path: 'feedback/:feedbackId',
+        element: (
+          <FeedbackGate>
+            <FeedbackCardPage />
+          </FeedbackGate>
         ),
       },
       { path: '*', element: <NotFoundPage /> },
