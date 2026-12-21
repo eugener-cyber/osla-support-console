@@ -52,7 +52,6 @@ import type {
 import type { ConsoleModule, ModuleKey, ModuleState } from '../../entities/modules/model';
 import type {
   DealCard,
-  DealChanges,
   DealContact,
   DealItem,
   DealsQuery,
@@ -535,38 +534,6 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: ['Deals'],
     }),
-    updateDeal: build.mutation<DealCard, { id: string; changes: DealChanges }>({
-      queryFn: endpoint(
-        (backend, change) => backend.updateDeal(change),
-        ({ id, changes }) => ({ url: `deals/${id}/`, method: 'PATCH', body: changes }),
-      ),
-      invalidatesTags: (_result, _error, { id }) => ['Deals', { type: 'Deal', id }],
-    }),
-    moveDeal: build.mutation<DealCard, { id: string; stage: string }>({
-      queryFn: endpoint(
-        (backend, move) => backend.moveDeal(move),
-        ({ id, stage }) => ({ url: `deals/${id}/stage/`, method: 'POST', body: { stage } }),
-      ),
-      invalidatesTags: (_result, _error, { id }) => ['Deals', { type: 'Deal', id }],
-    }),
-    loseDeal: build.mutation<DealCard, { id: string; reason: string; text: string }>({
-      queryFn: endpoint(
-        (backend, loss) => backend.loseDeal(loss),
-        ({ id, reason, text }) => ({
-          url: `deals/${id}/lose/`,
-          method: 'POST',
-          body: { reason, text },
-        }),
-      ),
-      invalidatesTags: (_result, _error, { id }) => ['Deals', { type: 'Deal', id }],
-    }),
-    reassignDeal: build.mutation<DealCard, { id: string; ownerId: string }>({
-      queryFn: endpoint(
-        (backend, change) => backend.reassignDeal(change),
-        ({ id, ownerId }) => ({ url: `deals/${id}/owner/`, method: 'POST', body: { ownerId } }),
-      ),
-      invalidatesTags: (_result, _error, { id }) => ['Deals', { type: 'Deal', id }],
-    }),
     toggleModule: build.mutation<ConsoleModule, { key: ModuleKey; enabled: boolean }>({
       queryFn: endpoint(
         (backend, change) => backend.toggleModule(change),
@@ -761,10 +728,6 @@ export const {
   useLazyGetDealContactQuery,
   useGetDealOwnersQuery,
   useCreateDealMutation,
-  useUpdateDealMutation,
-  useMoveDealMutation,
-  useLoseDealMutation,
-  useReassignDealMutation,
   useGetWorkHoursQuery,
   useToggleModuleMutation,
   useGetWorkHoursNowQuery,

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
-import { createDeal, moveDeal, reassignDeal, resetDeals } from '../../app/api/fixtures/deals';
+import { createDeal, resetDeals } from '../../app/api/fixtures/deals';
 import { resetModules, toggleModule } from '../../app/api/fixtures/modules';
 import { type OperatorLevel, setOperatorLevel } from '../../app/api/fixtures/session';
 import { routes } from '../../app/router/routes.config';
@@ -14,10 +14,6 @@ function renderAt(level: OperatorLevel, path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<App store={createStore()} router={router} />);
   return router;
-}
-
-function actions() {
-  return screen.findByRole('region', { name: 'Действия' });
 }
 
 beforeEach(() => {
@@ -47,65 +43,6 @@ describe('карточка сделки (#193)', () => {
     expect(screen.getByText('p.ivanov@stroymontazh.example')).toBeInTheDocument();
   });
 
-  it('стадии только вперёд и «выиграно», переход в истории', async () => {
-    const user = userEvent.setup();
-    renderAt('sales', '/sales/deals/d1');
-    const select = await within(await actions()).findByRole('combobox', {
-      name: 'Перевести на стадию',
-    });
-    const options = within(select)
-      .getAllByRole('option')
-      .map((option) => option.textContent);
-    expect(options).toEqual(['— выберите —', 'Активирована', 'Выбор тарифа / счёт', 'Оплачено']);
-    await user.selectOptions(select, 'purchase');
-    await user.click(within(await actions()).getByRole('button', { name: 'Перевести' }));
-    expect(await screen.findByText('Подключение → Выбор тарифа / счёт')).toBeInTheDocument();
-    expect(screen.getByText(/Workspace · Выбор тарифа \/ счёт/)).toBeInTheDocument();
-  });
-
-  it('отказ: причина и пояснение, потом только чтение', async () => {
-    const user = userEvent.setup();
-    renderAt('sales', '/sales/deals/d2');
-    const form = await screen.findByRole('form', { name: 'Отказ' });
-    const close = within(form).getByRole('button', { name: 'Закрыть сделку' });
-    await user.selectOptions(within(form).getByRole('combobox', { name: 'Причина' }), 'timing');
-    expect(close).toBeDisabled();
-    await user.type(within(form).getByRole('textbox', { name: 'Пояснение' }), 'Вернутся весной');
-    await user.click(close);
-    expect(await screen.findByText('Сделка закрыта, действий нет.')).toBeInTheDocument();
-    expect(screen.getByText('Сроки. Вернутся весной')).toBeInTheDocument();
-    expect(screen.getByText('Закрыта отказом: Сроки')).toBeInTheDocument();
-  });
-
-  it('правка пишет в историю только имена полей', async () => {
-    const user = userEvent.setup();
-    renderAt('sales', '/sales/deals/d1');
-    const form = await screen.findByRole('form', { name: 'Правка' });
-    const amount = within(form).getByRole('textbox', { name: 'Сумма, ₽' });
-    await user.clear(amount);
-    await user.type(amount, '24998');
-    await user.click(within(form).getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText('Изменены поля: сумма')).toBeInTheDocument();
-    expect(screen.getByText('24 998 ₽')).toBeInTheDocument();
-  });
-
-  it('менеджер передаёт свою сделку, а чужую может только взять себе', async () => {
-    const user = userEvent.setup();
-    renderAt('sales', '/sales/deals/d5');
-    const select = await within(await actions()).findByRole('combobox', { name: 'Передать' });
-    await within(select).findByRole('option', { name: 'Себе' });
-    expect(within(select).getAllByRole('option')).toHaveLength(2);
-    await user.selectOptions(select, 'sal1');
-    await user.click(within(await actions()).getByRole('button', { name: 'Передать' }));
-    expect(await screen.findByText('Сменился ответственный')).toBeInTheDocument();
-    const again = within(await actions()).getByRole('combobox', { name: 'Передать' });
-    expect(
-      within(again)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['— кому —', 'Мартынов Кирилл', 'Оператор Анна']);
-  });
-
   it('неизвестная сделка — «не найдена»', async () => {
     renderAt('lead', '/sales/deals/nope');
     expect(await screen.findByRole('alert')).toHaveTextContent('Сделка не найдена.');
@@ -113,15 +50,8 @@ describe('карточка сделки (#193)', () => {
 });
 
 describe('имитация сервера: правила сделки', () => {
-  it('назад нельзя, отказ не стадией, чужую — только руководитель', () => {
+  it('чужому — только руководитель, маска почты как на сервере', () => {
     setOperatorLevel('sales');
-    expect(() => moveDeal({ id: 'd1', stage: 'new' })).toThrow('Назад');
-    expect(() => moveDeal({ id: 'd1', stage: 'lost' })).toThrow('причиной');
-    expect(() => moveDeal({ id: 'd1', stage: 'demo' })).toThrow('Нет такой');
-    expect(() => reassignDeal({ id: 'd5', ownerId: 'op1' })).toThrow('руководитель');
-    expect(() => reassignDeal({ id: 'd1', ownerId: 'gone' })).toThrow('действующий');
-    expect(() => moveDeal({ id: 'd3', stage: 'won' })).toThrow('закрыта');
-    expect(moveDeal({ id: 'nope', stage: 'won' })).toBeNull();
     const draft = {
       pipeline: 'sales' as const,
       title: 'Т',

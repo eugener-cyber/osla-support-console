@@ -1,28 +1,13 @@
-import { type SyntheticEvent, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
-import {
-  useGetDealOwnersQuery,
-  useGetDealQuery,
-  useGetMeQuery,
-  useLazyGetDealContactQuery,
-  useLoseDealMutation,
-  useMoveDealMutation,
-  useReassignDealMutation,
-  useUpdateDealMutation,
-} from '../../app/api/consoleApi';
+import { useGetDealQuery, useLazyGetDealContactQuery } from '../../app/api/consoleApi';
 import {
   type DealCard,
-  type DealChanges,
-  FINAL_STAGES,
-  LOSS_REASONS,
   PIPELINE_LABELS,
-  STAGES,
   eventText,
   formatAmount,
   lossLabel,
   stageLabel,
-  validInn,
 } from '../../entities/deal/model';
 import { failure } from '../../shared/lib/failure';
 import { dateTime } from '../../shared/lib/format';
@@ -55,218 +40,10 @@ function Contact({ deal }: { deal: DealCard }) {
   );
 }
 
-const EDITABLE = [
-  ['title', 'Название'],
-  ['inn', 'ИНН'],
-  ['contactName', 'Контактное лицо'],
-  ['contactPhone', 'Телефон'],
-  ['contactEmail', 'Почта'],
-  ['amount', 'Сумма, ₽'],
-  ['source', 'Источник'],
-  ['utm', 'UTM'],
-] as const;
-
-type Editable = (typeof EDITABLE)[number][0];
-
-/** Правка: уходят только заполненные поля; телефон и почту пустыми не затираем по ошибке. */
-function EditForm({ deal }: { deal: DealCard }) {
-  const [form, setForm] = useState<Record<Editable, string>>({
-    title: deal.title,
-    inn: deal.inn,
-    contactName: deal.contactName,
-    contactPhone: '',
-    contactEmail: '',
-    amount: deal.amount ?? '',
-    source: deal.source,
-    utm: deal.utm,
-  });
-  const [save, { isLoading, error, isSuccess }] = useUpdateDealMutation();
-  const innError = form.inn !== '' && !validInn(form.inn);
-
-  async function submit(event: SyntheticEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const { contactPhone, contactEmail, amount, ...rest } = form;
-    const changes: DealChanges = {
-      ...rest,
-      amount: amount === '' ? null : amount.replace(',', '.'),
-      ...(contactPhone === '' ? {} : { contactPhone }),
-      ...(contactEmail === '' ? {} : { contactEmail }),
-    };
-    await save({ id: deal.id, changes });
-  }
-
-  return (
-    <form onSubmit={(event) => void submit(event)} className={styles.panel} aria-label="Правка">
-      <h2>Правка</h2>
-      {EDITABLE.map(([name, label]) => (
-        <label key={name}>
-          {label}{' '}
-          <input
-            value={form[name]}
-            placeholder={
-              name === 'contactPhone' ? deal.phone : name === 'contactEmail' ? deal.email : ''
-            }
-            onChange={(e) => {
-              setForm({ ...form, [name]: e.target.value });
-            }}
-          />
-        </label>
-      ))}
-      <p className={styles.sub}>
-        Телефон и почту меняйте, только если нужен новый: пустое поле их не трогает.
-      </p>
-      {innError && <p role="alert">ИНН — 10 или 12 цифр.</p>}
-      <button type="submit" disabled={isLoading || innError || form.title.trim() === ''}>
-        Сохранить
-      </button>
-      {isSuccess && <p role="status">Сохранено.</p>}
-      {error && <p role="alert">{failure(error, 'Не удалось сохранить сделку.')}</p>}
-    </form>
-  );
-}
-
-/** Только вперёд по воронке или сразу «выиграно»; отказ — отдельной формой. */
-function MoveForm({ deal }: { deal: DealCard }) {
-  const keys = STAGES[deal.pipeline];
-  const at = keys.findIndex(([key]) => key === deal.stage);
-  const next = keys.filter(([key], index) => key === 'won' || (index > at && key !== 'lost'));
-  const [stage, setStage] = useState('');
-  const [move, { isLoading, error }] = useMoveDealMutation();
-
-  return (
-    <form
-      className={styles.panel}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void move({ id: deal.id, stage }).then(() => {
-          setStage('');
-        });
-      }}
-    >
-      <label>
-        Перевести на стадию{' '}
-        <select
-          value={stage}
-          onChange={(e) => {
-            setStage(e.target.value);
-          }}
-        >
-          <option value="">— выберите —</option>
-          {next.map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="submit" disabled={isLoading || stage === ''}>
-        Перевести
-      </button>
-      {error && <p role="alert">{failure(error, 'Не удалось перевести сделку.')}</p>}
-    </form>
-  );
-}
-
-function LoseForm({ id }: { id: string }) {
-  const [reason, setReason] = useState('');
-  const [text, setText] = useState('');
-  const [lose, { isLoading, error }] = useLoseDealMutation();
-
-  return (
-    <form
-      className={styles.panel}
-      aria-label="Отказ"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void lose({ id, reason, text });
-      }}
-    >
-      <h2>Закрыть отказом</h2>
-      <label>
-        Причина{' '}
-        <select
-          value={reason}
-          onChange={(e) => {
-            setReason(e.target.value);
-          }}
-        >
-          <option value="">— из справочника —</option>
-          {LOSS_REASONS.map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Пояснение
-        <textarea
-          value={text}
-          maxLength={2000}
-          rows={3}
-          placeholder="Что сказал клиент, ваша гипотеза"
-          onChange={(e) => {
-            setText(e.target.value);
-          }}
-        />
-      </label>
-      <p className={styles.sub}>Пояснение стирается через год после отказа вместе с контактом.</p>
-      <button type="submit" disabled={isLoading || reason === '' || text.trim() === ''}>
-        Закрыть сделку
-      </button>
-      {error && <p role="alert">{failure(error, 'Не удалось закрыть сделку.')}</p>}
-    </form>
-  );
-}
-
-/** Руководитель передаёт любую сделку; менеджер продаж — свою другому или чужую себе. */
-function OwnerForm({ deal, meId, lead }: { deal: DealCard; meId: string; lead: boolean }) {
-  const { data: owners } = useGetDealOwnersQuery(undefined);
-  const [ownerId, setOwnerId] = useState('');
-  const [reassign, { isLoading, error }] = useReassignDealMutation();
-  const choices = (owners ?? []).filter(
-    (item) => item.id !== deal.owner.id && (lead || deal.owner.id === meId || item.id === meId),
-  );
-  if (choices.length === 0) {
-    return null;
-  }
-  return (
-    <form
-      className={styles.panel}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void reassign({ id: deal.id, ownerId });
-      }}
-    >
-      <label>
-        Передать{' '}
-        <select
-          value={ownerId}
-          onChange={(e) => {
-            setOwnerId(e.target.value);
-          }}
-        >
-          <option value="">— кому —</option>
-          {choices.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.id === meId ? 'Себе' : item.fullName}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="submit" disabled={isLoading || ownerId === ''}>
-        Передать
-      </button>
-      {error && <p role="alert">{failure(error, 'Не удалось передать сделку.')}</p>}
-    </form>
-  );
-}
-
-/** Карточка сделки (#193): данные, история и действия; закрытая сделка — только чтение. */
+/** Карточка сделки (#193): данные и история. Действия со сделкой — следующей частью. */
 export function DealPage() {
   const { dealId = '' } = useParams();
   const { data: deal, isLoading, error } = useGetDealQuery(dealId);
-  const { data: me } = useGetMeQuery(undefined);
 
   if (isLoading) {
     return <p role="status">Загрузка…</p>;
@@ -275,7 +52,6 @@ export function DealPage() {
     const missing = error !== undefined && 'status' in error && error.status === 404;
     return <p role="alert">{missing ? 'Сделка не найдена.' : 'Не удалось загрузить сделку.'}</p>;
   }
-  const open = !FINAL_STAGES.includes(deal.stage);
 
   return (
     <>
@@ -285,7 +61,7 @@ export function DealPage() {
       <h1>
         D-{deal.number}: {deal.title}
       </h1>
-      <div className={styles.layout}>
+      <div>
         <section aria-labelledby="deal-data">
           <h2 id="deal-data">Сделка</h2>
           <dl>
@@ -340,18 +116,6 @@ export function DealPage() {
               </li>
             ))}
           </ol>
-        </section>
-        <section aria-label="Действия">
-          {open && me ? (
-            <>
-              <MoveForm deal={deal} />
-              <OwnerForm deal={deal} meId={me.id} lead={me.role === 'lead'} />
-              <EditForm key={deal.events.length} deal={deal} />
-              <LoseForm id={deal.id} />
-            </>
-          ) : (
-            <p>Сделка закрыта, действий нет.</p>
-          )}
         </section>
       </div>
     </>
