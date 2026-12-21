@@ -3,7 +3,7 @@
 Любой отказ входа — редирект на ``/login?error=<причина>`` фронтенда и запись в журнал с
 причиной и логином, без токенов. Причины: ``state``, ``yandex_error``, ``unavailable``,
 ``not_in_org``, ``blocked_in_360``, ``no_2fa``, ``not_staff``, ``uid_mismatch``, ``blocked``,
-``outside_hours``.
+``outside_hours``, ``network`` — адрес не из сети OSLA (#73).
 
 Без записи в журнал (#148): ``too_many`` — превышен лимит частоты, и возврат от Яндекса без
 начатого входа (``state``): это не попытка входа, Яндекс в нём не участвовал.
@@ -36,6 +36,7 @@ from support.api.throttles import StaffLoginThrottle
 from support.audit import SYSTEM, acting_as, record
 from support.catalog.calendar import StoredCalendar
 from support.models import AuditAction, StaffMember
+from support.network import inside
 from support.services.staff_login import login_matches, session_expiry
 from support.work_hours import current_schedule
 from support.yandex.gateway import (
@@ -85,6 +86,8 @@ class YandexLoginView(APIView):
     def get(self, request: Request) -> HttpResponseRedirect:
         if _limited(request, self):
             return _to_login("too_many")
+        if not inside(request):
+            return _deny("network")
         pkce, state = Pkce.new(), secrets.token_urlsafe(32)
         request.session[OAUTH_KEY] = {"state": state, "verifier": pkce.verifier}
         # Сессия до входа нужна минут на десять; при входе срок перезапишет set_expiry(expiry).
@@ -103,6 +106,8 @@ class YandexCallbackView(APIView):
     def get(self, request: Request) -> HttpResponseRedirect:
         if _limited(request, self):
             return _to_login("too_many")
+        if not inside(request):
+            return _deny("network")
         started = request.session.pop(OAUTH_KEY, None)
         params = request.query_params
         state = params.get("state", "")

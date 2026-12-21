@@ -39,6 +39,7 @@ class AuditAction(models.TextChoices):
     COMPANY_STAGE_CHANGED = "company_stage_changed", "Отметка этапа компании"
     STAFF_LOGIN = "staff_login", "Вход сотрудника"
     STAFF_LOGIN_DENIED = "staff_login_denied", "Отказ во входе"
+    NETWORK_DENIED = "network_denied", "Запрос не из сети OSLA"
     STAFF_LOGOUT = "staff_logout", "Выход сотрудника"
     STAFF_BOUND = "staff_bound", "Привязка аккаунта Яндекса"
     STAFF_BLOCKED_BY_360 = "staff_blocked_by_360", "Блокировка по Яндекс 360"
