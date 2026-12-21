@@ -30,6 +30,7 @@ class StaffRole(StrEnum):
     LEAD = "lead"
     ADMIN = "admin"
     AUDITOR = "auditor"
+    SALES = "sales"  # Менеджер продаж: только сделки CRM (#193, ADR-0018)
 
 
 @final
@@ -154,7 +155,8 @@ def visible_companies(
             return _operator_companies(staff.id, now, assignments, substitutions)
         case StaffRole.ENGINEER:
             return _engineer_companies(staff.id, now, escalations)
-    # Администратор, аудитор и любая роль, добавленная позже без правила, — без доступа.
+    # Администратор, аудитор, менеджер продаж (#193) и любая роль, добавленная позже без
+    # правила, — без доступа к компаниям.
     return NOTHING
 
 

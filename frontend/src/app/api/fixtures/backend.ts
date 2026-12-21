@@ -433,6 +433,7 @@ const ME: Record<OperatorLevel, Pick<Me, 'id' | 'fullName' | 'role'>> = {
   lead: { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна', role: 'lead' },
   admin: { id: CURRENT_ADMIN_ID, fullName: 'Администратор Ольга', role: 'admin' },
   auditor: { id: 'aud1', fullName: 'Аудитор Вера', role: 'auditor' },
+  sales: { id: 'sal1', fullName: 'Ветрова Ольга', role: 'sales' },
 };
 
 /** Сотрудник имитации по выбранной роли; настоящий сервер берёт его из сессии (ADR-0002). */

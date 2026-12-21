@@ -87,6 +87,35 @@ describe('раздел «Продажи» по выключателю', () => {
   });
 });
 
+describe('менеджер продаж (#193)', () => {
+  it('при выключенном модуле попадает в базу знаний, и «Продаж» в меню нет', async () => {
+    renderAt('sales', '/');
+    expect(await screen.findByRole('heading', { name: 'База знаний' })).toBeInTheDocument();
+    expect(within(menu()).queryByRole('link', { name: 'Продажи' })).toBeNull();
+    expect(within(menu()).queryByRole('link', { name: 'Портфель' })).toBeNull();
+  });
+
+  it('при включённом модуле начинает с «Продаж»', async () => {
+    setOperatorLevel('admin');
+    const { toggleModule } = await import('../../app/api/fixtures/modules');
+    toggleModule({ key: 'crm', enabled: true });
+    renderAt('sales', '/');
+    expect(await screen.findByRole('heading', { name: 'Продажи' })).toBeInTheDocument();
+    expect(
+      within(menu())
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Продажи', 'База знаний', 'Замечания']);
+  });
+
+  it('портфель по прямой ссылке недоступен', async () => {
+    renderAt('sales', '/portfolio');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'недоступен для роли «менеджер продаж»',
+    );
+  });
+});
+
 describe('имитация сервера', () => {
   it('незнакомый модуль — 404, повтор того же значения — без изменений', async () => {
     const { toggleModule, getModules } = await import('../../app/api/fixtures/modules');

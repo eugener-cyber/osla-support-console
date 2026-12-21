@@ -67,7 +67,7 @@ export interface ApiError {
 export interface Me {
   id: string;
   fullName: string;
-  role: 'operator' | 'engineer' | 'lead' | 'admin' | 'auditor';
+  role: 'operator' | 'engineer' | 'lead' | 'admin' | 'auditor' | 'sales';
   sessionUntil: string;
   /** Включены замечания о консоли (#172): показывать кнопку «Сообщить о находке». */
   feedback?: boolean;
