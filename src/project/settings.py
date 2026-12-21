@@ -200,6 +200,8 @@ QUEUE_FINAL_DAYS = _positive("QUEUE_FINAL_DAYS", 30)
 # письмо ответственному АМ и адрес консоли для ссылки в письме (пусто — письмо без ссылки).
 APPLICATION_SPAM_RETENTION_DAYS = _positive("APPLICATION_SPAM_RETENTION_DAYS", 30)
 APPLICATION_REJECTED_RETENTION_DAYS = _positive("APPLICATION_REJECTED_RETENTION_DAYS", 365)
+# Контакт сделки с отказом стирается через столько дней после закрытия (#193, ADR-0018).
+DEAL_LOST_RETENTION_DAYS = _positive("DEAL_LOST_RETENTION_DAYS", 365)
 
 
 # Число доверенных прокси перед подом API (#148): 0 — адрес клиента из REMOTE_ADDR; больше 0 —
@@ -410,6 +412,11 @@ CELERY_BEAT_SCHEDULE = {
     "delete_expired_applications_task": {
         "task": "support.tasks.delete_expired_applications_task",
         "schedule": crontab(hour=2, minute=45),
+    },
+    # Контакты сделок с отказом старше срока (ADR-0018). 02:50 UTC — 05:50 МСК.
+    "anonymize_expired_deals_task": {
+        "task": "support.tasks.anonymize_expired_deals_task",
+        "schedule": crontab(hour=2, minute=50),
     },
     # Просроченные сессии консоли. 02:00 UTC — 05:00 МСК.
     "clear_sessions_task": {
