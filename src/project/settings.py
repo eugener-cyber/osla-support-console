@@ -248,6 +248,8 @@ AUDIT_ANCHOR_EMAILS = _emails("AUDIT_ANCHOR_EMAILS")
 # Отклонённые вебхуки хранятся столько дней, обработанные очищаются сразу (#81, ADR-0008).
 WEBHOOK_ERROR_RETENTION_DAYS = _positive("WEBHOOK_ERROR_RETENTION_DAYS", 7)
 APPLICATION_EMAIL_ENABLED = _flag("APPLICATION_EMAIL_ENABLED", default=True)
+# Замечания сотрудников о консоли (#172, ADR-0016): по умолчанию выключены.
+FEEDBACK_ENABLED = _flag("FEEDBACK_ENABLED")
 
 
 MAX_SITE_TOKENS = 2
@@ -335,6 +337,7 @@ REST_FRAMEWORK = {
         "staff_login": STAFF_LOGIN_RATE,
         "client_tickets": "20/hour",
         "contact_messages": "30/hour",
+        "feedback": "10/10m",
     },
 }
 
@@ -349,6 +352,7 @@ SPECTACULAR_SETTINGS = {
         "ApplicationCloseStatusEnum": "support.api.applications.CLOSE_STATUSES",
         "ApplicationChannelEnum": "support.api.applications.MANUAL_SOURCES",
         "TicketStatusEnum": ["new", "in_progress", "waiting_user", "resolved", "closed"],
+        "FeedbackStatusEnum": ["new", "work", "testing", "done", "reject"],
     },
     "VERSION": VERSION,
     "SERVE_INCLUDE_SCHEMA": False,

@@ -26,6 +26,13 @@ from support.api.company_permissions import CompanyPermissionsView
 from support.api.contacts import CompanyContactsView, CompanyNotesView
 from support.api.dashboard import DashboardView
 from support.api.feed import UserFeedView
+from support.api.feedback import (
+    FeedbackAttentionView,
+    FeedbackCommentsView,
+    FeedbackListView,
+    FeedbackScreenshotView,
+    FeedbackView,
+)
 from support.api.portfolio import CompanyCardView, PortfolioView
 from support.api.staff import StaffBlockView, StaffListView, StaffUnblockView, StaffView
 from support.api.staffing import (
@@ -120,6 +127,19 @@ urlpatterns = [
         "applications/<uuid:application_id>/assignee/",
         ApplicationAssigneeView.as_view(),
         name="application-assignee",
+    ),
+    path("feedback/", FeedbackListView.as_view(), name="feedback"),
+    path("feedback/attention/", FeedbackAttentionView.as_view(), name="feedback-attention"),
+    path("feedback/<uuid:feedback_id>/", FeedbackView.as_view(), name="feedback-item"),
+    path(
+        "feedback/<uuid:feedback_id>/comments/",
+        FeedbackCommentsView.as_view(),
+        name="feedback-comments",
+    ),
+    path(
+        "feedback/<uuid:feedback_id>/screenshot/",
+        FeedbackScreenshotView.as_view(),
+        name="feedback-screenshot",
     ),
     path("client/tickets/", ClientTicketsView.as_view(), name="client-tickets"),
     path("client/tickets/<uuid:ticket_id>/", ClientTicketView.as_view(), name="client-ticket"),

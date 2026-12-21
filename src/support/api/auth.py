@@ -216,6 +216,7 @@ MeSerializer = inline_serializer(
         "fullName": serializers.CharField(),
         "role": serializers.CharField(),
         "sessionUntil": serializers.DateTimeField(),
+        "feedback": serializers.BooleanField(help_text="Включены замечания о консоли (#172)"),
     },
 )
 
@@ -235,6 +236,7 @@ class MeView(APIView):
                 "fullName": staff.full_name,
                 "role": staff.role,
                 "sessionUntil": request.session.get_expiry_date(),
+                "feedback": settings.FEEDBACK_ENABLED,
             }
         )
 
