@@ -28,7 +28,15 @@ import type {
   NewApplication,
 } from '../../entities/application/model';
 import type { Dashboard } from '../../entities/dashboard/model';
-import type { FeedbackItem, NewFeedback } from '../../entities/feedback/model';
+import type {
+  FeedbackAttention,
+  FeedbackCard,
+  FeedbackChange,
+  FeedbackItem,
+  FeedbackList,
+  FeedbackStatus,
+  NewFeedback,
+} from '../../entities/feedback/model';
 import type { UserFeed, UserFeedQuery } from '../../entities/feed/model';
 import type { AuditFilter, AuditPage, ChainState } from '../../entities/audit/model';
 import type { NewStaff, StaffMember, StaffUpdate } from '../../entities/staff/model';
@@ -163,6 +171,7 @@ export const consoleApi = createApi({
     'Assignments',
     'Company',
     'Contacts',
+    'Feedback',
     'Portfolio',
     'Staff',
     'Substitutions',
@@ -182,6 +191,42 @@ export const consoleApi = createApi({
         (backend, draft) => backend.createFeedback(draft),
         (draft) => ({ url: 'feedback/', method: 'POST', body: feedbackForm(draft) }),
       ),
+      invalidatesTags: ['Feedback'],
+    }),
+    getFeedbackList: build.query<FeedbackList, FeedbackStatus | undefined>({
+      queryFn: endpoint(
+        (backend, status) => backend.getFeedbackList(status),
+        (status) => ({ url: 'feedback/', params: withoutUndefined({ status }) }),
+      ),
+      providesTags: ['Feedback'],
+    }),
+    getFeedback: build.query<FeedbackCard, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getFeedback(id),
+        (id) => `feedback/${id}/`,
+      ),
+      providesTags: ['Feedback'],
+    }),
+    changeFeedback: build.mutation<FeedbackCard, FeedbackChange>({
+      queryFn: endpoint(
+        (backend, change) => backend.changeFeedback(change),
+        ({ id, ...body }) => ({ url: `feedback/${id}/`, method: 'PATCH', body }),
+      ),
+      invalidatesTags: ['Feedback'],
+    }),
+    commentFeedback: build.mutation<FeedbackCard, { id: string; text: string }>({
+      queryFn: endpoint(
+        (backend, { id, text }) => backend.commentFeedback(id, text),
+        ({ id, text }) => ({ url: `feedback/${id}/comments/`, method: 'POST', body: { text } }),
+      ),
+      invalidatesTags: ['Feedback'],
+    }),
+    getFeedbackAttention: build.query<FeedbackAttention, undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getFeedbackAttention(),
+        () => 'feedback/attention/',
+      ),
+      providesTags: ['Feedback'],
     }),
     logout: build.mutation<null, undefined>({
       queryFn: endpoint(
@@ -534,6 +579,11 @@ export const {
   useGetMeQuery,
   useLogoutMutation,
   useCreateFeedbackMutation,
+  useGetFeedbackListQuery,
+  useGetFeedbackQuery,
+  useChangeFeedbackMutation,
+  useCommentFeedbackMutation,
+  useGetFeedbackAttentionQuery,
   useMarkStageMutation,
   useGetPortfolioQuery,
   useGetTicketQuery,

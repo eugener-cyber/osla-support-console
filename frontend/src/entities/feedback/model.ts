@@ -56,3 +56,51 @@ export interface FeedbackItem {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface FeedbackEvent {
+  kind: 'status' | 'priority' | 'comment';
+  at: string;
+  staff: { id: string; fullName: string };
+  from: string | null;
+  to: string | null;
+  text: string | null;
+}
+
+export interface FeedbackCard extends FeedbackItem {
+  note: string;
+  appVersion: string;
+  platform: string;
+  clientLog: string;
+  events: FeedbackEvent[];
+  /** Сотрудник разбирает все замечания: руководитель или администратор. */
+  manage: boolean;
+  mine: boolean;
+}
+
+export interface FeedbackList {
+  items: FeedbackItem[];
+  total: number;
+  counts: Record<FeedbackStatus, number>;
+  manage: boolean;
+}
+
+export interface FeedbackChange {
+  id: string;
+  status?: FeedbackStatus;
+  priority?: FeedbackPriority;
+  note?: string;
+  comment?: string;
+}
+
+export interface FeedbackAttention {
+  items: { id: string; number: number; kind: 'fixed' | 'question' | 'new'; text: string }[];
+  badge: number;
+}
+
+export const STATUSES = Object.keys(STATUS_LABEL) as FeedbackStatus[];
+export const PRIORITIES = Object.keys(PRIORITY_LABEL) as FeedbackPriority[];
+
+/** Адрес снимка: картинка с того же origin, CSP пускает ('self'). */
+export function screenshotUrl(id: string): string {
+  return `/api/v1/feedback/${id}/screenshot/`;
+}

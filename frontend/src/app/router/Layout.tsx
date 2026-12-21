@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router';
 
 import {
   useGetApplicationsCounterQuery,
+  useGetFeedbackAttentionQuery,
   useGetMeQuery,
   useLogoutMutation,
 } from '../api/consoleApi';
@@ -64,6 +65,26 @@ function ApplicationsLink({ section }: { section: Section }) {
   );
 }
 
+/** Пункт «Замечания» (#172) с числом ждущих внимания: исправленные свои, вопросы, новые — разбирающему. */
+function FeedbackLink() {
+  const { data } = useGetFeedbackAttentionQuery(undefined, { pollingInterval: 60_000 });
+  const waiting = data?.badge ?? 0;
+  return (
+    <NavLink
+      to="/feedback"
+      className={styles.link}
+      aria-label={waiting > 0 ? `Замечания, ждут внимания: ${String(waiting)}` : undefined}
+    >
+      Замечания
+      {waiting > 0 && (
+        <span className={styles.badge} aria-hidden="true">
+          {waiting}
+        </span>
+      )}
+    </NavLink>
+  );
+}
+
 export function Layout() {
   const dispatch = useAppDispatch();
   const { data: me } = useGetMeQuery(undefined);
@@ -82,6 +103,7 @@ export function Layout() {
             </NavLink>
           ),
         )}
+        {me?.feedback === true && <FeedbackLink />}
         <button type="button" className={styles.theme} onClick={() => dispatch(toggleTheme())}>
           {theme === 'light' ? 'Тёмная тема' : 'Светлая тема'}
         </button>

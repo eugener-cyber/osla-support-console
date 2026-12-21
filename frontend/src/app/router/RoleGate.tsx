@@ -48,3 +48,18 @@ export function HomeRedirect() {
   }
   return <Navigate to={first.to} replace />;
 }
+
+/** Замечания (#172) — всем ролям, если модуль включён на сервере; иначе раздела нет. */
+export function FeedbackGate({ children }: { children: ReactNode }) {
+  const me = useMe();
+  if (me.state === 'loading') {
+    return <p role="status">Загрузка…</p>;
+  }
+  if (me.state === 'error') {
+    return <p role="alert">Не удалось загрузить данные сотрудника.</p>;
+  }
+  if (me.me.feedback !== true) {
+    return <p role="alert">Раздел «Замечания» выключен.</p>;
+  }
+  return children;
+}

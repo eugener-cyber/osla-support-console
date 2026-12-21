@@ -37,7 +37,14 @@ import { linkedApplications } from './applications';
 import { ForbiddenError, ValidationError } from './errors';
 
 export { ForbiddenError, ValidationError };
-export { createFeedback } from './feedback';
+export {
+  changeFeedback,
+  commentFeedback,
+  createFeedback,
+  getFeedback,
+  getFeedbackAttention,
+  getFeedbackList,
+} from './feedback';
 export {
   closeApplication,
   contactApplication,
