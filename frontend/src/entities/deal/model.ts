@@ -1,3 +1,5 @@
+import type { Signal } from '../company/model';
+
 /**
  * Сделки раздела «Продажи (CRM)» (#193, ADR-0018). Воронки, стадии и причины отказа — как в
  * support/services/deals.py; сервер проверяет переходы сам, здесь только подписи.
@@ -121,6 +123,18 @@ export interface DealEvent {
   at: string;
   details: Record<string, string | string[]>;
   staff: string | null;
+}
+
+/** Сводка связанной компании: ровно эти поля, без ленты действий и пользователей (ADR-0018). */
+export interface DealCompanySummary {
+  id: string;
+  name: string;
+  /** Этап пути 0–8, null — нет данных. */
+  stage: number | null;
+  activated: boolean;
+  signal: Signal | null;
+  openTickets: number;
+  accountManager: string | null;
 }
 
 /** Карточка: имя контакта полностью, телефон и почта — маской, как в списке. */

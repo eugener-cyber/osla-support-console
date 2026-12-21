@@ -78,7 +78,10 @@ export { getModules, toggleModule } from './modules';
 export {
   createDeal,
   getDeal,
+  getDealCompanyMatch,
+  getDealCompanySummary,
   getDealContact,
+  linkDealCompany,
   getDealOwners,
   getDeals,
   loseDeal,

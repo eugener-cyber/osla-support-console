@@ -52,6 +52,7 @@ import type {
 import type { ConsoleModule, ModuleKey, ModuleState } from '../../entities/modules/model';
 import type {
   DealCard,
+  DealCompanySummary,
   DealChanges,
   DealContact,
   DealItem,
@@ -520,6 +521,34 @@ export const consoleApi = createApi({
       ),
       keepUnusedDataFor: 0,
     }),
+    // Подсказка на сервере ограничена 30 в час и пишется в журнал: только по кнопке, без кеша.
+    getDealCompanyMatch: build.query<{ match: { id: string; name: string } | null }, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getDealCompanyMatch(id),
+        (id) => `deals/${id}/company-match/`,
+      ),
+      keepUnusedDataFor: 0,
+    }),
+    // Каждый показ сводки — company_viewed в журнале.
+    getDealCompanySummary: build.query<DealCompanySummary, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getDealCompanySummary(id),
+        (id) => `deals/${id}/company-summary/`,
+      ),
+      keepUnusedDataFor: 0,
+      providesTags: (_result, _error, id) => [{ type: 'Deal', id }],
+    }),
+    linkDealCompany: build.mutation<DealCard, { id: string; companyId: string | null }>({
+      queryFn: endpoint(
+        (backend, link) => backend.linkDealCompany(link),
+        ({ id, companyId }) => ({
+          url: `deals/${id}/company/`,
+          method: 'POST',
+          body: { companyId },
+        }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => ['Deals', { type: 'Deal', id }],
+    }),
     getDealOwners: build.query<{ id: string; fullName: string }[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getDealOwners(),
@@ -762,6 +791,9 @@ export const {
   useGetDealQuery,
   useLazyGetDealContactQuery,
   useGetDealOwnersQuery,
+  useLazyGetDealCompanyMatchQuery,
+  useGetDealCompanySummaryQuery,
+  useLinkDealCompanyMutation,
   useCreateDealMutation,
   useUpdateDealMutation,
   useMoveDealMutation,
