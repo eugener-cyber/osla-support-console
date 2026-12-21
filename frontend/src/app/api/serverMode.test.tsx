@@ -858,11 +858,33 @@ describe('консоль на настоящем API', () => {
         body: { detail: 'Сотрудниками управляет администратор консоли' },
       },
       'GET /api/v1/work-hours/': { body: HOURS },
+      'GET /api/v1/modules/': { body: [] },
     });
     renderAt('/admin');
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Сотрудниками управляет администратор консоли',
     );
+  });
+
+  it('модули: путь и тело PUT, после него меню берёт новое состояние из /me (#193)', async () => {
+    const crm = { key: 'crm', name: 'Продажи (CRM)', changedAt: null, changedBy: null };
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'admin', modules: { crm: false } } },
+      'GET /api/v1/staff/': { body: [] },
+      'GET /api/v1/work-hours/': { body: HOURS },
+      'GET /api/v1/modules/': { body: [{ ...crm, enabled: false }] },
+      'PUT /api/v1/modules/crm/': { body: { ...crm, enabled: true } },
+    });
+    renderAt('/admin');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Продажи (CRM)' }));
+    const put = () => calls.filter((c) => c.method === 'PUT' && c.url === '/api/v1/modules/crm/');
+    await waitFor(() => {
+      expect(put()).toHaveLength(1);
+    });
+    expect(put()[0]?.body).toEqual({ enabled: true });
+    await waitFor(() => {
+      expect(calls.filter((c) => c.url === '/api/v1/me/').length).toBeGreaterThan(1);
+    });
   });
 
   it('рабочие часы: путь, тело PUT и текст отказа сервера (#139)', async () => {

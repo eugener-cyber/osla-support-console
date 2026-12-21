@@ -49,6 +49,7 @@ import type {
   Person,
   Substitution,
 } from '../../entities/staffing/model';
+import type { ConsoleModule, ModuleKey, ModuleState } from '../../entities/modules/model';
 import type { WorkHours, WorkHoursChange, WorkHoursNow } from '../../entities/workHours/model';
 import type {
   Ticket,
@@ -70,6 +71,8 @@ export interface Me {
   sessionUntil: string;
   /** Включены замечания о консоли (#172): показывать кнопку «Сообщить о находке». */
   feedback?: boolean;
+  /** Включённые модули (#193): «Продажи (CRM)» видна в меню, только если включена. */
+  modules?: ModuleState;
 }
 
 export const NOT_CONNECTED = 'Раздел ещё не подключён к серверу';
@@ -179,6 +182,8 @@ export const consoleApi = createApi({
     'Ticket',
     'TicketQueue',
     'WorkHours',
+    'Me',
+    'Modules',
   ],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
@@ -186,6 +191,7 @@ export const consoleApi = createApi({
         (backend) => backend.getMe(),
         () => 'me/',
       ),
+      providesTags: ['Me'],
     }),
     createFeedback: build.mutation<FeedbackItem, NewFeedback>({
       queryFn: endpoint(
@@ -459,6 +465,21 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: ['Assignments', 'Portfolio', 'Company', 'Ticket', 'TicketQueue'],
     }),
+    getModules: build.query<ConsoleModule[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getModules(),
+        () => 'modules/',
+      ),
+      providesTags: ['Modules'],
+    }),
+    toggleModule: build.mutation<ConsoleModule, { key: ModuleKey; enabled: boolean }>({
+      queryFn: endpoint(
+        (backend, change) => backend.toggleModule(change),
+        ({ key, enabled }) => ({ url: `modules/${key}/`, method: 'PUT', body: { enabled } }),
+      ),
+      // Меню берёт модули из /me: после переключения перечитываем и его.
+      invalidatesTags: ['Modules', 'Me'],
+    }),
     getWorkHours: build.query<WorkHours, undefined>({
       queryFn: endpoint(
         (backend) => backend.getWorkHours(),
@@ -638,7 +659,9 @@ export const {
   useAssignCompanyMutation,
   useCreateSubstitutionMutation,
   useEndSubstitutionMutation,
+  useGetModulesQuery,
   useGetWorkHoursQuery,
+  useToggleModuleMutation,
   useGetWorkHoursNowQuery,
   useChangeWorkHoursMutation,
   useGetAssignmentsQuery,

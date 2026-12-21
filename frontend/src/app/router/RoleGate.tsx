@@ -23,6 +23,10 @@ export function RoleGate({ section: key, children }: { section: SectionKey; chil
     return <p role="alert">Не удалось загрузить данные сотрудника.</p>;
   }
   const target = section(key);
+  // Выключенный модуль — раздела нет, независимо от роли (как 404 на сервере, ADR-0018).
+  if ('module' in target && me.me.modules?.[target.module] !== true) {
+    return <p role="alert">Раздел «{target.label}» выключен.</p>;
+  }
   if (!(target.roles as readonly string[]).includes(me.me.role)) {
     return (
       <p role="alert">
@@ -42,7 +46,7 @@ export function HomeRedirect() {
   if (me.state === 'error') {
     return <p role="alert">Не удалось загрузить данные сотрудника.</p>;
   }
-  const first = homeFor(me.me.role);
+  const first = homeFor(me.me.role, me.me.modules);
   if (first === undefined) {
     return <p role="alert">Для вашей роли в консоли нет доступных разделов.</p>;
   }
