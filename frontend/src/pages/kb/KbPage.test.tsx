@@ -35,6 +35,19 @@ describe('база знаний (#188)', () => {
     expect(await screen.findByText('Статей не найдено.')).toBeInTheDocument();
   });
 
+  it('модули — только из статей; выбранный по адресу остаётся в списке (#191)', async () => {
+    renderAt('/kb?module=' + encodeURIComponent('Склад'));
+    const select = await screen.findByLabelText('Модуль');
+    await waitFor(() => {
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual(['Все', 'Производство', 'Склад', 'Управление']);
+    });
+    expect(select).toHaveValue('Склад');
+  });
+
   it('статья: тело, пометки, похожие; заголовок не повторяется', async () => {
     renderAt('/kb/OSLA-KB-002');
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(

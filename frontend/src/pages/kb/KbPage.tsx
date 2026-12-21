@@ -5,8 +5,14 @@ import { useGetKbArticlesQuery } from '../../app/api/consoleApi';
 import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 import styles from './KbPage.module.scss';
 
-/** Модули — фиксированный список: справочника модулей у сервера нет. */
-const MODULES = ['Производство', 'Управление', 'Задачи', 'Закупки', 'Настройки', 'Верхнее меню'];
+/** Модули — из загруженных статей (#191); выбранный, но отсутствующий в данных, остаётся в списке. */
+function modulesOf(all: { module: string }[] | undefined, selected: string | undefined): string[] {
+  const found = new Set(all?.map((item) => item.module));
+  if (selected !== undefined) {
+    found.add(selected);
+  }
+  return [...found].sort((a, b) => a.localeCompare(b, 'ru'));
+}
 
 /** База знаний (#188): поиск и модуль — в адресе страницы; поиск уходит с задержкой. */
 export function KbPage() {
@@ -37,6 +43,8 @@ export function KbPage() {
     setParams(next, { replace: true });
   }
 
+  // Полный список без отборов: из него модули; тот же запрос, что у страницы без отборов.
+  const { data: all } = useGetKbArticlesQuery({});
   const { data, error, isLoading, isFetching, isError } = useGetKbArticlesQuery({
     query: query || undefined,
     module,
@@ -66,7 +74,7 @@ export function KbPage() {
             }}
           >
             <option value="">Все</option>
-            {MODULES.map((value) => (
+            {modulesOf(all, module).map((value) => (
               <option key={value} value={value}>
                 {value}
               </option>
