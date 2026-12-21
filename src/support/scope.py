@@ -63,7 +63,8 @@ def substituting_companies(staff: object, now: datetime) -> frozenset[UUID]:
     """Компании, которые сотрудник видит только потому, что сейчас замещает их аккаунт-менеджера
     (#180, отбор «На замещении»). У компании один аккаунт-менеджер, поэтому свои сюда не
     попадают. Те же замещения и закрепления, что в ``scope_for``."""
-    if not isinstance(staff, StaffMember):
+    # Как в ``application_filter``: замещает только незаблокированный аккаунт-менеджер (#184).
+    if not isinstance(staff, StaffMember) or staff.is_blocked or staff.role != StaffRole.OPERATOR:
         return frozenset()
     absent = [
         s.absent_id

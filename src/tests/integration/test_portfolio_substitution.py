@@ -79,3 +79,25 @@ def test_lead_and_admin_never_flagged(team: dict[str, Any], role: StaffRole) -> 
 
 def test_not_staff_gets_nothing() -> None:
     assert substituting_companies(object(), NOW) == frozenset()
+
+
+@pytest.mark.parametrize("role", [StaffRole.LEAD, StaffRole.ENGINEER])
+def test_substitute_promoted_out_of_account_managers_gets_no_flags(
+    team: dict[str, Any], role: StaffRole
+) -> None:
+    """Замещение назначается только между АМ; роль могли сменить позже."""
+    Substitution.objects.create(
+        absent=team["absent"], substitute=team["me"], starts_at=NOW - H, ends_at=NOW + H
+    )
+    me = team["me"]
+    me.role = role
+    assert substituting_companies(me, NOW) == frozenset()
+
+
+def test_blocked_substitute_gets_no_flags(team: dict[str, Any]) -> None:
+    Substitution.objects.create(
+        absent=team["absent"], substitute=team["me"], starts_at=NOW - H, ends_at=NOW + H
+    )
+    me = team["me"]
+    me.is_blocked, me.blocked_at = True, NOW
+    assert substituting_companies(me, NOW) == frozenset()

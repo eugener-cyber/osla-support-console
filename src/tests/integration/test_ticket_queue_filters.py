@@ -58,7 +58,7 @@ def board(operator: Any, own: ClientCompany, make_ticket: Callable[..., Ticket])
         ),
         "closed_overdue": make_ticket(
             own, status=S.CLOSED, close_reason=CLOSE_REASONS[0], resolved_at=now,
-            first_response_due_at=now - timedelta(hours=5),
+            first_response_due_at=now - timedelta(hours=5), assignee=operator,
         ),  # fmt: skip
         "foreign": make_ticket(company("Чужая"), assignee=operator, arrived_after_hours=True),
     }
@@ -74,6 +74,9 @@ def test_views_filter_and_counts(operator: Any, board: dict[str, Any]) -> None:
     assert ids(page(client, view="mine")) == {str(t["mine"].id), str(t["answered_night"].id)}
     assert ids(page(client, view="overdue")) == {str(t["overdue"].id)}
     assert ids(page(client, view="night")) == {str(t["night"].id)}
+    # Моё недавно закрытое видно в общем списке, но не в «Мои» — как и в счётчике (#184).
+    assert str(t["closed_overdue"].id) in ids(everything)
+    assert page(client, view="mine", status="closed")["count"] == 0
     # Счётчики не зависят от быстрого отбора и статуса.
     assert page(client, view="night", status="new")["counts"] == everything["counts"]
 

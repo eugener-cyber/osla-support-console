@@ -160,11 +160,13 @@ class QueueQuery(serializers.Serializer[Any]):
 
 
 def _views(now: Any, staff: object) -> dict[str, Q]:
-    """Быстрые отборы очереди (#180). «Ночные» — по признаку, сохранённому при создании
-    обращения: если календаря на тот момент не было, обращение ночным не считается (ADR-0009)."""
-    waiting = Q(first_responded_at__isnull=True) & ~Q(status__in=FINAL_STATUSES)
+    """Быстрые отборы очереди (#180): все три — только незакрытые, как и их счётчики (#184).
+    «Ночные» — по признаку, сохранённому при создании обращения: если календаря на тот момент
+    не было, обращение ночным не считается (ADR-0009)."""
+    unfinished = ~Q(status__in=FINAL_STATUSES)
+    waiting = Q(first_responded_at__isnull=True) & unfinished
     return {
-        "mine": Q(assignee_id=getattr(staff, "pk", None)),
+        "mine": Q(assignee_id=getattr(staff, "pk", None)) & unfinished,
         "overdue": waiting & Q(first_response_due_at__lte=now),
         "night": waiting & Q(arrived_after_hours=True),
     }

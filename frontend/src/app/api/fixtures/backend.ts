@@ -295,6 +295,13 @@ export function getTicketQueue(query: TicketQueueQuery): TicketQueuePage {
   return { count: matching.length, counts, results: matching.slice(0, limit).map(toQueueItem) };
 }
 
+/** Видимые компании для отборов: только id и название, по имени (#184). */
+export function getCompanyOptions(): { id: string; name: string }[] {
+  return COMPANIES.filter((row) => isVisible(row.id))
+    .map(({ id, name }) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+}
+
 /** Исполнители для отбора — только руководителю, как на сервере. */
 export function getTicketAssignees(): { id: string; fullName: string }[] {
   if (operatorLevel() !== 'lead') {

@@ -179,6 +179,30 @@ class PortfolioRowSerializer(serializers.Serializer[Any]):
     )
 
 
+class CompanyOptionSerializer(serializers.Serializer[ClientCompany]):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+
+
+class CompanyOptionsView(APIView):
+    """GET /api/v1/companies/ — видимые компании для списков отбора (#184).
+
+    Только id и название в пределах ``scope_for``. В журнал не пишется (ADR-0003): персональных
+    данных тут нет, а очередь показывает те же названия в каждой строке. Появятся поля сверх
+    id и названия — вернуть запись.
+    """
+
+    @extend_schema(
+        operation_id="companies_options",
+        summary="Компании для отбора",
+        tags=["portfolio"],
+        responses=CompanyOptionSerializer(many=True),
+    )
+    def get(self, request: Request) -> Response:
+        companies = _visible(request, timezone.now()).order_by("name", "id")
+        return Response(CompanyOptionSerializer(companies, many=True).data)  # type: ignore[arg-type]
+
+
 class PortfolioView(APIView):
     """Видимые сотруднику компании с этапом, сигналом и обращениями."""
 
