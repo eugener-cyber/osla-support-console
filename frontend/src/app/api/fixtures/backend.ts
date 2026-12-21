@@ -23,6 +23,8 @@ import {
   type TicketQueueQuery,
   QUEUE_MAX_LIMIT,
   QUEUE_PAGE,
+  QUEUE_VIEWS,
+  type QueueView,
   type TicketStatus,
   type TicketUpdate,
 } from '../../../entities/ticket/model';
@@ -248,18 +250,60 @@ function toQueueItem(ticket: Ticket): TicketQueueItem {
     authorName: ticket.authorName,
     arrivedAfterHours: ticket.arrivedAfterHours,
     firstResponse: { ...ticket.firstResponse },
+    ...assigneeOf(ticket),
   };
 }
 
 /** Очередь обращений компаний из портфеля оператора; фильтр по статусу — на сервере. */
 /** Очередь страницей, как у сервера. Правило «старые закрытые — по фильтру» имитация не повторяет: в фикстурах нет времени решения. */
+/** Исполнитель в имитации: обращения «Балтийской» ведёт Борис, остальные — текущий оператор. */
+function assigneeOf(ticket: Ticket): { assigneeId: string; assigneeName: string } {
+  return ticket.companyName.startsWith('Балтийск')
+    ? { assigneeId: 'op2', assigneeName: 'Оператор Борис' }
+    : { assigneeId: CURRENT_OPERATOR_ID, assigneeName: 'Оператор Анна' };
+}
+
+const QUEUE_VIEW_TEST: Record<QueueView, (ticket: Ticket) => boolean> = {
+  mine: (ticket) => assigneeOf(ticket).assigneeId === CURRENT_OPERATOR_ID,
+  overdue: (ticket) => ticket.firstResponse.state === 'overdue',
+  night: (ticket) =>
+    ticket.arrivedAfterHours && ['running', 'overdue'].includes(ticket.firstResponse.state),
+};
+
+/** Очередь по правилам сервера (#180): компания и исполнитель сужают и счётчики. */
 export function getTicketQueue(query: TicketQueueQuery): TicketQueuePage {
-  const matching = TICKETS.filter(
+  const scoped = TICKETS.filter(
     (ticket) =>
-      isVisible(ticket.companyId) && (query.status === undefined || ticket.status === query.status),
-  ).sort(compareQueue);
+      isVisible(ticket.companyId) &&
+      (query.company === undefined || ticket.companyId === query.company) &&
+      (query.assignee === undefined ||
+        (query.assignee !== 'none' && assigneeOf(ticket).assigneeId === query.assignee)),
+  );
+  const open = scoped.filter((ticket) => !FINAL_STATUSES.has(ticket.status));
+  const counts = Object.fromEntries(
+    QUEUE_VIEWS.map((view) => [view, open.filter(QUEUE_VIEW_TEST[view]).length]),
+  ) as Record<QueueView, number>;
+  const matching = scoped
+    .filter(
+      (ticket) =>
+        (query.status === undefined || ticket.status === query.status) &&
+        (query.view === undefined ||
+          (!FINAL_STATUSES.has(ticket.status) && QUEUE_VIEW_TEST[query.view](ticket))),
+    )
+    .sort(compareQueue);
   const limit = Math.min(query.limit ?? QUEUE_PAGE, QUEUE_MAX_LIMIT);
-  return { count: matching.length, results: matching.slice(0, limit).map(toQueueItem) };
+  return { count: matching.length, counts, results: matching.slice(0, limit).map(toQueueItem) };
+}
+
+/** Исполнители для отбора — только руководителю, как на сервере. */
+export function getTicketAssignees(): { id: string; fullName: string }[] {
+  if (operatorLevel() !== 'lead') {
+    throw new ForbiddenError('Список исполнителей видит руководитель');
+  }
+  return [
+    { id: 'op2', fullName: 'Оператор Борис' },
+    { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна' },
+  ];
 }
 
 /** Обращение компании из портфеля оператора; чужое или несуществующее — null (404). */

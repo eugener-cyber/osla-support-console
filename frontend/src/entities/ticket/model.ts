@@ -89,9 +89,12 @@ export interface TicketQueueItem extends TicketSummary {
   /** Пришло вне рабочего времени: пользователь получил автоответ, утром такие стоят первыми. */
   arrivedAfterHours: boolean;
   firstResponse: FirstResponse;
+  /** Исполнитель; null — не назначен. */
+  assigneeId: string | null;
+  assigneeName: string | null;
 }
 
-export interface Ticket extends TicketQueueItem {
+export interface Ticket extends Omit<TicketQueueItem, 'assigneeId' | 'assigneeName'> {
   authorId: string;
   /** Контекст, прикреплённый при создании: роль, устройство и действия за 30 минут. */
   context: { role: string; device: string; events: FeedEvent[] };
@@ -101,8 +104,22 @@ export interface Ticket extends TicketQueueItem {
   closeReason: string | null;
 }
 
+/** Быстрые отборы очереди (#180): исполнитель я; срок первого ответа прошёл; пришли ночью. */
+export const QUEUE_VIEWS = ['mine', 'overdue', 'night'] as const;
+export type QueueView = (typeof QUEUE_VIEWS)[number];
+
+export const QUEUE_VIEW_LABELS: Record<QueueView, string> = {
+  mine: 'Мои',
+  overdue: 'Просрочен норматив',
+  night: 'Ночные',
+};
+
 export interface TicketQueueQuery {
   status?: TicketStatus | undefined;
+  view?: QueueView | undefined;
+  company?: string | undefined;
+  /** none — без исполнителя; иначе id сотрудника. */
+  assignee?: string | undefined;
   /** Сколько первых обращений очереди отдать: по умолчанию 50, не больше QUEUE_MAX_LIMIT. */
   limit?: number | undefined;
 }
@@ -110,6 +127,8 @@ export interface TicketQueueQuery {
 /** Страница очереди: первые обращения и сколько всего подходит под фильтр. */
 export interface TicketQueuePage {
   count: number;
+  /** Незакрытые по быстрым отборам; учитывают компанию и исполнителя, но не статус. */
+  counts: Record<QueueView, number>;
   results: TicketQueueItem[];
 }
 

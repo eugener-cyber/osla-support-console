@@ -1,12 +1,20 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-import { useGetTicketQueueQuery } from '../../app/api/consoleApi';
+import {
+  useGetMeQuery,
+  useGetPortfolioQuery,
+  useGetTicketAssigneesQuery,
+  useGetTicketQueueQuery,
+} from '../../app/api/consoleApi';
 import { StatusChip } from '../../shared/ui/StatusChip';
 import { NormTimer } from '../../entities/ticket/NormTimer';
 import {
   QUEUE_MAX_LIMIT,
   QUEUE_PAGE,
+  QUEUE_VIEW_LABELS,
+  QUEUE_VIEWS,
+  type QueueView,
   TICKET_STATUS_LABELS,
   TICKET_STATUS_TONES,
   TICKET_STATUSES,
@@ -19,27 +27,105 @@ function parseStatus(value: string | null): TicketStatus | undefined {
   return TICKET_STATUSES.find((status) => status === value);
 }
 
+function parseView(value: string | null): QueueView | undefined {
+  return QUEUE_VIEWS.find((view) => view === value);
+}
+
+/** Отбор по исполнителю — только руководителю: список исполнителей видит он один (#180). */
+function AssigneeSelect({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  const { data } = useGetTicketAssigneesQuery(undefined);
+  return (
+    <label>
+      Исполнитель{' '}
+      <select
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      >
+        <option value="">Все</option>
+        <option value="none">Не назначен</option>
+        {data?.map((person) => (
+          <option key={person.id} value={person.id}>
+            {person.fullName}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function TicketsPage() {
   const [params, setParams] = useSearchParams();
   const status = parseStatus(params.get('status'));
+  const view = parseView(params.get('view'));
+  const company = params.get('company') ?? undefined;
+  const assignee = params.get('assignee') ?? undefined;
+  const { data: me } = useGetMeQuery(undefined);
+  const { data: companies } = useGetPortfolioQuery({});
   // Сколько первых обращений показать; смена фильтра начинает с одной страницы.
-  const [shown, setShown] = useState({ status, limit: QUEUE_PAGE });
-  const limit = shown.status === status ? shown.limit : QUEUE_PAGE;
-  const { data: page, isLoading, isFetching, isError } = useGetTicketQueueQuery({ status, limit });
+  const key = params.toString();
+  const [shown, setShown] = useState({ key, limit: QUEUE_PAGE });
+  const limit = shown.key === key ? shown.limit : QUEUE_PAGE;
+  const {
+    data: page,
+    isLoading,
+    isFetching,
+    isError,
+  } = useGetTicketQueueQuery({
+    status,
+    view,
+    company,
+    assignee,
+    limit,
+  });
   const data = page?.results;
   const more = page === undefined ? 0 : page.count - page.results.length;
+
+  /** Сменить один отбор, остальные сохранить; пустое значение убирает параметр. */
+  function setParam(name: string, value: string | undefined) {
+    const next = new URLSearchParams(params);
+    if (value === undefined || value === '') {
+      next.delete(name);
+    } else {
+      next.set(name, value);
+    }
+    setParams(next, { replace: true });
+  }
 
   return (
     <>
       <h1>Обращения</h1>
+      <div className={styles.views} role="group" aria-label="Быстрый отбор">
+        <button
+          type="button"
+          aria-pressed={view === undefined}
+          onClick={() => {
+            setParam('view', undefined);
+          }}
+        >
+          Все
+        </button>
+        {QUEUE_VIEWS.map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={view === value}
+            onClick={() => {
+              setParam('view', value);
+            }}
+          >
+            {QUEUE_VIEW_LABELS[value]} ({page?.counts[value] ?? 0})
+          </button>
+        ))}
+      </div>
       <div className={styles.filters}>
         <label>
           Статус{' '}
           <select
             value={status ?? ''}
             onChange={(e) => {
-              const next = parseStatus(e.target.value);
-              setParams(next ? { status: next } : {}, { replace: true });
+              setParam('status', parseStatus(e.target.value));
             }}
           >
             <option value="">Все</option>
@@ -50,6 +136,30 @@ export function TicketsPage() {
             ))}
           </select>
         </label>
+        <label>
+          Компания{' '}
+          <select
+            value={company ?? ''}
+            onChange={(e) => {
+              setParam('company', e.target.value);
+            }}
+          >
+            <option value="">Все</option>
+            {companies?.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {me?.role === 'lead' && (
+          <AssigneeSelect
+            value={assignee ?? ''}
+            onChange={(next) => {
+              setParam('assignee', next);
+            }}
+          />
+        )}
       </div>
       {isLoading && <p role="status">Загрузка…</p>}
       {isError && <p role="alert">Не удалось загрузить обращения.</p>}
@@ -60,6 +170,7 @@ export function TicketsPage() {
             <tr>
               <th scope="col">Обращение</th>
               <th scope="col">Компания и автор</th>
+              <th scope="col">Исполнитель</th>
               <th scope="col">Тип</th>
               <th scope="col">Статус</th>
               <th scope="col">Норматив ответа</th>
@@ -80,6 +191,7 @@ export function TicketsPage() {
                   {ticket.companyName}
                   <div className={styles.sub}>{ticket.authorName}</div>
                 </td>
+                <td>{ticket.assigneeName ?? <span className={styles.sub}>не назначен</span>}</td>
                 <td>{TICKET_TYPE_LABELS[ticket.type]}</td>
                 <td>
                   <StatusChip
@@ -100,7 +212,7 @@ export function TicketsPage() {
           type="button"
           disabled={isFetching}
           onClick={() => {
-            setShown({ status, limit: Math.min(limit + QUEUE_PAGE, QUEUE_MAX_LIMIT) });
+            setShown({ key, limit: Math.min(limit + QUEUE_PAGE, QUEUE_MAX_LIMIT) });
           }}
         >
           Показать ещё (показано {page.results.length} из {page.count})

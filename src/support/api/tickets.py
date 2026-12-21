@@ -12,8 +12,10 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
@@ -23,8 +25,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support import tickets
+from support.api.permissions import IsLead
 from support.audit import acting_as, record
-from support.models import AuditAction, Ticket, TicketMessage
+from support.models import AuditAction, StaffMember, Ticket, TicketMessage
 from support.notifications.tasks import Kind, notify_after_commit
 from support.queue import hide_old_final, queue_order
 from support.scope import ensure_visible, filter_by_scope, scope_for
@@ -37,6 +40,7 @@ from support.services.tickets import (
     TicketType,
     queue_key,
 )
+from support.services.visibility import StaffRole
 
 MAX_TEXT = 10_000
 SYSTEM_AUTHOR = "OSLA"
@@ -73,6 +77,7 @@ class QueueItemSerializer(serializers.Serializer[Ticket]):
     companyName = serializers.CharField(source="company.name")
     authorName = serializers.CharField(source="author.full_name")
     assigneeId = serializers.UUIDField(source="assignee_id", allow_null=True)
+    assigneeName = serializers.CharField(source="assignee.full_name", allow_null=True)
     arrivedAfterHours = serializers.BooleanField(source="arrived_after_hours")
     firstResponse = serializers.SerializerMethodField()
 
@@ -129,11 +134,40 @@ class TicketSerializer(QueueItemSerializer):
         }
 
 
+QUEUE_VIEWS = ("mine", "overdue", "night")
+
+
 class QueueQuery(serializers.Serializer[Any]):
     status = serializers.ChoiceField(choices=[s.value for s in TicketStatus], required=False)
-    assignee = serializers.ChoiceField(
-        choices=["none"], required=False, help_text="none — только без исполнителя"
+    view = serializers.ChoiceField(
+        choices=list(QUEUE_VIEWS),
+        required=False,
+        help_text="mine — исполнитель я; overdue — без первого ответа, срок прошёл; "
+        "night — пришло в нерабочее время, без первого ответа",
     )
+    company = serializers.UUIDField(required=False)
+    assignee = serializers.CharField(
+        required=False, help_text="none — без исполнителя; иначе UUID сотрудника"
+    )
+
+    def validate_assignee(self, value: str) -> str | UUID:
+        if value == "none":
+            return value
+        try:
+            return UUID(value)
+        except ValueError:
+            raise serializers.ValidationError("none или UUID сотрудника") from None
+
+
+def _views(now: Any, staff: object) -> dict[str, Q]:
+    """Быстрые отборы очереди (#180). «Ночные» — по признаку, сохранённому при создании
+    обращения: если календаря на тот момент не было, обращение ночным не считается (ADR-0009)."""
+    waiting = Q(first_responded_at__isnull=True) & ~Q(status__in=FINAL_STATUSES)
+    return {
+        "mine": Q(assignee_id=getattr(staff, "pk", None)),
+        "overdue": waiting & Q(first_response_due_at__lte=now),
+        "night": waiting & Q(arrived_after_hours=True),
+    }
 
 
 class TicketUpdateSerializer(serializers.Serializer[Any]):
@@ -176,8 +210,17 @@ def _respond(ticket_id: UUID) -> Response:
     return Response(TicketSerializer(_detail(ticket_id), context={"now": timezone.now()}).data)
 
 
+class QueueCountsSerializer(serializers.Serializer[Any]):
+    mine = serializers.IntegerField()
+    overdue = serializers.IntegerField()
+    night = serializers.IntegerField()
+
+
 class QueuePageSerializer(serializers.Serializer[Any]):
     count = serializers.IntegerField(help_text="Всего по фильтру")
+    counts = QueueCountsSerializer(
+        help_text="Быстрые отборы по незакрытым обращениям; учитывают company и assignee"
+    )
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
     results = QueueItemSerializer(many=True)
@@ -202,7 +245,9 @@ class TicketQueueView(APIView):
         tags=["tickets"],
         parameters=[
             OpenApiParameter("status", str, enum=[s.value for s in TicketStatus]),
-            OpenApiParameter("assignee", str, enum=["none"]),
+            OpenApiParameter("view", str, enum=list(QUEUE_VIEWS)),
+            OpenApiParameter("company", OpenApiTypes.UUID),
+            OpenApiParameter("assignee", str, description="none или UUID сотрудника"),
             OpenApiParameter("limit", int, description="По умолчанию 50, не больше 200"),
             OpenApiParameter("offset", int),
         ],
@@ -212,27 +257,45 @@ class TicketQueueView(APIView):
         query = QueueQuery(data=request.query_params)
         query.is_valid(raise_exception=True)
         now = timezone.now()
+        wanted = query.validated_data
         items = filter_by_scope(
-            Ticket.objects.select_related("company", "author"), scope_for(request.user, now)
+            Ticket.objects.select_related("company", "author", "assignee"),
+            scope_for(request.user, now),
         )
-        if "status" in query.validated_data:
-            items = items.filter(status=query.validated_data["status"])
+        # Компания и исполнитель сужают и очередь, и счётчики; чужой или несуществующий
+        # UUID — просто пустой результат: так не узнать, что компания есть (#180).
+        if "company" in wanted:
+            items = items.filter(company_id=wanted["company"])
+        if wanted.get("assignee") == "none":
+            items = items.filter(assignee__isnull=True)
+        elif "assignee" in wanted:
+            items = items.filter(assignee_id=wanted["assignee"])
+        views = _views(now, request.user)
+        open_items = items.exclude(status__in=FINAL_STATUSES)
+        counts = open_items.aggregate(
+            **{name: Count("id", filter=condition) for name, condition in views.items()}
+        )
+        if "status" in wanted:
+            items = items.filter(status=wanted["status"])
         else:
             items = hide_old_final(items, now)
-        if query.validated_data.get("assignee") == "none":
-            items = items.filter(assignee__isnull=True)
+        if "view" in wanted:
+            items = items.filter(views[wanted["view"]])
         paginator = QueuePagination()
         page = paginator.paginate_queryset(queue_order(items, now), request, view=self)
         with acting_as(request.user):
             record(
                 AuditAction.TICKET_QUEUE_VIEWED,
                 details={
-                    "filters": dict(query.validated_data), "count": paginator.count,
+                    "filters": {key: str(value) for key, value in wanted.items()},
+                    "count": paginator.count,
                     "limit": paginator.limit, "offset": paginator.offset,
                 },
             )  # fmt: skip
         data = QueueItemSerializer(page, many=True, context={"now": now}).data  # type: ignore[arg-type]
-        return paginator.get_paginated_response(data)
+        response = paginator.get_paginated_response(data)
+        response.data["counts"] = counts
+        return response
 
 
 class TicketDetailView(APIView):
@@ -319,3 +382,31 @@ class TicketReplyView(APIView):
         except TicketRuleError as error:
             raise _rule(error) from None
         return _respond(ticket.id)
+
+
+class AssigneeSerializer(serializers.Serializer[StaffMember]):
+    id = serializers.UUIDField()
+    fullName = serializers.CharField(source="full_name")
+
+
+class TicketAssigneesView(APIView):
+    """GET /api/v1/tickets/assignees/ — кому могут быть назначены обращения (#180).
+
+    Только руководителю: список для отбора очереди по исполнителю. Без логинов и ролей.
+    """
+
+    permission_classes = [IsLead]
+
+    @extend_schema(
+        operation_id="tickets_assignees",
+        summary="Исполнители обращений",
+        description="Руководитель. Активные аккаунт-менеджеры, инженеры и руководители.",
+        tags=["tickets"],
+        responses=AssigneeSerializer(many=True),
+    )
+    def get(self, request: Request) -> Response:
+        staff = StaffMember.objects.filter(
+            is_blocked=False,
+            role__in=[StaffRole.OPERATOR, StaffRole.ENGINEER, StaffRole.LEAD],
+        ).order_by("full_name", "id")
+        return Response(AssigneeSerializer(staff, many=True).data)  # type: ignore[arg-type]
