@@ -562,6 +562,8 @@ export const consoleApi = createApi({
         (backend, id) => backend.getDealTasks(id),
         (id) => `deals/${id}/tasks/`,
       ),
+      // Показ пишется в журнал: без кеша, каждый раз с сервера.
+      keepUnusedDataFor: 0,
       providesTags: ['DealTasks'],
     }),
     getDealAnalytics: build.query<DealAnalytics, AnalyticsQuery>({
@@ -579,6 +581,8 @@ export const consoleApi = createApi({
         (backend) => backend.getMyDealTasks(),
         () => 'deals/tasks/',
       ),
+      // Показ пишется в журнал: без кеша, каждый раз с сервера.
+      keepUnusedDataFor: 0,
       providesTags: ['DealTasks'],
     }),
     addDealTask: build.mutation<DealTask, { id: string; text: string; dueDate: string }>({
