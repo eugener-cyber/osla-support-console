@@ -11,10 +11,53 @@ from django.utils import timezone
 
 from support.catalog.gateway import CatalogUnavailable
 from support.catalog.sync import sync_calendar
+from support.notifications.gateway import (
+    NotificationsGateway,
+    NotificationsRejected,
+    NotificationsUnavailable,
+)
 from support.yandex.gateway import YandexContractError, YandexUnavailable
 from support.yandex.sync import sync_yandex360
 
 logger = logging.getLogger(__name__)
+
+
+@shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
+def audit_anchor_task() -> int:
+    """Проверить журнал, записать якорь в лог и поставить письма аудиторам (#55).
+
+    Каждое письмо — своя задача со своим повтором: сбой одного адреса не повторяет строку в
+    логе и письма, которые уже ушли. В брокер уходит номер адреса в настройке, не сам адрес.
+    Возвращает, сколько писем поставлено.
+    """
+    from support.audit import verify_log
+    from support.audit_anchor import anchor_message, log_anchor
+
+    day = timezone.localdate(timezone=settings.SUPPORT_SCHEDULE.timezone)
+    state = verify_log()
+    log_anchor(state, day)
+    if not settings.AUDIT_ANCHOR_EMAILS:
+        logger.warning("Якорь журнала только в логах: AUDIT_ANCHOR_EMAILS не задан")
+        return 0
+    title, message = anchor_message(state, day)
+    for index in range(len(settings.AUDIT_ANCHOR_EMAILS)):
+        send_audit_anchor_email.delay(index, title, message)
+    return len(settings.AUDIT_ANCHOR_EMAILS)
+
+
+@shared_task(  # type: ignore[untyped-decorator]  # у celery нет типов
+    autoretry_for=(NotificationsUnavailable,), max_retries=3, retry_backoff=60
+)
+def send_audit_anchor_email(index: int, title: str, message: str) -> None:
+    """Письмо с якорем одному аудитору; временный сбой NOTIFICATIONS — повтор только его."""
+    addresses = settings.AUDIT_ANCHOR_EMAILS
+    if index >= len(addresses):
+        logger.error("Якорь журнала: адреса №%d больше нет в AUDIT_ANCHOR_EMAILS", index)
+        return
+    try:
+        NotificationsGateway().email(addresses[index], title, message)
+    except NotificationsRejected as error:
+        logger.error("NOTIFICATIONS отклонил письмо с якорем журнала (адрес №%d): %s", index, error)
 
 
 @shared_task(  # type: ignore[untyped-decorator]  # у celery нет типов
