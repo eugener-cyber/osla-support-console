@@ -213,3 +213,15 @@ def test_weak_site_tokens_stop_startup(
 ) -> None:
     with pytest.raises(ImproperlyConfigured, match=message):
         load(monkeypatch, SITE_INTAKE_TOKENS=value)
+
+
+def test_audit_anchor_emails(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load(monkeypatch)["AUDIT_ANCHOR_EMAILS"] == ()
+    found = load(monkeypatch, AUDIT_ANCHOR_EMAILS=" ib1@osla.example, ,ib2@osla.example ")
+    assert found["AUDIT_ANCHOR_EMAILS"] == ("ib1@osla.example", "ib2@osla.example")
+
+
+@pytest.mark.parametrize("value", ["не-адрес", "ib@osla.example,@osla"])
+def test_bad_audit_anchor_email_stops_startup(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    with pytest.raises(ImproperlyConfigured, match="AUDIT_ANCHOR_EMAILS"):
+        load(monkeypatch, AUDIT_ANCHOR_EMAILS=value)

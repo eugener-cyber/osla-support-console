@@ -199,6 +199,25 @@ QUEUE_FINAL_DAYS = _positive("QUEUE_FINAL_DAYS", 30)
 # письмо ответственному АМ и адрес консоли для ссылки в письме (пусто — письмо без ссылки).
 APPLICATION_SPAM_RETENTION_DAYS = _positive("APPLICATION_SPAM_RETENTION_DAYS", 30)
 APPLICATION_REJECTED_RETENTION_DAYS = _positive("APPLICATION_REJECTED_RETENTION_DAYS", 365)
+
+
+# Якорь журнала доступа (#55, ADR-0003): адреса аудиторов ИБ через запятую. Из настроек, а не из
+# таблицы сотрудников: владелец БД не должен уметь подменить получателя. Пусто — только логи.
+def _emails(name: str) -> tuple[str, ...]:
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+
+    found = tuple(a.strip() for a in os.environ.get(name, "").split(",") if a.strip())
+    for address in found:
+        try:
+            validate_email(address)
+        except ValidationError:
+            raise ImproperlyConfigured(f"{name}: неверный адрес") from None
+    return found
+
+
+AUDIT_ANCHOR_EMAILS = _emails("AUDIT_ANCHOR_EMAILS")
+
 # Отклонённые вебхуки хранятся столько дней, обработанные очищаются сразу (#81, ADR-0008).
 WEBHOOK_ERROR_RETENTION_DAYS = _positive("WEBHOOK_ERROR_RETENTION_DAYS", 7)
 APPLICATION_EMAIL_ENABLED = _flag("APPLICATION_EMAIL_ENABLED", default=True)
@@ -330,6 +349,11 @@ CELERY_BEAT_SCHEDULE = {
     "trim_webhook_events_task": {
         "task": "support.tasks.trim_webhook_events_task",
         "schedule": crontab(minute="*/10"),
+    },
+    # Якорь журнала доступа вне БД (#55). 03:30 UTC — 06:30 МСК, после ночных очисток.
+    "audit_anchor_task": {
+        "task": "support.tasks.audit_anchor_task",
+        "schedule": crontab(hour=3, minute=30),
     },
     # Копия производственного календаря (ADR-0009). 01:00 UTC — 04:00 МСК.
     "sync_calendar_task": {
