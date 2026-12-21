@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from support.audit import acting_as
-from support.models import AuditEntry, StaffMember, Substitution
+from support.models import AuditEntry, Escalation, StaffMember, Substitution
 from support.services.visibility import StaffRole
 from tests.integration.test_portfolio import client_for, company
 from tests.integration.test_portfolio_substitution import assign, member
@@ -58,3 +58,21 @@ def test_blocked_and_anonymous_are_refused() -> None:
         blocked.save()
     assert client_for(blocked).get(URL).status_code == 403
     assert APIClient().get(URL).status_code in (401, 403)
+
+
+@pytest.mark.parametrize("role", [StaffRole.ENGINEER, StaffRole.ADMIN, StaffRole.AUDITOR])
+def test_roles_without_companies_get_empty_list(role: StaffRole) -> None:
+    company("Альфа")
+    assert names(member(role)) == []
+
+
+def test_engineer_sees_exactly_the_escalated_company() -> None:
+    owner, engineer = member(), member(StaffRole.ENGINEER)
+    escalated = company("Эскалация")
+    assign(escalated.id, owner)
+    company("Другая")
+    Escalation.objects.create(
+        company_id=escalated.id, engineer=engineer, opened_by=owner,
+        opened_at=NOW - timedelta(hours=1), due_at=NOW + timedelta(days=1),
+    )  # fmt: skip
+    assert names(engineer) == ["Эскалация"]

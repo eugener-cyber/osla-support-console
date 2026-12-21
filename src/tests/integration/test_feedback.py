@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 
 from support import feedback as ops
 from support.audit import acting_as
+from support.feedback import scrub
 from support.models import AuditAction, AuditEntry, Feedback, FeedbackEvent, StaffMember
 from support.services.visibility import StaffRole
 
@@ -170,6 +171,24 @@ def test_browser_log_is_scrubbed_again(operator: StaffMember) -> None:
     data = send(operator, clientLog=log).data
 
     assert data["clientLog"] == ("10:00:00 nav /tickets?…\n10:00:01 error <email> <num> ok 12345")
+
+
+# Тот же список — в frontend/src/widgets/feedback/capture.test.ts.
+PHONE_CASES = [
+    ("звонить +7 999 123-45-67", "звонить <phone>"),
+    ("тел. 8 (999) 123-45-67.", "тел. <phone>."),
+    ("+7(999)1234567", "<phone>"),
+    ("+7 999 1234567", "<phone>"),
+    ("2026-12-21 13:12:21", "2026-12-21 13:12:21"),
+    ("v1.2.3", "v1.2.3"),
+    ("id 8 123", "id 8 123"),
+    ("18 999 123-45-67", "18 999 123-45-67"),
+]
+
+
+@pytest.mark.parametrize(("line", "expected"), PHONE_CASES)
+def test_phones_with_separators_are_scrubbed(line: str, expected: str) -> None:
+    assert scrub(line) == expected
 
 
 def test_limits_are_inclusive(operator: StaffMember) -> None:

@@ -14,13 +14,20 @@ const SIDES = [1600, 1200];
 const lines: string[] = [];
 let installed = false;
 
-/** Строка журнала без строки запроса, почт и номеров от 6 цифр. */
+/** Российский номер с разделителями: +7/8 и группы 3-3-2-2; то же правило — в support/feedback.py. */
+const PHONE = /(?<!\d)(?:\+7|8)[ (-]*\d{3}[ )-]*\d{3}[ -]*\d{2}[ -]*\d{2}(?!\d)/g;
+
+/** Строка журнала без строки запроса, почт, телефонов и номеров от 6 цифр. */
 export function scrub(line: string): string {
-  return line
-    .replace(/\?\S*/g, '?…')
-    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>')
-    .replace(/\d{6,}/g, '<num>')
-    .slice(0, MAX_LINE);
+  return (
+    line
+      .replace(/\?\S*/g, '?…')
+      .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>')
+      // Телефон до номеров: иначе его хвост станет <num>.
+      .replace(PHONE, '<phone>')
+      .replace(/\d{6,}/g, '<num>')
+      .slice(0, MAX_LINE)
+  );
 }
 
 function describe(value: unknown): string {

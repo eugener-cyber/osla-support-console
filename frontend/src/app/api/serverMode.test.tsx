@@ -8,6 +8,7 @@ import { createStore } from '../store/store';
 import { consoleApi } from './consoleApi';
 import { goToLogin } from './navigation';
 import { csrfToken } from './serverQuery';
+import * as capture from '../../widgets/feedback/capture';
 
 vi.mock('./navigation', () => ({ LOGIN_PATH: '/login', goToLogin: vi.fn() }));
 
@@ -79,7 +80,9 @@ function serve(routes: Record<string, { status?: number; body: unknown }>) {
     'fetch',
     vi.fn(async (request: Request) => {
       const url = new URL(request.url);
-      const text = await request.text();
+      // Читаем только JSON: тело-форма замечания не JSON, в вызовах оно — null.
+      const json = request.headers.get('Content-Type')?.startsWith('application/json') === true;
+      const text = json ? await request.text() : '';
       calls.push({
         url: url.pathname + url.search,
         method: request.method,
@@ -301,6 +304,27 @@ describe('консоль на настоящем API', () => {
     await vi.waitFor(() => {
       expect(calls.at(-1)?.url).toBe('/api/v1/tickets/?status=new&limit=50');
     });
+  });
+
+  it('ошибка поля замечания — текст поля, а не общий (#186)', async () => {
+    // Снимок не прикладываем: картинку-Blob в теле запроса jsdom не отправит.
+    vi.spyOn(capture, 'captureViewport').mockResolvedValue(null);
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, feedback: true } },
+      'GET /api/v1/tickets/': { body: page([QUEUE_ITEM]) },
+      'POST /api/v1/feedback/': {
+        status: 400,
+        body: { route: ['Адрес страницы указан неверно'] },
+      },
+    });
+    renderAt('/tickets');
+    await userEvent.click(await screen.findByRole('button', { name: 'Идея / Проблема' }));
+    const form = await screen.findByRole('dialog', { name: 'Сообщить о находке' });
+    await userEvent.type(within(form).getByLabelText('Что случилось и где'), 'Не работает');
+    await userEvent.click(within(form).getByRole('button', { name: /Отправить/ }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'Адрес страницы указан неверно',
+    );
   });
 
   it('компании для отбора очереди — из лёгкого списка, не из портфеля (#184)', async () => {
