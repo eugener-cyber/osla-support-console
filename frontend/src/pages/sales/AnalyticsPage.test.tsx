@@ -33,6 +33,7 @@ describe('аналитика продаж (#193)', () => {
     expect(within(stages).getByText('Новая заявка')).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Менеджеры' })).toBeInTheDocument();
     expect(screen.getByText('Конверсия в оплату')).toBeInTheDocument();
+    expect(screen.getByText(/могут не убывать/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Управляемые продажи' }));
     expect(await screen.findByText('Новая возможность')).toBeInTheDocument();
