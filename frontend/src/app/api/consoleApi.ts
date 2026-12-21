@@ -508,6 +508,8 @@ export const consoleApi = createApi({
         (backend, id) => backend.getDeal(id),
         (id) => `deals/${id}/`,
       ),
+      // Каждый показ карточки — запись deal_viewed в журнале: без кеша после ухода со страницы.
+      keepUnusedDataFor: 0,
       providesTags: (_result, _error, id) => [{ type: 'Deal', id }],
     }),
     // Каждый запрос контакта на сервере пишется в журнал: только по кнопке, без кеша.
