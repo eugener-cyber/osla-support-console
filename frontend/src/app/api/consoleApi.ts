@@ -50,6 +50,7 @@ import type {
   Substitution,
 } from '../../entities/staffing/model';
 import type { ConsoleModule, ModuleKey, ModuleState } from '../../entities/modules/model';
+import type { DealItem, DealsQuery, NewDeal } from '../../entities/deal/model';
 import type { WorkHours, WorkHoursChange, WorkHoursNow } from '../../entities/workHours/model';
 import type {
   Ticket,
@@ -184,6 +185,7 @@ export const consoleApi = createApi({
     'WorkHours',
     'Me',
     'Modules',
+    'Deals',
   ],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
@@ -478,6 +480,38 @@ export const consoleApi = createApi({
       ),
       providesTags: ['Modules'],
     }),
+    getDeals: build.query<DealItem[], DealsQuery>({
+      queryFn: endpoint(
+        (backend, query) => backend.getDeals(query),
+        (query) => ({
+          url: 'deals/',
+          params: withoutUndefined({
+            pipeline: query.pipeline,
+            mine: query.mine === true ? 'true' : undefined,
+            ownerless: query.ownerless === true ? 'true' : undefined,
+            query: query.query === '' ? undefined : query.query,
+          }),
+        }),
+      ),
+      providesTags: ['Deals'],
+    }),
+    getDealOwners: build.query<{ id: string; fullName: string }[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getDealOwners(),
+        () => 'deals/owners/',
+      ),
+    }),
+    createDeal: build.mutation<DealItem, NewDeal>({
+      queryFn: endpoint(
+        (backend, draft) => backend.createDeal(draft),
+        (draft) => ({
+          url: 'deals/',
+          method: 'POST',
+          body: withoutUndefined({ ...draft, amount: draft.amount === '' ? null : draft.amount }),
+        }),
+      ),
+      invalidatesTags: ['Deals'],
+    }),
     toggleModule: build.mutation<ConsoleModule, { key: ModuleKey; enabled: boolean }>({
       queryFn: endpoint(
         (backend, change) => backend.toggleModule(change),
@@ -667,6 +701,9 @@ export const {
   useCreateSubstitutionMutation,
   useEndSubstitutionMutation,
   useGetModulesQuery,
+  useGetDealsQuery,
+  useGetDealOwnersQuery,
+  useCreateDealMutation,
   useGetWorkHoursQuery,
   useToggleModuleMutation,
   useGetWorkHoursNowQuery,
