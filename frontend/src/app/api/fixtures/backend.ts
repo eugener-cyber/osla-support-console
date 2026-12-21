@@ -37,6 +37,7 @@ import { CURRENT_ADMIN_ID } from './staff';
 import type { Me } from '../consoleApi';
 import { linkedApplications } from './applications';
 import { ForbiddenError, ValidationError } from './errors';
+import { moduleState } from './modules';
 
 export { ForbiddenError, ValidationError };
 export {
@@ -71,6 +72,7 @@ export {
 } from './staffing';
 export { changeWorkHours, getWorkHours, getWorkHoursNow } from './workHours';
 export { getKbArticle, getKbArticles } from './kb';
+export { getModules, toggleModule } from './modules';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.
@@ -435,7 +437,12 @@ const ME: Record<OperatorLevel, Pick<Me, 'id' | 'fullName' | 'role'>> = {
 
 /** Сотрудник имитации по выбранной роли; настоящий сервер берёт его из сессии (ADR-0002). */
 export function getMe(): Me {
-  return { ...ME[operatorLevel()], sessionUntil: '2026-12-15T16:00:00Z', feedback: true };
+  return {
+    ...ME[operatorLevel()],
+    sessionUntil: '2026-12-15T16:00:00Z',
+    feedback: true,
+    modules: moduleState(),
+  };
 }
 
 export function getDashboard(): Dashboard {

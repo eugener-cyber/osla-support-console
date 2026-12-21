@@ -34,6 +34,7 @@ from support.api.feedback import (
     FeedbackView,
 )
 from support.api.kb import KbArticleView, KbListView
+from support.api.modules import ModuleListView, ModuleView
 from support.api.portfolio import CompanyCardView, CompanyOptionsView, PortfolioView
 from support.api.staff import StaffBlockView, StaffListView, StaffUnblockView, StaffView
 from support.api.staffing import (
@@ -73,6 +74,8 @@ urlpatterns = [
     path("companies/", CompanyOptionsView.as_view(), name="company-options"),
     path("kb/", KbListView.as_view(), name="kb-list"),
     path("kb/<str:article_id>/", KbArticleView.as_view(), name="kb-article"),
+    path("modules/", ModuleListView.as_view(), name="modules"),
+    path("modules/<str:key>/", ModuleView.as_view(), name="module"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("work-hours/", WorkHoursView.as_view(), name="work-hours"),
     path("work-hours/now/", WorkHoursNowView.as_view(), name="work-hours-now"),

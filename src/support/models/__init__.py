@@ -16,6 +16,7 @@ from support.models.feedback import (
 )
 from support.models.funnel import CompanyStage, CompanyUserActivity, FunnelCursor
 from support.models.kb import KbArticle
+from support.models.modules import ConsoleModule, ModuleKey
 from support.models.staff import (
     CompanyAssignment,
     Escalation,
@@ -50,6 +51,8 @@ __all__ = (
     "FunnelCursor",
     "JournaledModel",
     "KbArticle",
+    "ConsoleModule",
+    "ModuleKey",
     "ProcessedEvent",
     "ProductEvent",
     "StaffMember",

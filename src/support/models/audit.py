@@ -53,6 +53,7 @@ class AuditAction(models.TextChoices):
     FEEDBACK_CHANGED = "feedback_changed", "Замечание о консоли"
     FEEDBACK_VIEWED = "feedback_viewed", "Просмотр снимка замечания"
     KB_IMPORTED = "kb_imported", "Загрузка статей базы знаний"
+    MODULE_TOGGLED = "module_toggled", "Включение или выключение модуля консоли"
 
 
 class AuditBypassError(RuntimeError):

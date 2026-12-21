@@ -1,5 +1,6 @@
 import { useGetMeQuery } from '../../app/api/consoleApi';
 import { AuditSection } from './AuditSection';
+import { ModulesSection } from './ModulesSection';
 import { StaffingSection } from './StaffingSection';
 import { StaffSection } from './StaffSection';
 import { WorkHoursSection } from './WorkHoursSection';
@@ -7,7 +8,7 @@ import { WorkHoursSection } from './WorkHoursSection';
 /**
  * Администрирование (#21): администратор — сотрудники и роли (#124); руководитель —
  * закрепления и замещения (#128), аудитор — журнал доступа (#136). Рабочие часы службы —
- * руководителю и администратору (#139).
+ * руководителю и администратору (#139). Модули консоли — администратору (#193).
  */
 export function AdminPage() {
   const { data: me } = useGetMeQuery(undefined);
@@ -18,6 +19,7 @@ export function AdminPage() {
       {me?.role === 'admin' && <StaffSection selfId={me.id} />}
       {me?.role === 'lead' && <StaffingSection />}
       {(me?.role === 'lead' || me?.role === 'admin') && <WorkHoursSection />}
+      {me?.role === 'admin' && <ModulesSection />}
       {me?.role === 'auditor' && <AuditSection />}
     </>
   );

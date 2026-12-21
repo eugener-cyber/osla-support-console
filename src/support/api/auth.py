@@ -36,6 +36,7 @@ from support.api.throttles import StaffLoginThrottle
 from support.audit import SYSTEM, acting_as, record
 from support.catalog.calendar import StoredCalendar
 from support.models import AuditAction, StaffMember
+from support.modules import enabled_modules
 from support.network import inside
 from support.services.staff_login import login_matches, session_expiry
 from support.work_hours import current_schedule
@@ -217,6 +218,10 @@ MeSerializer = inline_serializer(
         "role": serializers.CharField(),
         "sessionUntil": serializers.DateTimeField(),
         "feedback": serializers.BooleanField(help_text="Включены замечания о консоли (#172)"),
+        "modules": inline_serializer(
+            "MeModules",
+            {"crm": serializers.BooleanField(help_text="Включён раздел «Продажи (CRM)» (#193)")},
+        ),
     },
 )
 
@@ -237,6 +242,7 @@ class MeView(APIView):
                 "role": staff.role,
                 "sessionUntil": request.session.get_expiry_date(),
                 "feedback": settings.FEEDBACK_ENABLED,
+                "modules": enabled_modules(),
             }
         )
 

@@ -194,7 +194,7 @@ export function Layout() {
   const { data: me } = useGetMeQuery(undefined);
   const { pathname } = useLocation();
   // Пока сотрудник не загружен, пунктов нет: лишние не мелькают.
-  const sections = me === undefined ? [] : sectionsFor(me.role);
+  const sections = me === undefined ? [] : sectionsFor(me.role, me.modules);
   return (
     <div className={styles.layout}>
       <header className={styles.bar}>

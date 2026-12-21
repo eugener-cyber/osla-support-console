@@ -1,3 +1,4 @@
+import type { ModuleKey, ModuleState } from '../../entities/modules/model';
 import type { Me } from '../api/consoleApi';
 
 export type Role = Me['role'];
@@ -10,6 +11,7 @@ export type Role = Me['role'];
  * - Заявки: руководитель и аккаунт-менеджеры (ADR-0015, `IsApplicationStaff`).
  * - Дашборд: руководитель и аккаунт-менеджеры (ADR-0013, `IsDashboardViewer`).
  * - База знаний: все роли, только чтение (ADR-0017).
+ * - Продажи (CRM): только если администратор включил модуль (#193, ADR-0018).
  * - Администрирование: сотрудники и роли, закрепление и замещения, журнал (#21). Какие вкладки
  *   внутри видит каждая роль, решит #21; страница пока заглушка.
  */
@@ -23,6 +25,7 @@ export const SECTIONS = [
   { key: 'tickets', to: '/tickets', label: 'Обращения', roles: ['operator', 'engineer', 'lead'] },
   { key: 'applications', to: '/applications', label: 'Заявки', roles: ['operator', 'lead'] },
   { key: 'dashboard', to: '/dashboard', label: 'Дашборд', roles: ['operator', 'lead'] },
+  { key: 'sales', to: '/sales', label: 'Продажи', roles: ['lead'], module: 'crm' },
   { key: 'admin', to: '/admin', label: 'Администрирование', roles: ['admin', 'lead', 'auditor'] },
   // Последним: стартовым разделом ни для кого не становится (#188, ADR-0017).
   {
@@ -31,7 +34,13 @@ export const SECTIONS = [
     label: 'База знаний',
     roles: ['operator', 'engineer', 'lead', 'admin', 'auditor'],
   },
-] as const satisfies readonly { key: string; to: string; label: string; roles: readonly Role[] }[];
+] as const satisfies readonly {
+  key: string;
+  to: string;
+  label: string;
+  roles: readonly Role[];
+  module?: ModuleKey;
+}[];
 
 export type SectionKey = (typeof SECTIONS)[number]['key'];
 
@@ -49,8 +58,15 @@ export function roleLabel(role: string): string {
   return Object.hasOwn(ROLE_LABELS, role) ? ROLE_LABELS[role as Role] : role;
 }
 
-export function sectionsFor(role: Role) {
-  return SECTIONS.filter((section) => (section.roles as readonly Role[]).includes(role));
+/** Раздел модуля доступен, только пока модуль включён; без модуля — всегда. */
+function moduleOn(section: (typeof SECTIONS)[number], modules: ModuleState): boolean {
+  return !('module' in section) || modules[section.module] === true;
+}
+
+export function sectionsFor(role: Role, modules: ModuleState = {}) {
+  return SECTIONS.filter(
+    (section) => (section.roles as readonly Role[]).includes(role) && moduleOn(section, modules),
+  );
 }
 
 /**
@@ -60,8 +76,8 @@ export function sectionsFor(role: Role) {
 export const HOME: Partial<Record<Role, SectionKey>> = { engineer: 'tickets' };
 
 /** Куда вести с корня: стартовый раздел роли, если он ей доступен, иначе первый доступный. */
-export function homeFor(role: Role) {
-  const allowed = sectionsFor(role);
+export function homeFor(role: Role, modules: ModuleState = {}) {
+  const allowed = sectionsFor(role, modules);
   return allowed.find((item) => item.key === HOME[role]) ?? allowed[0];
 }
 
