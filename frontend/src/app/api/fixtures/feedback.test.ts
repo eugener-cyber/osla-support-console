@@ -1,3 +1,4 @@
+import type { FeedbackCard } from '../../../entities/feedback/model';
 import { setOperatorLevel } from './session';
 import {
   changeFeedback,
@@ -37,7 +38,8 @@ describe('имитация: что ждёт сотрудника', () => {
     changeFeedback({ id: fixed.id, status: 'testing' });
     changeFeedback({ id: asked.id, comment: 'Уточните браузер' });
     // В имитации все действия от одного сотрудника: вопрос задаёт «другой».
-    const question = feedbackItems()[1]?.events.at(-1);
+    // Хранилище имитации держит полные карточки, с событиями.
+    const question = (feedbackItems()[1] as FeedbackCard | undefined)?.events.at(-1);
     if (question !== undefined) {
       question.staff = { id: 'lead1', fullName: 'Руководитель' };
     }
