@@ -140,6 +140,14 @@ export interface DealContact {
   contactEmail: string;
 }
 
+/** Поля правки: имена — как в API. */
+export type DealChanges = Partial<
+  Pick<NewDeal, 'title' | 'inn' | 'contactName' | 'contactPhone' | 'contactEmail' | 'source'> & {
+    amount: string | null;
+    utm: string;
+  }
+>;
+
 const FIELD_LABELS: Record<string, string> = {
   title: 'название',
   inn: 'ИНН',
