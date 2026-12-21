@@ -25,7 +25,14 @@ export interface StaffUpdate {
   role?: Role;
 }
 
-export const STAFF_ROLES: readonly Role[] = ['operator', 'engineer', 'lead', 'admin', 'auditor'];
+export const STAFF_ROLES: readonly Role[] = [
+  'operator',
+  'engineer',
+  'lead',
+  'admin',
+  'auditor',
+  'sales',
+];
 
 /** Логин — полный адрес: имя, одна «@», домен, без пробелов. Окончательно проверяет сервер. */
 export function validLogin(value: string): boolean {

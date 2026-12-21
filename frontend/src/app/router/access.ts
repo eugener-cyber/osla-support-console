@@ -11,7 +11,8 @@ export type Role = Me['role'];
  * - Заявки: руководитель и аккаунт-менеджеры (ADR-0015, `IsApplicationStaff`).
  * - Дашборд: руководитель и аккаунт-менеджеры (ADR-0013, `IsDashboardViewer`).
  * - База знаний: все роли, только чтение (ADR-0017).
- * - Продажи (CRM): только если администратор включил модуль (#193, ADR-0018).
+ * - Продажи (CRM): руководитель и менеджер продаж, только если администратор включил модуль
+ *   (#193, ADR-0018). Менеджер продаж данных клиентов не видит: у него ещё только база знаний.
  * - Администрирование: сотрудники и роли, закрепление и замещения, журнал (#21). Какие вкладки
  *   внутри видит каждая роль, решит #21; страница пока заглушка.
  */
@@ -25,14 +26,14 @@ export const SECTIONS = [
   { key: 'tickets', to: '/tickets', label: 'Обращения', roles: ['operator', 'engineer', 'lead'] },
   { key: 'applications', to: '/applications', label: 'Заявки', roles: ['operator', 'lead'] },
   { key: 'dashboard', to: '/dashboard', label: 'Дашборд', roles: ['operator', 'lead'] },
-  { key: 'sales', to: '/sales', label: 'Продажи', roles: ['lead'], module: 'crm' },
+  { key: 'sales', to: '/sales', label: 'Продажи', roles: ['lead', 'sales'], module: 'crm' },
   { key: 'admin', to: '/admin', label: 'Администрирование', roles: ['admin', 'lead', 'auditor'] },
   // Последним: стартовым разделом ни для кого не становится (#188, ADR-0017).
   {
     key: 'kb',
     to: '/kb',
     label: 'База знаний',
-    roles: ['operator', 'engineer', 'lead', 'admin', 'auditor'],
+    roles: ['operator', 'engineer', 'lead', 'admin', 'auditor', 'sales'],
   },
 ] as const satisfies readonly {
   key: string;
@@ -50,6 +51,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   lead: 'руководитель',
   admin: 'администратор',
   auditor: 'аудитор',
+  sales: 'менеджер продаж',
 };
 
 /** Название роли; незнакомую серверу консоли роль показываем как есть, а не «undefined». */
@@ -72,8 +74,10 @@ export function sectionsFor(role: Role, modules: ModuleState = {}) {
 /**
  * Стартовый раздел роли, если это не первый раздел меню. Инженер (L3) работает с обращениями
  * эскалаций, поэтому после входа сразу попадает в «Обращения» (решение Архитектора 18.12.2026).
+ * Менеджер продаж — в «Продажи»; пока модуль выключен, раздела нет, и он попадает в базу знаний
+ * (ADR-0018).
  */
-export const HOME: Partial<Record<Role, SectionKey>> = { engineer: 'tickets' };
+export const HOME: Partial<Record<Role, SectionKey>> = { engineer: 'tickets', sales: 'sales' };
 
 /** Куда вести с корня: стартовый раздел роли, если он ей доступен, иначе первый доступный. */
 export function homeFor(role: Role, modules: ModuleState = {}) {
