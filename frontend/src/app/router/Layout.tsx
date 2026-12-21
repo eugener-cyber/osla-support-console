@@ -26,7 +26,9 @@ function Account() {
         type="button"
         disabled={isLoading}
         onClick={() => {
-          void logout(undefined).then(goToLogin);
+          void logout(undefined).then(() => {
+            goToLogin();
+          });
         }}
       >
         Выйти
