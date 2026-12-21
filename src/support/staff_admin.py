@@ -23,7 +23,7 @@ from django.utils import timezone
 
 from support.applications import ASSIGNMENT_LOCK, move_tickets
 from support.audit import acting_as
-from support.deals import open_deals_of
+from support.deals import OWNER_ROLES, open_deals_of
 from support.models import (
     Application,
     ClientCompany,
@@ -140,14 +140,18 @@ def lock_companies(staff: StaffMember, now: datetime) -> set[UUID]:
     return {pk for pk, removed_at in rows if removed_at is not None}
 
 
-def role_blockers(staff: StaffMember, now: datetime, removed: Collection[UUID]) -> list[str]:
+def role_blockers(
+    staff: StaffMember, now: datetime, removed: Collection[UUID], new_role: str | None = None
+) -> list[str]:
     """Что мешает сменить роль: действующие или запланированные клиенты сотрудника.
 
     Решение Архитектора 20.12.2026: сначала руководитель передаёт компании, заявки и
     замещения, потом администратор меняет роль. В тексте только виды и число, без компаний.
     Начавшееся закрепление удалённой в Core компании (``removed``) не мешает: смена роли его
-    закрывает (#135).
+    закрывает (#135). Открытые сделки не мешают переходу между менеджером продаж и
+    руководителем: оба могут быть ответственными (#193).
     """
+    keeps_deals = staff.role in OWNER_ROLES and new_role in OWNER_ROLES
     found: dict[str, QuerySet[Any]] = {
         "закрепления компаний": CompanyAssignment.objects.filter(operator=staff)
         .filter(_live(now))
@@ -159,7 +163,7 @@ def role_blockers(staff: StaffMember, now: datetime, removed: Collection[UUID]) 
         "открытые заявки": Application.objects.filter(
             assignee=staff, status__in=[s.value for s in OPEN_STATUSES]
         ),
-        "открытые сделки": open_deals_of(staff),
+        "открытые сделки": open_deals_of(staff).none() if keeps_deals else open_deals_of(staff),
     }
     return [f"{kind}: {count}" for kind, rows in found.items() if (count := rows.count())]
 
@@ -226,7 +230,7 @@ def update_staff(actor: StaffMember, staff_id: UUID, changes: StaffChanges) -> S
             role = _role(changes.role)
             if role != staff.role:
                 released = lock_companies(staff, now)
-                _check_role_change(admin, staff, now, released)
+                _check_role_change(admin, staff, now, released, role)
             staff.role = role
         changed = [name for name in _EDITABLE if getattr(staff, name) != before[name]]
         if changed:
@@ -237,7 +241,11 @@ def update_staff(actor: StaffMember, staff_id: UUID, changes: StaffChanges) -> S
 
 
 def _check_role_change(
-    admin: StaffMember, staff: StaffMember, now: datetime, removed: Collection[UUID]
+    admin: StaffMember,
+    staff: StaffMember,
+    now: datetime,
+    removed: Collection[UUID],
+    new_role: str,
 ) -> None:
     if staff.pk == admin.pk:
         raise StaffRuleError("Свою роль сменить нельзя")
@@ -252,7 +260,7 @@ def _check_role_change(
             "У сотрудника запланировано закрепление компании, удалённой в Core: смена роли "
             "невозможна, обратитесь к разработчикам"
         )
-    blockers = role_blockers(staff, now, removed)
+    blockers = role_blockers(staff, now, removed, new_role)
     if blockers:
         raise StaffRuleError(
             "Сначала руководитель передаёт клиентов сотрудника: " + ", ".join(blockers)

@@ -24,6 +24,7 @@ from support.models import AuditAction, Deal, DealEvent, StaffMember
 from support.services.deals import (
     FINAL_STAGES,
     LOST,
+    DealForbiddenError,
     DealRuleError,
     Pipeline,
     check_loss,
@@ -68,6 +69,14 @@ def _valid(deal: Deal) -> None:
         raise DealRuleError("; ".join(error.messages)) from None
 
 
+def _may_assign(staff: StaffMember, current_owner_id: UUID | None, owner_id: UUID) -> None:
+    """Руководитель поручает любую сделку кому угодно; менеджер продаж — только свою."""
+    if staff.role == StaffRole.LEAD or owner_id == staff.pk:
+        return
+    if current_owner_id != staff.pk:
+        raise DealForbiddenError("Поручить чужую сделку другому может руководитель")
+
+
 def _log(deal: Deal, staff: StaffMember | None, kind: str, details: dict[str, Any]) -> None:
     DealEvent.objects.create(deal=deal, kind=kind, staff=staff, details=details)
     record(AuditAction.DEAL_CHANGED, object_type="support.deal", object_id=str(deal.id),
@@ -81,6 +90,7 @@ def create_deal(staff: StaffMember, new: NewDeal, owner_id: UUID | None = None) 
         raise DealRuleError(f"Неизвестные поля: {', '.join(sorted(unknown))}")
     with acting_as(staff), transaction.atomic():
         owner = _owner(owner_id or staff.pk)
+        _may_assign(staff, None, owner.pk)
         fields = {key: _cast(key, value) for key, value in new.fields.items()}
         deal = Deal(pipeline=new.pipeline, title=new.title, owner=owner, **fields)
         _valid(deal)
@@ -159,6 +169,7 @@ def reassign(staff: StaffMember, deal_id: UUID, owner_id: UUID) -> Deal:
         deal = _locked(deal_id)
         check_open(deal.stage)
         owner = _owner(owner_id)
+        _may_assign(staff, deal.owner_id, owner.pk)
         if owner.pk == deal.owner_id:
             return deal
         was = deal.owner_id

@@ -200,3 +200,21 @@ def test_bad_bodies_and_unknown_deal() -> None:
     missing = f"{LIST}{uuid4()}/"
     assert api.get(missing).status_code == 404
     assert api.get(f"{missing}contact/").status_code == 404
+
+
+def test_sales_reassigns_only_own_deals_and_lead_any() -> None:
+    crm_on()
+    first, second, lead = staff(StaffRole.SALES), staff(StaffRole.SALES), staff(StaffRole.LEAD)
+    mine = client_for(first).post(LIST, BODY, format="json").json()["id"]
+    other = client_for(second)
+    to_self = {"ownerId": str(second.pk)}
+    assert other.post(f"{LIST}{mine}/owner/", to_self, format="json").status_code == 200
+    back = {"ownerId": str(first.pk)}
+    assert other.post(f"{LIST}{mine}/owner/", back, format="json").status_code == 200
+    assert other.post(f"{LIST}{mine}/owner/", to_self, format="json").status_code == 200
+    assert client_for(first).post(f"{LIST}{mine}/owner/", {"ownerId": str(lead.pk)},
+                                  format="json").status_code == 403  # fmt: skip
+    for_other = BODY | {"ownerId": str(first.pk)}
+    assert other.post(LIST, for_other, format="json").status_code == 403
+    assert client_for(lead).post(LIST, for_other, format="json").status_code == 201
+    assert client_for(lead).post(f"{LIST}{mine}/owner/", back, format="json").status_code == 200

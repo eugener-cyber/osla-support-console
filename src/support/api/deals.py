@@ -19,7 +19,7 @@ from drf_spectacular.utils import (
     inline_serializer,
 )
 from rest_framework import serializers, status
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -41,6 +41,7 @@ from support.models import AuditAction, Deal, ModuleKey, StaffMember
 from support.modules import module_enabled
 from support.services.deals import (
     DealClosedError,
+    DealForbiddenError,
     DealRuleError,
     Pipeline,
     mask_email,
@@ -91,6 +92,8 @@ def _rules(action: Any) -> Deal:
         deal: Deal = action()
     except DealClosedError as error:
         raise Conflict(str(error)) from None
+    except DealForbiddenError as error:
+        raise PermissionDenied(str(error)) from None
     except DealRuleError as error:
         raise ValidationError({"detail": str(error)}) from None
     except Deal.DoesNotExist:
