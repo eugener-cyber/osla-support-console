@@ -1,17 +1,18 @@
 """Сделки CRM: API (#193, ADR-0018).
 
-Порядок проверок: сначала модуль (выключен — 404 любому, даже без входа, чтобы ответы не
-выдавали раздел), потом роль (только менеджер продаж и руководитель, иначе 403). Телефон и почта
+Порядок проверок: сначала общие проверки сотрудника (без входа — 401, как везде), потом модуль
+(выключен — 404 любой роли), потом роль (только менеджер продаж и руководитель, иначе 403). Телефон и почта
 в списках и карточке — маской; полностью — отдельным запросом ``contact/``, он пишется в журнал.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NoReturn
 from uuid import UUID
 
 from django.db.models import Q, QuerySet
 from django.http import Http404
+from django.utils import timezone
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -19,25 +20,34 @@ from drf_spectacular.utils import (
     inline_serializer,
 )
 from rest_framework import serializers, status
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import (
+    APIException,
+    PermissionDenied,
+    Throttled,
+    ValidationError,
+)
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support.api.permissions import IsActiveStaff
+from support.api.portfolio import company_row
+from support.api.throttles import DealCompanyMatchThrottle
 from support.audit import acting_as, record
 from support.deals import (
     EDITABLE,
     OWNER_ROLES,
     NewDeal,
+    company_match,
     create_deal,
+    link_company,
     lose,
     move,
     reassign,
     update_fields,
     without_active_owner,
 )
-from support.models import AuditAction, Deal, ModuleKey, StaffMember
+from support.models import AuditAction, CompanyAssignment, Deal, ModuleKey, StaffMember
 from support.modules import module_enabled
 from support.services.deals import (
     DealClosedError,
@@ -48,6 +58,7 @@ from support.services.deals import (
     mask_phone,
     phone_digits,
 )
+from support.services.funnel import Stage
 
 QUERY_MAX = 200
 _CAMEL = {
@@ -114,7 +125,13 @@ def _item(deal: Deal) -> dict[str, Any]:
         "amount": None if deal.amount is None else f"{deal.amount:.2f}",
         "phone": mask_phone(deal.contact_phone), "email": mask_email(deal.contact_email),
         "owner": _owner(deal), "closedAt": deal.closed_at, "createdAt": deal.created_at,
+        "company": _company(deal),
     }  # fmt: skip
+
+
+def _company(deal: Deal) -> dict[str, str] | None:
+    company = deal.company
+    return None if company is None else {"id": str(company.pk), "name": company.name}
 
 
 def _card(deal: Deal) -> dict[str, Any]:
@@ -181,7 +198,7 @@ class DealListView(DealView):
     )
     def get(self, request: Request) -> Response:
         params = request.query_params
-        deals = Deal.objects.select_related("owner").order_by("-created_at")
+        deals = Deal.objects.select_related("owner", "company").order_by("-created_at")
         if params.get("pipeline"):
             deals = deals.filter(pipeline=params["pipeline"])
         if params.get("mine") == "true":
@@ -227,7 +244,7 @@ class DealDetailView(DealView):
     @extend_schema(operation_id="deals_get", summary="Сделка", tags=["crm"],
                    responses=OpenApiResponse(description="Карточка"))  # fmt: skip
     def get(self, request: Request, deal_id: UUID) -> Response:
-        deal = _rules(lambda: Deal.objects.select_related("owner").get(pk=deal_id))
+        deal = _rules(lambda: Deal.objects.select_related("owner", "company").get(pk=deal_id))
         with acting_as(self.staff()):
             record(AuditAction.DEAL_VIEWED, object_type="support.deal", object_id=str(deal.pk))
         return Response(_card(deal))
@@ -313,3 +330,86 @@ class DealOwnersView(DealView):
         owners = StaffMember.objects.filter(role__in=OWNER_ROLES, is_blocked=False)
         return Response([{"id": str(s.pk), "fullName": s.full_name}
                          for s in owners.order_by("full_name")])  # fmt: skip
+
+
+class DealCompanyMatchView(DealView):
+    """GET /api/v1/deals/<id>/company-match/ — компания Core с тем же ИНН, что у сделки.
+
+    Свободного ввода нет: ищется только ИНН самой сделки и только точно. Это всё же оракул
+    «есть ли компания с таким ИНН» (ИНН в сделку можно вписать любой), поэтому частота
+    ограничена и каждый запрос — в журнал. ИНН юрлица (10 цифр) пишется в журнал, ИНН
+    предпринимателя (12 цифр) — персональные данные, вместо него — вид ИНН.
+    """
+
+    throttle_classes = [DealCompanyMatchThrottle]
+
+    def throttled(self, request: Request, wait: float | None) -> NoReturn:
+        raise Throttled(wait, detail="Слишком много подсказок за час, попробуйте позже")
+
+    @extend_schema(operation_id="deals_company_match", summary="Подсказка компании", tags=["crm"],
+                   responses=OpenApiResponse(description="match: {id, name} или null"))  # fmt: skip
+    def get(self, request: Request, deal_id: UUID) -> Response:
+        deal = _rules(lambda: Deal.objects.get(pk=deal_id))
+        found = company_match(deal)
+        inn = deal.inn if len(deal.inn) == 10 else ("person" if deal.inn else "")
+        with acting_as(self.staff()):
+            record(AuditAction.DEAL_COMPANY_MATCHED, object_type="support.deal",
+                   object_id=str(deal.pk), company_id=found.pk if found else None,
+                   details={"inn": inn, "found": "yes" if found else "no"})  # fmt: skip
+        return Response(
+            {"match": None if found is None else {"id": str(found.pk), "name": found.name}}
+        )
+
+
+class CompanyLinkSerializer(serializers.Serializer[dict[str, Any]]):
+    companyId = serializers.UUIDField(allow_null=True)
+
+
+class DealCompanyView(DealView):
+    """POST /api/v1/deals/<id>/company/ — связать сделку с компанией или снять связь."""
+
+    @extend_schema(operation_id="deals_link_company", summary="Связать с компанией",
+                   tags=["crm"], request=CompanyLinkSerializer,
+                   responses=OpenApiResponse(description="Карточка"))  # fmt: skip
+    def post(self, request: Request, deal_id: UUID) -> Response:
+        body = CompanyLinkSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        company = body.validated_data["companyId"]
+        return Response(_card(_rules(lambda: link_company(self.staff(), deal_id, company))))
+
+
+class DealCompanySummaryView(DealView):
+    """GET /api/v1/deals/<id>/company-summary/ — сводка связанной компании.
+
+    Менеджер продаж компаний не видит (``scope_for`` — ничего): это осознанное исключение,
+    только для компании, которую человек связал со сделкой, и только эти поля. Без ленты
+    действий и пользователей. Каждый показ — просмотр данных компании в журнале.
+    """
+
+    @extend_schema(operation_id="deals_company_summary", summary="Сводка компании",
+                   tags=["crm"], responses=OpenApiResponse(
+                       description="name, stage, activated, signal, openTickets, accountManager"))  # fmt: skip
+    def get(self, request: Request, deal_id: UUID) -> Response:
+        deal = _rules(lambda: Deal.objects.select_related("company").get(pk=deal_id))
+        company = deal.company
+        # ИНН компании в Core может смениться после привязки: тогда сводки нет.
+        if company is None or company.removed_at is not None or company.inn != deal.inn:
+            raise Http404
+        now = timezone.now()
+        row = company_row(company, now)
+        manager = (
+            CompanyAssignment.objects.filter(company_id=company.pk, starts_at__lte=now)
+            .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
+            .select_related("operator")
+            .first()
+        )
+        with acting_as(self.staff()):
+            record(AuditAction.COMPANY_VIEWED, company_id=company.pk,
+                   object_type="deal_company_summary", object_id=str(deal.pk))  # fmt: skip
+        stage = row["stage"]
+        return Response({
+            "id": str(company.pk), "name": company.name, "stage": stage,
+            "activated": stage is not None and stage >= Stage.ACTIVATED,
+            "signal": row["signal"], "openTickets": row["openTickets"],
+            "accountManager": manager.operator.full_name if manager else None,
+        })  # fmt: skip

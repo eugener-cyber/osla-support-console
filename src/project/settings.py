@@ -340,6 +340,7 @@ REST_FRAMEWORK = {
         "client_tickets": "20/hour",
         "contact_messages": "30/hour",
         "feedback": "10/10m",
+        "deal_company_match": "30/hour",
     },
 }
 
