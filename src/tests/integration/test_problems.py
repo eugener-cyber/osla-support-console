@@ -11,6 +11,7 @@ from django.db import DatabaseError, transaction
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from support import tickets
 from support.models import (
     AuditAction,
     AuditEntry,
@@ -28,6 +29,7 @@ from support.services.tickets import (
     PROBLEM_TARGETS,
     ProblemStatus,
     TicketRuleError,
+    TicketStatus,
     TicketType,
     check_problem_transition,
 )
@@ -90,9 +92,8 @@ def create(client: APIClient, **body: Any) -> Any:
     return client.post(PROBLEMS, payload, format="json")
 
 
-def attach(ticket: Ticket, problem_id: str) -> None:
-    """Привязка напрямую: операция привязки — во второй части (#226)."""
-    Ticket.objects.filter(id=ticket.id).update(problem_id=problem_id)
+def link(client: APIClient, ticket: Ticket, problem: str | None) -> Any:
+    return client.put(f"/api/v1/tickets/{ticket.id}/problem/", {"problem": problem}, format="json")
 
 
 def test_create_list_and_card(operator: StaffMember) -> None:
@@ -134,15 +135,82 @@ def test_roles_without_client_data_get_403(role: StaffRole, ticket: Ticket) -> N
 
     assert client.get(PROBLEMS).status_code == 403
     assert create(client).status_code == 403
+    assert link(client, ticket, None).status_code == 403
 
 
-def test_foreign_tickets_are_shown_only_as_counts(
+def test_link_moves_ticket_to_waiting_staff_and_back(operator: StaffMember, ticket: Ticket) -> None:
+    client = api(operator)
+    problem = create(client).json()
+
+    linked = link(client, ticket, problem["id"])
+
+    assert linked.status_code == 200, linked.content
+    body = linked.json()
+    assert body["status"] == "waiting_staff"
+    assert body["problem"] == {
+        "id": problem["id"],
+        "number": problem["number"],
+        "title": problem["title"],
+    }
+    events = [(e["kind"], e["before"], e["after"], e["note"]) for e in body["history"]]
+    assert ("problem", "", f"P-{problem['number']}", "") in events
+    assert ("status", "new", "waiting_staff", f"Проблема P-{problem['number']}") in events
+    assert link(client, ticket, problem["id"]).status_code == 200  # повтор — без изменений
+    entries = AuditEntry.objects.filter(action=AuditAction.TICKET_CHANGED)
+    assert [e.details for e in entries] == [
+        {"problem": f"P-{problem['number']}", "number": problem["number"]}
+    ]
+
+    card = client.get(f"{PROBLEMS}{problem['id']}/").json()
+    assert [row["number"] for row in card["tickets"]] == [ticket.number]
+    assert card["ticketCount"] == 1 and card["companyCount"] == 1
+
+    unlinked = link(client, ticket, None).json()
+    assert unlinked["status"] == "in_progress"
+    assert unlinked["problem"] is None
+    assert link(client, ticket, None).status_code == 200  # уже отвязано — без изменений
+    assert AuditEntry.objects.filter(action=AuditAction.TICKET_CHANGED).count() == 2
+
+
+def test_unlink_keeps_status_set_by_operator(operator: StaffMember, ticket: Ticket) -> None:
+    client = api(operator)
+    problem = create(client).json()
+    link(client, ticket, problem["id"])
+    tickets.change_status(ticket.id, TicketStatus.RESOLVED, "Исправлено", operator)
+
+    assert link(client, ticket, None).json()["status"] == "resolved"
+
+
+def test_link_rules(operator: StaffMember, lead: StaffMember, ticket: Ticket) -> None:
+    client = api(operator)
+    first = create(client).json()
+    second = create(client, title="Второй дефект").json()
+    link(client, ticket, first["id"])
+
+    other = link(client, ticket, second["id"])
+    assert other.status_code == 400
+    assert "другой проблеме" in other.json()["detail"]
+
+    done = company_ticket(operator, "СК Восток")
+    tickets.change_status(done.id, TicketStatus.RESOLVED, "Дана инструкция", operator)
+    assert "Решённое или закрытое" in link(client, done, second["id"]).json()["detail"]
+
+    api(lead).patch(f"{PROBLEMS}{second['id']}/", {"status": "closed"}, format="json")
+    fresh = company_ticket(operator, "СК Север")
+    assert "Проблема закрыта" in link(client, fresh, second["id"]).json()["detail"]
+    assert link(client, fresh, str(uuid4())).status_code == 404
+
+
+def test_foreign_ticket_is_404_and_shown_only_as_counts(
     operator: StaffMember, lead: StaffMember, ticket: Ticket
 ) -> None:
-    foreign = company_ticket(staff(), "СК Чужая", subject="Секретная тема")
+    other_operator = staff()
+    foreign = company_ticket(other_operator, "СК Чужая", subject="Секретная тема")
     problem = create(api(operator)).json()
-    attach(ticket, problem["id"])
-    attach(foreign, problem["id"])
+    link(api(operator), ticket, problem["id"])
+
+    assert link(api(operator), foreign, problem["id"]).status_code == 404
+    link(api(other_operator), foreign, problem["id"])
 
     mine = api(operator).get(f"{PROBLEMS}{problem['id']}/")
     body = mine.json()

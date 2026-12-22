@@ -261,8 +261,16 @@ PROBLEM_TARGETS: Final[dict[ProblemStatus, frozenset[ProblemStatus]]] = {
     ProblemStatus.CLOSED: frozenset(),
 }
 
+# К проблеме привязывают только незавершённые обращения.
+LINKABLE_STATUSES: Final = frozenset(TicketStatus) - FINAL_STATUSES
+
 
 def check_problem_transition(current: ProblemStatus, target: ProblemStatus) -> None:
     """Проверить переход проблемы по положительному списку."""
     if target not in PROBLEM_TARGETS[current]:
         raise TicketRuleError(f"Нельзя перевести проблему из «{current}» в «{target}»")
+
+
+def problem_note(number: int) -> str:
+    """Заметка «кого ждём» при привязке обращения к проблеме."""
+    return f"Проблема P-{number}"

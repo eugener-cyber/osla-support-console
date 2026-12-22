@@ -20,16 +20,17 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import LimitOffsetPagination
+from rest_framework.parsers import JSONParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support import tickets
 from support.api.kb import KbListItemSerializer
-from support.api.permissions import IsLead
+from support.api.permissions import IsLead, IsProblemStaff
 from support.audit import acting_as, record
 from support.kb_suggest import suggest
-from support.models import AuditAction, StaffMember, Ticket, TicketEvent, TicketMessage
+from support.models import AuditAction, Problem, StaffMember, Ticket, TicketEvent, TicketMessage
 from support.notifications.tasks import Kind, notify_after_commit
 from support.queue import hide_old_final, queue_order
 from support.scope import ensure_visible, filter_by_scope, scope_for
@@ -71,6 +72,12 @@ def first_response(ticket: Ticket, now: datetime) -> dict[str, Any]:
 class SectionRefSerializer(serializers.Serializer[Any]):
     code = serializers.CharField()
     name = serializers.CharField()
+
+
+class ProblemRefSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField()
+    number = serializers.IntegerField()
+    title = serializers.CharField()
 
 
 class QueueItemSerializer(serializers.Serializer[Ticket]):
@@ -139,6 +146,7 @@ class TicketSerializer(QueueItemSerializer):
     rating = serializers.IntegerField(allow_null=True)
     closeReason = serializers.CharField(source="close_reason", allow_null=True)
     history = EventSerializer(source="events", many=True)
+    problem = ProblemRefSerializer(allow_null=True)
 
     def get_fields(self) -> dict[str, serializers.Field[Any, Any, Any, Any]]:
         fields = dict(super().get_fields())
@@ -234,7 +242,7 @@ def _visible_ticket(request: Request, ticket_id: UUID) -> Ticket:
 
 def _detail(ticket_id: UUID) -> Ticket:
     return (
-        Ticket.objects.select_related("company", "author", "section")
+        Ticket.objects.select_related("company", "author", "section", "problem")
         .prefetch_related("messages__user", "messages__staff", "events__staff")
         .get(id=ticket_id)
     )
@@ -463,6 +471,55 @@ class TicketSectionView(APIView):
                         object_type="support.ticket",
                         object_id=str(ticket.id),
                         details={"section": code or ""},
+                    )
+        except TicketRuleError as error:
+            raise _rule(error) from None
+        return _respond(ticket.id)
+
+
+class TicketProblemSerializer(serializers.Serializer[Any]):
+    problem = serializers.UUIDField(allow_null=True, help_text="id проблемы; null — отвязать")
+
+
+class TicketProblemView(APIView):
+    """PUT /api/v1/tickets/{id}/problem/ — привязать обращение к проблеме или отвязать."""
+
+    permission_classes = [IsProblemStaff]
+    parser_classes = [JSONParser]
+
+    @extend_schema(
+        operation_id="tickets_problem",
+        summary="Проблема продукта у обращения",
+        tags=["tickets"],
+        request=TicketProblemSerializer,
+        responses=TicketSerializer,
+    )
+    def put(self, request: Request, ticket_id: UUID) -> Response:
+        ticket = _visible_ticket(request, ticket_id)
+        body = TicketProblemSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        problem_id = body.validated_data["problem"]
+        try:
+            with transaction.atomic(), acting_as(request.user):
+                if problem_id is None:
+                    before = ticket.problem
+                    changed = tickets.unlink_problem(ticket.id, request.user)  # type: ignore[arg-type]
+                    value = ""
+                    number = before.number if before else None
+                else:
+                    problem = get_object_or_404(Problem, id=problem_id)
+                    changed = tickets.link_problem(
+                        ticket.id, problem.id, request.user  # type: ignore[arg-type]
+                    )
+                    value = f"P-{problem.number}"
+                    number = problem.number
+                if changed:
+                    record(
+                        AuditAction.TICKET_CHANGED,
+                        company_id=ticket.company_id,
+                        object_type="support.ticket",
+                        object_id=str(ticket.id),
+                        details={"problem": value, "number": number},
                     )
         except TicketRuleError as error:
             raise _rule(error) from None
