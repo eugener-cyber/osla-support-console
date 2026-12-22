@@ -35,7 +35,10 @@ describe('имитация проблем повторяет правила се
     expect(notifyProblem({ id: 'missing', text: 'x' })).toBeNull();
     setOperatorLevel('lead');
     expect(() => notifyProblem({ id: problem.id, text: 'x' })).toThrow('исправлена');
-    expect(() => updateProblem({ id: problem.id, title: '' })).toThrow('Нужен заголовок');
+    expect(() => updateProblem({ id: problem.id, status: 'fixed', title: '' })).toThrow(
+      'Нужен заголовок',
+    );
+    expect(getProblem(problem.id)?.status).toBe('open');
     const fixed = updateProblem({
       id: problem.id,
       status: 'fixed',

@@ -147,6 +147,14 @@ export function updateProblem(change: ProblemChange): Problem | null {
   if (text && !isLead() && problem.authorId !== CURRENT_OPERATOR_ID) {
     throw new ForbiddenError('Текст проблемы правят автор и руководитель');
   }
+  // Сначала все проверки, потом изменения: как на сервере, отказ ничего не меняет.
+  if (change.title?.trim() === '') {
+    throw new ValidationError('Нужен заголовок');
+  }
+  const section =
+    change.section === undefined
+      ? problem.section
+      : sectionRef(change.section, problem.section?.code ?? null);
   if (change.status !== undefined && change.status !== problem.status) {
     if (!isLead()) {
       throw new ForbiddenError('Статус проблемы меняет руководитель');
@@ -154,23 +162,12 @@ export function updateProblem(change: ProblemChange): Problem | null {
     if (!PROBLEM_TARGETS[problem.status].includes(change.status)) {
       throw new ValidationError('Нельзя перевести проблему в этот статус');
     }
-    problem.status = change.status;
   }
-  if (change.title !== undefined) {
-    if (change.title.trim() === '') {
-      throw new ValidationError('Нужен заголовок');
-    }
-    problem.title = change.title.trim();
-  }
-  if (change.description !== undefined) {
-    problem.description = change.description;
-  }
-  if (change.devTask !== undefined) {
-    problem.devTask = change.devTask;
-  }
-  if (change.section !== undefined) {
-    problem.section = sectionRef(change.section, problem.section?.code ?? null);
-  }
+  problem.status = change.status ?? problem.status;
+  problem.title = change.title?.trim() ?? problem.title;
+  problem.description = change.description ?? problem.description;
+  problem.devTask = change.devTask ?? problem.devTask;
+  problem.section = section;
   return card(problem);
 }
 
