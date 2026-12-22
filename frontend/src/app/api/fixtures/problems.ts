@@ -174,7 +174,11 @@ export function updateProblem(change: ProblemChange): Problem | null {
   return card(problem);
 }
 
-/** «Сообщить всем затронутым»: ответ и «Решено» во все открытые связанные обращения. */
+/**
+ * «Сообщить всем затронутым»: ответ и «Решено» во все открытые связанные обращения.
+ * Упрощение имитации: удалённых компаний и заблокированных авторов в ней нет, поэтому
+ * `skipped` всегда 0; сервер такие обращения пропускает и считает.
+ */
 export function notifyProblem({ id, text }: { id: string; text: string }): NotifyResult | null {
   allowed();
   const problem = problems.find((row) => row.id === id);
