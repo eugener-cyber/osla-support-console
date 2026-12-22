@@ -3,6 +3,8 @@ import type { SectionKey } from './access';
 /** Пиктограммы меню по образцу прототипа консоли (контур 1,8, без заливки). Только JSX: CSP. */
 const PATHS: Record<SectionKey | 'feedback', string[]> = {
   tickets: ['M6 3h9l4 4v14H6z', 'M9 11h7M9 15h7'],
+  // Проблема продукта: треугольник предупреждения (#226).
+  problems: ['M12 3l10 18H2z', 'M12 10v5M12 17.5v.5'],
   portfolio: [
     'M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
     'M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
