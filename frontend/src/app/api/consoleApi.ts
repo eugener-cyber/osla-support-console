@@ -1,3 +1,4 @@
+import type { Escalation, NewEscalation } from '../../entities/escalation/model';
 import type { KbArticle, KbListItem, KbQuery } from '../../entities/kb/model';
 import {
   type BaseQueryApi,
@@ -203,6 +204,7 @@ export const consoleApi = createApi({
     'Deals',
     'Deal',
     'DealTasks',
+    'Escalations',
   ],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
@@ -468,6 +470,44 @@ export const consoleApi = createApi({
         () => 'audit/chain/',
       ),
       keepUnusedDataFor: 0,
+    }),
+    getEngineers: build.query<Person[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getEngineers(),
+        () => 'staffing/engineers/',
+      ),
+    }),
+    getCompanyEscalations: build.query<Escalation[], string>({
+      queryFn: endpoint(
+        (backend, companyId) => backend.getCompanyEscalations(companyId),
+        (companyId) => `companies/${companyId}/escalations/`,
+      ),
+      providesTags: ['Escalations'],
+    }),
+    openEscalation: build.mutation<Escalation, NewEscalation>({
+      queryFn: endpoint(
+        (backend, draft) => backend.openEscalation(draft),
+        ({ companyId, engineerId, dueAt }) => ({
+          url: `companies/${companyId}/escalations/`,
+          method: 'POST',
+          body: { engineerId, dueAt },
+        }),
+      ),
+      invalidatesTags: ['Escalations'],
+    }),
+    extendEscalation: build.mutation<Escalation, { id: string; dueAt: string }>({
+      queryFn: endpoint(
+        (backend, change) => backend.extendEscalation(change),
+        ({ id, dueAt }) => ({ url: `escalations/${id}/extend/`, method: 'POST', body: { dueAt } }),
+      ),
+      invalidatesTags: ['Escalations'],
+    }),
+    closeEscalation: build.mutation<Escalation, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.closeEscalation(id),
+        (id) => ({ url: `escalations/${id}/close/`, method: 'POST' }),
+      ),
+      invalidatesTags: ['Escalations'],
     }),
     getManagers: build.query<Person[], undefined>({
       queryFn: endpoint(
@@ -871,6 +911,11 @@ export const {
   useChangeWorkHoursMutation,
   useGetAssignmentsQuery,
   useGetManagersQuery,
+  useGetEngineersQuery,
+  useGetCompanyEscalationsQuery,
+  useOpenEscalationMutation,
+  useExtendEscalationMutation,
+  useCloseEscalationMutation,
   useGetSubstitutionsQuery,
   useGetAuditViewQuery,
   useLazyCheckAuditChainQuery,
