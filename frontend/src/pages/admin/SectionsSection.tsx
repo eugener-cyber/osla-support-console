@@ -13,14 +13,17 @@ function SectionRow({ section }: { section: ProductSection }) {
   const [name, setName] = useState(section.name);
   const [position, setPosition] = useState(String(section.position));
   const [update, { isLoading, error }] = useUpdateSectionMutation();
-  const changed = name.trim() !== section.name || Number(position) !== section.position;
+  const order = Number(position);
+  const valid =
+    name.trim() !== '' && position.trim() !== '' && Number.isInteger(order) && order >= 0;
+  const changed = name.trim() !== section.name || order !== section.position;
   return (
     <li>
       <form
         aria-label={`Раздел ${section.name}`}
         onSubmit={(event) => {
           event.preventDefault();
-          void update({ code: section.code, name: name.trim(), position: Number(position) });
+          void update({ code: section.code, name: name.trim(), position: order });
         }}
       >
         <input
@@ -39,7 +42,7 @@ function SectionRow({ section }: { section: ProductSection }) {
             setPosition(e.target.value);
           }}
         />{' '}
-        <button type="submit" disabled={isLoading || !changed || name.trim() === ''}>
+        <button type="submit" disabled={isLoading || !changed || !valid}>
           Сохранить
         </button>{' '}
         <button

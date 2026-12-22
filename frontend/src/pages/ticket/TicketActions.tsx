@@ -5,6 +5,7 @@ import { useReplyTicketMutation, useUpdateTicketMutation } from '../../app/api/c
 import {
   CLOSE_REASONS,
   FINAL_STATUSES,
+  WAITING_NOTE_MAX,
   type Ticket,
   TICKET_STATUS_LABELS,
   TICKET_STATUSES,
@@ -51,8 +52,11 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
   const [status, setStatus] = useState<TicketStatus>(ticket.status);
   const [type, setType] = useState<TicketType>(ticket.type);
   const [reason, setReason] = useState(ticket.closeReason ?? '');
+  const [note, setNote] = useState('');
   const [update, { isLoading, error }] = useUpdateTicketMutation();
   const needsReason = FINAL_STATUSES.has(status);
+  // Заметка нужна при переходе в «Ждём специалиста» (#225); видят её только сотрудники.
+  const needsNote = status === 'waiting_staff' && ticket.status !== 'waiting_staff';
   const unchanged =
     status === ticket.status &&
     type === ticket.type &&
@@ -65,6 +69,7 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
       status,
       type,
       closeReason: needsReason ? reason : undefined,
+      waitingNote: needsNote ? note.trim() : undefined,
     });
   }
 
@@ -121,10 +126,32 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
           </label>
         </div>
       )}
+      {needsNote && (
+        <div>
+          <label>
+            Кого или чего ждём{' '}
+            <input
+              value={note}
+              maxLength={WAITING_NOTE_MAX}
+              placeholder="например: инженер L3, исправление в релизе"
+              onChange={(e) => {
+                setNote(e.target.value);
+              }}
+              required
+            />
+          </label>
+          <div className={styles.sub}>Видят только сотрудники; пользователь видит «В работе».</div>
+        </div>
+      )}
       <button
         type="submit"
         className="primary"
-        disabled={isLoading || unchanged || (needsReason && reason === '')}
+        disabled={
+          isLoading ||
+          unchanged ||
+          (needsReason && reason === '') ||
+          (needsNote && note.trim() === '')
+        }
       >
         Сохранить
       </button>

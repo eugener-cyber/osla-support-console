@@ -300,11 +300,15 @@ function assigneeOf(ticket: Ticket): { assigneeId: string; assigneeName: string 
     : { assigneeId: CURRENT_OPERATOR_ID, assigneeName: 'Оператор Анна' };
 }
 
+/** Автор событий истории в имитации: сервер отдаёт ФИО сотрудника. */
+const STAFF_NAME = 'Оператор Анна';
+
 const QUEUE_VIEW_TEST: Record<QueueView, (ticket: Ticket) => boolean> = {
   mine: (ticket) => assigneeOf(ticket).assigneeId === CURRENT_OPERATOR_ID,
   overdue: (ticket) => ticket.firstResponse.state === 'overdue',
   night: (ticket) =>
     ticket.arrivedAfterHours && ['running', 'overdue'].includes(ticket.firstResponse.state),
+  specialist: (ticket) => ticket.status === 'waiting_staff',
 };
 
 /** Очередь по правилам сервера (#180): компания и исполнитель сужают и счётчики. */
@@ -427,13 +431,25 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
   } else if (update.status) {
     ticket.closeReason = null;
   }
+  // Заметка «кого ждём» — по правилам сервера (#225): только у waiting_staff и там обязательна.
+  const note = (update.waitingNote ?? '').trim();
+  if (update.status === 'waiting_staff' && note === '') {
+    throw new ValidationError('Укажите, кого или чего ждём');
+  }
+  if (update.waitingNote !== undefined && update.status !== 'waiting_staff') {
+    throw new ValidationError('Заметка указывается только для «Ждём специалиста»');
+  }
   const at = new Date().toISOString();
   for (const [kind, before, after] of [
     ['status', ticket.status, update.status ?? ticket.status],
     ['type', ticket.type, update.type ?? ticket.type],
   ] as const) {
     if (before !== after) {
-      ticket.history = [...ticket.history, { at, kind, before, after, staffName: 'Вы', note: '' }];
+      const remark = kind === 'status' ? note : '';
+      ticket.history = [
+        ...ticket.history,
+        { at, kind, before, after, staffName: STAFF_NAME, note: remark },
+      ];
     }
   }
   ticket.status = update.status ?? ticket.status;
@@ -463,7 +479,7 @@ export function setTicketSection({
         kind: 'section',
         before,
         after: section ?? '',
-        staffName: 'Вы',
+        staffName: STAFF_NAME,
         note: '',
       },
     ];
