@@ -502,10 +502,9 @@ class TicketProblemView(APIView):
         try:
             with transaction.atomic(), acting_as(request.user):
                 if problem_id is None:
-                    before = ticket.problem
-                    changed = tickets.unlink_problem(ticket.id, request.user)  # type: ignore[arg-type]
+                    number = tickets.unlink_problem(ticket.id, request.user)  # type: ignore[arg-type]
+                    changed = number is not None
                     value = ""
-                    number = before.number if before else None
                 else:
                     problem = get_object_or_404(Problem, id=problem_id)
                     changed = tickets.link_problem(

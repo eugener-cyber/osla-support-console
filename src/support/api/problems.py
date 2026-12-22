@@ -22,11 +22,12 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from support import problems
+from support import problems, tickets
 from support.api.permissions import IsProblemStaff
-from support.api.tickets import SectionRefSerializer
+from support.api.tickets import MAX_TEXT, SectionRefSerializer
 from support.audit import acting_as, record
 from support.models import AuditAction, Problem, Ticket
+from support.notifications.tasks import Kind, notify_after_commit
 from support.scope import filter_by_scope, scope_for
 from support.services.tickets import ProblemStatus, TicketRuleError, TicketStatus
 
@@ -115,15 +116,20 @@ def _card(request: Request, problem_id: UUID) -> Problem:
     return problem
 
 
-def _show(request: Request, problem_id: UUID, code: int = status.HTTP_200_OK) -> Response:
+def _show(
+    request: Request, problem_id: UUID, code: int = status.HTTP_200_OK, viewed: bool = True
+) -> Response:
+    """Карточка в ответе. После создания и правки просмотр отдельно не пишется: действие уже
+    в журнале."""
     problem = _card(request, problem_id)
-    with acting_as(request.user):
-        record(
-            AuditAction.PROBLEM_VIEWED,
-            object_type="support.problem",
-            object_id=str(problem.id),
-            details={"tickets": len(problem.visible_tickets)},  # type: ignore[attr-defined]
-        )
+    if viewed:
+        with acting_as(request.user):
+            record(
+                AuditAction.PROBLEM_VIEWED,
+                object_type="support.problem",
+                object_id=str(problem.id),
+                details={"tickets": len(problem.visible_tickets)},  # type: ignore[attr-defined]
+            )
     return Response(ProblemSerializer(problem).data, status=code)
 
 
@@ -172,7 +178,7 @@ class ProblemsView(APIView):
                 )  # fmt: skip
         except TicketRuleError as error:
             raise _rule(error) from None
-        return _show(request, problem.id, status.HTTP_201_CREATED)
+        return _show(request, problem.id, status.HTTP_201_CREATED, viewed=False)
 
 
 class ProblemView(APIView):
@@ -210,4 +216,80 @@ class ProblemView(APIView):
             raise PermissionDenied(str(error)) from None
         except TicketRuleError as error:
             raise _rule(error) from None
-        return _show(request, problem_id)
+        return _show(request, problem_id, viewed=False)
+
+
+class NotifySerializer(serializers.Serializer[Any]):
+    text = serializers.CharField(
+        max_length=MAX_TEXT, help_text="Ответ, который получат все затронутые"
+    )
+
+
+class NotifyResultSerializer(serializers.Serializer[Any]):
+    notified = serializers.IntegerField(help_text="Сколько обращений получили ответ и решены")
+    skipped = serializers.IntegerField(
+        help_text="Пропущены: компания удалена или автор заблокирован"
+    )
+
+
+class ProblemNotifyView(APIView):
+    """POST /api/v1/problems/{id}/notify/ — «Сообщить всем затронутым»: только руководитель."""
+
+    permission_classes = [IsProblemStaff]
+    parser_classes = [JSONParser]
+
+    @extend_schema(
+        operation_id="problems_notify",
+        summary="Сообщить всем затронутым: ответ и «Решено» во все открытые обращения",
+        tags=["problems"],
+        request=NotifySerializer,
+        responses=NotifyResultSerializer,
+    )
+    def post(self, request: Request, problem_id: UUID) -> Response:
+        get_object_or_404(Problem, id=problem_id)
+        if getattr(request.user, "role", None) != "lead":
+            raise PermissionDenied("Сообщить всем затронутым может руководитель")
+        body = NotifySerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic(), acting_as(request.user):
+                notice = tickets.notify_problem(
+                    problem_id, request.user, body.validated_data["text"]  # type: ignore[arg-type]
+                )
+                companies = dict(
+                    Ticket.objects.filter(
+                        id__in=[m.ticket_id for m in notice.messages]
+                    ).values_list("id", "company_id")
+                )
+                for message in notice.messages:
+                    notify_after_commit(Kind.REPLY, message.id)
+                    # Как при штатном ответе и смене статуса: журнал компании видит рассылку.
+                    company_id = companies[message.ticket_id]
+                    record(
+                        AuditAction.TICKET_REPLIED,
+                        company_id=company_id,
+                        object_type="support.ticket",
+                        object_id=str(message.ticket_id),
+                        details={"message": str(message.id)},
+                    )
+                    record(
+                        AuditAction.TICKET_CHANGED,
+                        company_id=company_id,
+                        object_type="support.ticket",
+                        object_id=str(message.ticket_id),
+                        details={"status": "resolved", "closeReason": tickets.FIXED_REASON},
+                    )
+                # Сводная запись проблемы: числа, без текста ответа и компаний.
+                record(
+                    AuditAction.PROBLEM_CHANGED,
+                    object_type="support.problem",
+                    object_id=str(problem_id),
+                    details={
+                        "op": "notified",
+                        "tickets": len(notice.messages),
+                        "skipped": notice.skipped,
+                    },
+                )
+        except TicketRuleError as error:
+            raise _rule(error) from None
+        return Response({"notified": len(notice.messages), "skipped": notice.skipped})

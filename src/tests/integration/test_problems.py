@@ -115,6 +115,8 @@ def test_create_list_and_card(operator: StaffMember) -> None:
     assert client.get(PROBLEMS, {"status": "fixed"}).json() == []
     assert str(Problem.objects.get()) == f"P-{body['number']}"
     assert AuditEntry.objects.filter(action=AuditAction.PROBLEM_CHANGED).count() == 1
+    assert AuditEntry.objects.filter(action=AuditAction.PROBLEM_VIEWED).count() == 0
+    client.get(f"{PROBLEMS}{body['id']}/")
     assert AuditEntry.objects.filter(action=AuditAction.PROBLEM_VIEWED).count() == 1
 
 
@@ -273,3 +275,38 @@ def test_problem_is_never_deleted(operator: StaffMember) -> None:
     with pytest.raises(DatabaseError), transaction.atomic():
         Problem.objects.filter(id=problem.id).delete()
     assert TicketEvent.objects.count() == 0
+
+
+def test_edit_without_changes_is_not_journaled(operator: StaffMember, lead: StaffMember) -> None:
+    problem = create(api(operator), devTask="DISK-1").json()
+    url = f"{PROBLEMS}{problem['id']}/"
+    changed = AuditEntry.objects.filter(action=AuditAction.PROBLEM_CHANGED)
+
+    same = api(lead).patch(url, {"title": problem["title"], "status": "open"}, format="json")
+
+    assert same.status_code == 200
+    assert changed.count() == 1
+    api(lead).patch(url, {"status": "fixed"}, format="json")
+    assert changed.count() == 2
+    assert not AuditEntry.objects.filter(action=AuditAction.PROBLEM_VIEWED).exists()
+
+
+def test_link_from_waiting_staff_keeps_problem_number_in_history(
+    operator: StaffMember, ticket: Ticket
+) -> None:
+    client = api(operator)
+    client.patch(
+        f"/api/v1/tickets/{ticket.id}/",
+        {"status": "waiting_staff", "waitingNote": "L3"},
+        format="json",
+    )
+    problem = create(client).json()
+
+    history = link(client, ticket, problem["id"]).json()["history"]
+
+    assert [(e["kind"], e["after"]) for e in history][-1] == ("problem", f"P-{problem['number']}")
+    assert sum(e["kind"] == "status" for e in history) == 1
+    unlinked = link(client, ticket, None)
+    entry = AuditEntry.objects.filter(action=AuditAction.TICKET_CHANGED).latest("seq")
+    assert unlinked.json()["status"] == "in_progress"
+    assert entry.details == {"problem": "", "number": problem["number"]}
