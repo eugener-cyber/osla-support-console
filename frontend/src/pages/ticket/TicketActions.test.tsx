@@ -56,27 +56,54 @@ describe('действия оператора в обращении', () => {
     expect(screen.getByText(/причина закрытия: Исправлено/)).toBeInTheDocument();
   });
 
-  it('повторное открытие снимает причину закрытия', async () => {
+  it('у решённого — только «Закрыто», причина выбирается при переходе (#236)', async () => {
     renderTicket('t2');
-    await userEvent.selectOptions(await screen.findByLabelText('Статус'), 'В работе');
+    const status = await screen.findByLabelText('Статус');
+    expect(
+      within(status)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Решено', 'Закрыто']);
+    // Пока статус не меняется, поля причины нет, сохранять нечего.
     expect(screen.queryByLabelText('Причина закрытия')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByText(/Консультация · В работе/)).toBeInTheDocument();
-    expect(screen.queryByText(/причина закрытия/)).toBeNull();
-  });
-});
-
-describe('ошибки и смена причины', () => {
-  it('у закрытого обращения можно сменить только причину', async () => {
-    renderTicket('t2');
-    const save = await screen.findByRole('button', { name: 'Сохранить' });
+    const save = screen.getByRole('button', { name: 'Сохранить' });
+    expect(save).toBeDisabled();
+    await userEvent.selectOptions(status, 'Закрыто');
     expect(save).toBeDisabled();
     await userEvent.selectOptions(screen.getByLabelText('Причина закрытия'), 'Дубликат');
-    expect(save).toBeEnabled();
     await userEvent.click(save);
     expect(await screen.findByText(/причина закрытия: Дубликат/)).toBeInTheDocument();
   });
 
+  it('смена одного типа не отправляет статус: у «Ждём специалиста» тоже (#236)', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    backend.updateTicket({ id: 't4', status: 'waiting_staff', waitingNote: 'Инженер' });
+    const spy = vi.spyOn(backend, 'updateTicket');
+    renderTicket('t4');
+    await userEvent.selectOptions(await screen.findByLabelText('Тип'), 'Технический вопрос');
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByText(/Технический вопрос · Ждём специалиста/)).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledWith({
+      id: 't4',
+      status: undefined,
+      type: 'technical',
+      closeReason: undefined,
+      waitingNote: undefined,
+    });
+  });
+
+  it('у закрытого обращения тип не меняется (#236)', async () => {
+    const backend = await import('../../app/api/fixtures/backend');
+    backend.updateTicket({ id: 't2', status: 'closed', closeReason: 'Исправлено' });
+    renderTicket('t2');
+    expect(await screen.findByLabelText('Тип')).toBeDisabled();
+    expect(() => backend.updateTicket({ id: 't2', type: 'technical' })).toThrow(
+      'Обращение закрыто: тип не меняется',
+    );
+  });
+});
+
+describe('ошибки', () => {
   it('недоступность сервера и ошибка проверки звучат по-разному', async () => {
     const backend = await import('../../app/api/fixtures/backend');
     const spy = vi.spyOn(backend, 'updateTicket').mockImplementation(() => {
@@ -109,6 +136,13 @@ describe('проверки сервера', () => {
     ).toThrow(backend.ValidationError);
     expect(() => backend.replyTicket('t4', '  ')).toThrow(backend.ValidationError);
     expect(backend.updateTicket({ id: 'tx', status: 'in_progress' })).toBeNull();
+    // Как на сервере: в тот же статус и из «Решено» обратно в работу — нельзя (#236).
+    expect(() => backend.updateTicket({ id: 't1', status: 'in_progress' })).toThrow(
+      'Нельзя перевести',
+    );
+    expect(() => backend.updateTicket({ id: 't2', status: 'in_progress' })).toThrow(
+      'Нельзя перевести',
+    );
   });
 });
 
@@ -124,16 +158,5 @@ describe('сбои и неполные данные', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Отправить ответ' }));
     expect(await screen.findByText('Не удалось отправить ответ.')).toHaveAttribute('role', 'alert');
     expect(field).toHaveValue('Проверяем');
-  });
-
-  it('решённое без причины (старые данные): сохранить можно только с причиной', async () => {
-    const backend = await import('../../app/api/fixtures/backend');
-    const real = backend.getTicket('t2');
-    if (!real) throw new Error('нет данных t2');
-    vi.spyOn(backend, 'getTicket').mockReturnValue({ ...real, closeReason: null });
-    renderTicket('t2');
-    const save = await screen.findByRole('button', { name: 'Сохранить' });
-    expect(screen.getByLabelText('Причина закрытия')).toHaveValue('');
-    expect(save).toBeDisabled();
   });
 });

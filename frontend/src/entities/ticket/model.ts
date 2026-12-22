@@ -183,6 +183,20 @@ export const CLOSE_REASONS = [
   'Дубликат',
 ] as const;
 
+/**
+ * Куда оператор может перевести обращение — зеркало `_OPERATOR_TARGETS` сервера
+ * (support/services/tickets.py). В тот же статус перевода нет: сервер отвечает отказом. Из
+ * «Решено» — только в «Закрыто»: заново открывает пользователь своим ответом.
+ */
+export const OPERATOR_TARGETS: Record<TicketStatus, readonly TicketStatus[]> = {
+  new: ['in_progress', 'waiting_user', 'waiting_staff', 'resolved', 'closed'],
+  in_progress: ['waiting_user', 'waiting_staff', 'resolved', 'closed'],
+  waiting_user: ['in_progress', 'waiting_staff', 'resolved', 'closed'],
+  waiting_staff: ['in_progress', 'resolved', 'closed'],
+  resolved: ['closed'],
+  closed: [],
+};
+
 export interface TicketUpdate {
   id: string;
   status?: TicketStatus | undefined;
