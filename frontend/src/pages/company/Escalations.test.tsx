@@ -3,7 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
-import { openEscalation, resetEscalations } from '../../app/api/fixtures/escalations';
+import {
+  closeEscalation,
+  openEscalation,
+  resetEscalations,
+} from '../../app/api/fixtures/escalations';
 import { type OperatorLevel, setOperatorLevel } from '../../app/api/fixtures/session';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
@@ -106,6 +110,10 @@ describe('эскалации: правила', () => {
         dueAt: new Date(Date.now() + 31 * DAY).toISOString(),
       }),
     ).toThrow('30 дней');
+    setOperatorLevel('lead');
+    const other = openEscalation({ companyId: 'c1', engineerId: 'st5', dueAt: soon });
+    setOperatorLevel('L3');
+    expect(closeEscalation(other.id)).toBeNull(); // чужая инженеру — 404
     setOperatorLevel('auditor');
     expect(() => openEscalation({ companyId: 'c1', engineerId: 'st3', dueAt: soon })).toThrow(
       'руководитель',

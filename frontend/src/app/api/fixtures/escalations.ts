@@ -99,9 +99,17 @@ export function extendEscalation({ id, dueAt }: { id: string; dueAt: string }): 
   });
 }
 
+/** Инженер имитации — уровень L3 («Инженер Пётр»). */
+const ENGINEER_ID = 'st3';
+
 export function closeEscalation(id: string): Escalation | null {
   if (!['L2', 'L3', 'lead'].includes(operatorLevel())) {
     throw new ForbiddenError('Закрывает руководитель, аккаунт-менеджер или инженер');
+  }
+  // Инженер закрывает только свою эскалацию; чужая для него не существует (404), как на сервере.
+  const found = escalations.find((item) => item.id === id);
+  if (operatorLevel() === 'L3' && found?.engineer.id !== ENGINEER_ID) {
+    return null;
   }
   return replace(id, (item) =>
     item.closedAt === null ? { ...item, closedAt: new Date().toISOString() } : item,
