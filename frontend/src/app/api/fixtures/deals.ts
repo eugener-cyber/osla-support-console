@@ -22,7 +22,7 @@ import {
   moscowToday,
 } from '../../../entities/deal/model';
 import { NO_DEAL_STATUSES } from '../../../entities/application/model';
-import { addDealEvent, getApplication } from './applications';
+import { addDealEvent, coreCompany, getApplication } from './applications';
 import { COMPANIES } from './companies';
 import { ConflictError, ForbiddenError, ValidationError } from './errors';
 import { moduleState } from './modules';
@@ -544,7 +544,9 @@ export function linkDealCompany({
     return null;
   }
   const { deal, current } = hit;
-  const company = COMPANIES.find((c) => c.id === companyId);
+  // Одна копия Core: карточки компаний и компании, с которыми связывают заявки (#218).
+  const company =
+    COMPANIES.find((c) => c.id === companyId) ?? (companyId ? coreCompany(companyId) : null);
   if (companyId !== null) {
     if (deal.inn === '') {
       throw new ValidationError('Сначала укажите ИНН сделки');
@@ -800,6 +802,14 @@ export function createDealFromApplication({
   if (created) {
     created.details = { ...created.details, application: String(app.number) };
   }
-  addDealEvent(app.id, stored.number, 'Оператор Анна');
+  const author = me();
+  if (author) {
+    addDealEvent(app.id, stored.number, { id: author.id, fullName: author.fullName });
+  }
+  // Связанная заявка связывает и сделку — той же операцией, что ручная связь (#200, #218).
+  // Как на сервере: только компания с тем же ИНН, иначе сделка остаётся без связи.
+  if (app.company !== null && coreCompany(app.company.id)?.inn === app.inn) {
+    return linkDealCompany({ id: stored.id, companyId: app.company.id }) ?? card(stored);
+  }
   return card(stored);
 }
