@@ -16,9 +16,16 @@ from django.db.models import Q
 from support.models.audit import AuditAction, AuditBypassError
 from support.models.core import ClientCompany, ClientUser
 from support.models.staff import JournaledModel, StaffMember
-from support.services.tickets import CLOSE_REASONS, TicketStatus, TicketType, is_blocking
+from support.services.tickets import (
+    CLOSE_REASONS,
+    ProblemStatus,
+    TicketStatus,
+    TicketType,
+    is_blocking,
+)
 
 NUMBER_SEQUENCE = "support_ticket_number"
+PROBLEM_SEQUENCE = "support_problem_number"
 _FINAL = [TicketStatus.RESOLVED.value, TicketStatus.CLOSED.value]
 
 
@@ -43,6 +50,48 @@ class ProductSection(JournaledModel):
 
     def __str__(self) -> str:
         return self.name
+
+
+class Problem(JournaledModel):
+    """Проблема продукта (#226, ADR-0020): дефект, к которому относятся несколько обращений.
+
+    Текст видят сотрудники всех компаний, поэтому в нём нет названий компаний, имён и
+    контактов. Не удаляется — закрывается. Связанные обращения — ``Ticket.problem``.
+    """
+
+    audit_action = AuditAction.PROBLEM_CHANGED
+
+    number = models.BigIntegerField("Номер", unique=True, editable=False)
+    title = models.CharField("Заголовок", max_length=200)
+    description = models.TextField("Описание", max_length=5000, blank=True)
+    section = models.ForeignKey(
+        ProductSection, on_delete=models.PROTECT, null=True, blank=True, related_name="problems"
+    )
+    status = models.CharField(
+        "Статус",
+        max_length=16,
+        choices=[(s.value, s.value) for s in ProblemStatus],
+        default=ProblemStatus.OPEN.value,
+    )
+    dev_task = models.CharField("Задача разработки", max_length=100, blank=True)
+    author = models.ForeignKey(
+        StaffMember, on_delete=models.PROTECT, related_name="+", verbose_name="Кто завёл"
+    )
+
+    class Meta:
+        verbose_name = "Проблема продукта"
+        verbose_name_plural = "Проблемы продукта"
+        ordering = ["-number"]
+
+    def __str__(self) -> str:
+        return f"P-{self.number}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if self.number is None:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT nextval(%s)", [PROBLEM_SEQUENCE])
+                self.number = cursor.fetchone()[0]
+        super().save(*args, **kwargs)
 
 
 class Ticket(BaseModel):
@@ -93,6 +142,15 @@ class Ticket(BaseModel):
         blank=True,
         related_name="tickets",
         verbose_name="Раздел продукта",
+    )
+    # Проблема продукта, к которой относится обращение (#226): одна на обращение.
+    problem = models.ForeignKey(
+        Problem,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="tickets",
+        verbose_name="Проблема",
     )
 
     class Meta:
@@ -172,6 +230,7 @@ class TicketEvent(BaseModel):
         STATUS = "status", "Статус"
         TYPE = "type", "Тип"
         SECTION = "section", "Раздел продукта"
+        PROBLEM = "problem", "Проблема"
 
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="events")
     kind = models.CharField("Что изменилось", max_length=16, choices=Kind.choices)

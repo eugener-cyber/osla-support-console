@@ -182,6 +182,22 @@ class IsClientMember(BasePermission):
         return True
 
 
+class IsProblemStaff(IsActiveStaff):
+    """Проблемы продукта (#226): аккаунт-менеджер, инженер и руководитель.
+
+    Администратор, аудитор и продажи данных обращений не видят — им 403.
+    """
+
+    message = "Проблемы доступны аккаунт-менеджерам, инженерам и руководителю"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and getattr(request.user, "role", None) in (
+            "lead",
+            "operator",
+            "engineer",
+        )
+
+
 class CanEscalate(IsActiveStaff):
     """Руководитель и аккаунт-менеджер: выбор инженера L3 для эскалации (#210).
 

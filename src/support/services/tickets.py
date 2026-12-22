@@ -240,3 +240,29 @@ def after_hours_reply(answer_from: datetime | None) -> str:
         "Мы получили ваше обращение. Сейчас нерабочее время службы поддержки: "
         f"ответим {answer_from:%d.%m.%Y} с {answer_from:%H:%M} ({answer_from.tzname()})."
     )
+
+
+class ProblemStatus(StrEnum):
+    """Статус проблемы продукта (#226): дефекта, к которому относятся несколько обращений."""
+
+    OPEN = "open"
+    IN_DEVELOPMENT = "in_development"
+    FIXED = "fixed"
+    CLOSED = "closed"
+
+
+# Положительный список переходов проблемы; двигает руководитель (#226, ADR-0020).
+PROBLEM_TARGETS: Final[dict[ProblemStatus, frozenset[ProblemStatus]]] = {
+    ProblemStatus.OPEN: frozenset(
+        {ProblemStatus.IN_DEVELOPMENT, ProblemStatus.FIXED, ProblemStatus.CLOSED}
+    ),
+    ProblemStatus.IN_DEVELOPMENT: frozenset({ProblemStatus.FIXED, ProblemStatus.CLOSED}),
+    ProblemStatus.FIXED: frozenset({ProblemStatus.IN_DEVELOPMENT, ProblemStatus.CLOSED}),
+    ProblemStatus.CLOSED: frozenset(),
+}
+
+
+def check_problem_transition(current: ProblemStatus, target: ProblemStatus) -> None:
+    """Проверить переход проблемы по положительному списку."""
+    if target not in PROBLEM_TARGETS[current]:
+        raise TicketRuleError(f"Нельзя перевести проблему из «{current}» в «{target}»")

@@ -361,6 +361,7 @@ SPECTACULAR_SETTINGS = {
         "ApplicationCloseStatusEnum": "support.api.applications.CLOSE_STATUSES",
         "ApplicationChannelEnum": "support.api.applications.MANUAL_SOURCES",
         "TicketStatusEnum": ["new", "in_progress", "waiting_user", "resolved", "closed"],
+        "ProblemStatusEnum": ["open", "in_development", "fixed", "closed"],
         "StaffTicketStatusEnum": [
             "new",
             "in_progress",
