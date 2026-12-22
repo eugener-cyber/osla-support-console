@@ -264,6 +264,12 @@ class Escalation(JournaledModel):
                 condition=Q(closed_at__isnull=True) | Q(closed_at__gte=F("opened_at")),
                 name="escalation_closed_after_open",
             ),
+            # Одна незакрытая эскалация компании на инженера: гонку двух запросов ловит БД (#210).
+            models.UniqueConstraint(
+                fields=["company_id", "engineer"],
+                condition=Q(closed_at__isnull=True),
+                name="escalation_one_open_per_engineer",
+            ),
         ]
 
     def clean(self) -> None:

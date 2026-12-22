@@ -26,6 +26,7 @@ from support.models import (
     Application,
     ContactEntry,
     DealTask,
+    Escalation,
     ModuleKey,
     StaffMember,
     TicketMessage,
@@ -223,3 +224,44 @@ def send_deal_task_reminder(task_id: str, kind: str) -> None:
             owner.pk,
             type(error).__name__,
         )
+
+
+def escalation_notice(escalation: Escalation, console_url: str) -> tuple[str, str]:
+    """Тема и текст письма инженеру: срок и ссылка, без названия компании и данных клиента."""
+    local = timezone.localtime(escalation.due_at, settings.SUPPORT_SCHEDULE.timezone)
+    lines = [f"Вам эскалирована компания в консоли OSLA, срок — до {local:%d.%m.%Y %H:%M} МСК."]
+    if console_url:
+        lines.append(f"Открыть: {console_url}/companies/{escalation.company_id}")
+    return "Эскалация в консоли OSLA", "\n".join(lines)
+
+
+@shared_task(**RETRY)  # type: ignore[untyped-decorator]  # у celery нет типов
+def send_escalation_notice(escalation_id: str) -> None:
+    """Письмо инженеру L3 об эскалации на него (#210).
+
+    Не шлём, если письма выключены, эскалацию закрыли или инженера заблокировали или сменили
+    ему роль, пока письмо ждало очереди. В лог — id эскалации, id сотрудника и класс ошибки.
+    """
+    if not settings.ESCALATION_EMAIL_ENABLED:
+        return
+    escalation = Escalation.objects.select_related("engineer").filter(pk=escalation_id).first()
+    if escalation is None or escalation.closed_at is not None:
+        return
+    engineer = escalation.engineer
+    if engineer.is_blocked or engineer.role != StaffRole.ENGINEER:
+        return
+    title, text = escalation_notice(escalation, settings.CONSOLE_PUBLIC_URL)
+    try:
+        NotificationsGateway().email(engineer.yandex_login, title, text)
+    except NotificationsRejected as error:
+        logger.error(
+            "NOTIFICATIONS отклонил письмо об эскалации %s сотруднику %s: %s",
+            escalation_id,
+            engineer.pk,
+            type(error).__name__,
+        )
+
+
+def notify_engineer_after_commit(escalation_id: UUID) -> None:
+    """После фиксации транзакции поставить письмо инженеру (откат — письма нет)."""
+    transaction.on_commit(lambda: send_escalation_notice.delay(str(escalation_id)))

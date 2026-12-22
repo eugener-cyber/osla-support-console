@@ -180,3 +180,18 @@ class IsClientMember(BasePermission):
         request.client_user = client  # type: ignore[attr-defined]
         request.client_membership = membership  # type: ignore[attr-defined]
         return True
+
+
+class CanEscalate(IsActiveStaff):
+    """Руководитель и аккаунт-менеджер: выбор инженера L3 для эскалации (#210).
+
+    Какую компанию можно эскалировать, решает область видимости в ``support.escalations``.
+    """
+
+    message = "Эскалирует руководитель или аккаунт-менеджер компании"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and getattr(request.user, "role", None) in (
+            "lead",
+            "operator",
+        )

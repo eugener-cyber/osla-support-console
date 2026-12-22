@@ -41,6 +41,12 @@ from support.api.deals import (
     DealTasksView,
     MyDealTasksView,
 )
+from support.api.escalations import (
+    CompanyEscalationsView,
+    EngineersView,
+    EscalationCloseView,
+    EscalationExtendView,
+)
 from support.api.feed import UserFeedView
 from support.api.feedback import (
     FeedbackAttentionView,
@@ -80,6 +86,22 @@ urlpatterns = [
     path("staff/<uuid:staff_id>/block/", StaffBlockView.as_view(), name="staff-block"),
     path("staff/<uuid:staff_id>/unblock/", StaffUnblockView.as_view(), name="staff-unblock"),
     path("staffing/managers/", ManagersView.as_view(), name="staffing-managers"),
+    path("staffing/engineers/", EngineersView.as_view(), name="staffing-engineers"),
+    path(
+        "companies/<uuid:company_id>/escalations/",
+        CompanyEscalationsView.as_view(),
+        name="company-escalations",
+    ),
+    path(
+        "escalations/<uuid:escalation_id>/extend/",
+        EscalationExtendView.as_view(),
+        name="escalation-extend",
+    ),
+    path(
+        "escalations/<uuid:escalation_id>/close/",
+        EscalationCloseView.as_view(),
+        name="escalation-close",
+    ),
     path("assignments/", AssignmentsView.as_view(), name="assignments"),
     path("substitutions/", SubstitutionsView.as_view(), name="substitutions"),
     path(
