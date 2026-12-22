@@ -357,7 +357,8 @@ def notify_problem(problem_id: UUID, staff: StaffMember, text: str) -> ProblemNo
     """
     with transaction.atomic():
         linked = list(
-            Ticket.objects.select_for_update()
+            # of=("self",): блокируем только строки обращений, не компании и авторов.
+            Ticket.objects.select_for_update(of=("self",))
             .filter(problem_id=problem_id, status__in=[s.value for s in LINKABLE_STATUSES])
             .select_related("company", "author")
             .order_by("id")
