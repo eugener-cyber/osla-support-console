@@ -324,6 +324,21 @@ export function DealPage() {
               {deal.source || '—'}
               {deal.utm && ` · ${deal.utm}`}
             </dd>
+            {deal.application && (
+              <>
+                <dt>Заявка</dt>
+                <dd>
+                  {/* Заявки видит только руководитель: остальным — номер без ссылки (#212). */}
+                  {me?.role === 'lead' ? (
+                    <Link to={`/applications/${deal.application.id}`}>
+                      Из заявки №{deal.application.number}
+                    </Link>
+                  ) : (
+                    `Из заявки №${String(deal.application.number)}`
+                  )}
+                </dd>
+              </>
+            )}
             <dt>Ответственный</dt>
             <dd>
               {deal.owner.fullName}

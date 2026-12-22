@@ -397,3 +397,26 @@ export function reassignApplication(id: string, assignee: string): ApplicationCa
   }
   return replace({ ...app, assignee: person });
 }
+
+/** Событие «Создана сделка» в журнале заявки (#212); null — заявки нет. */
+export function addDealEvent(
+  id: string,
+  dealNumber: number,
+  staff: string,
+): ApplicationCard | null {
+  const app = store.find((one) => one.id === id);
+  if (app === undefined) {
+    return null;
+  }
+  const event = {
+    kind: 'deal',
+    at: new Date().toISOString(),
+    staff: { id: CURRENT_OPERATOR_ID, fullName: staff },
+    channel: null,
+    text: null,
+    details: { deal: String(dealNumber) },
+  };
+  const changed = { ...app, events: [...app.events, event] };
+  store = store.map((one) => (one === app ? changed : one));
+  return changed;
+}

@@ -231,6 +231,8 @@ export interface DealCard extends DealItem {
   lossReason: string | null;
   lossText: string;
   anonymized: boolean;
+  /** Заявка на подключение, из которой создана сделка (#212); только номер и id. */
+  application: { id: string; number: number } | null;
   events: DealEvent[];
 }
 

@@ -21,12 +21,15 @@ import {
   type MyDealTask,
   moscowToday,
 } from '../../../entities/deal/model';
+import { NO_DEAL_STATUSES } from '../../../entities/application/model';
+import { addDealEvent, getApplication } from './applications';
 import { COMPANIES } from './companies';
 import { ConflictError, ForbiddenError, ValidationError } from './errors';
 import { moduleState } from './modules';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
 interface StoredDeal extends Omit<DealItem, 'phone' | 'email'> {
+  application?: { id: string; number: number } | null;
   contactName: string;
   contactPhone: string;
   contactEmail: string;
@@ -264,6 +267,7 @@ function card(deal: StoredDeal): DealCard {
     lossReason: deal.lossReason,
     lossText: deal.lossText,
     anonymized: deal.anonymized,
+    application: deal.application ?? null,
     events: deal.events,
   };
 }
@@ -749,4 +753,53 @@ export function getDealAnalytics({ pipeline, period }: AnalyticsQuery): DealAnal
       (a, b) => b.deals - a.deals || a.name.localeCompare(b.name),
     ),
   };
+}
+
+/** Сделка из заявки (#212): только руководитель, одна на заявку, не из спама, дубля и отказа. */
+export function createDealFromApplication({
+  applicationId,
+  ownerId,
+}: {
+  applicationId: string;
+  ownerId?: string;
+}): DealCard | null {
+  if (me() === null) {
+    return null;
+  }
+  if (operatorLevel() !== 'lead') {
+    throw new ForbiddenError('Сделку из заявки создаёт руководитель');
+  }
+  const app = getApplication(applicationId);
+  if (app === null) {
+    return null;
+  }
+  if (NO_DEAL_STATUSES.has(app.status)) {
+    throw new ConflictError('Из спама, дубля и отклонённой заявки сделку не создают');
+  }
+  const existing = deals.find((deal) => deal.application?.id === app.id);
+  if (existing) {
+    throw new ConflictError(`По заявке уже есть сделка D-${String(existing.number)}`);
+  }
+  const made = createDeal({
+    pipeline: 'workspace',
+    title: app.organization,
+    inn: app.inn,
+    contactName: app.contactName,
+    contactPhone: app.contactPhone,
+    contactEmail: app.contactEmail,
+    amount: '',
+    source: 'Заявка на подключение',
+    ...(ownerId ? { ownerId } : {}),
+  });
+  const stored = made && deals.find((deal) => deal.id === made.id);
+  if (!stored) {
+    return null;
+  }
+  stored.application = { id: app.id, number: app.number };
+  const created = stored.events[0];
+  if (created) {
+    created.details = { ...created.details, application: String(app.number) };
+  }
+  addDealEvent(app.id, stored.number, 'Оператор Анна');
+  return card(stored);
 }
