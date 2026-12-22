@@ -10,7 +10,7 @@ import {
   SIGNALS,
   STAGES,
 } from '../../../entities/company/model';
-import { COMPANIES } from './companies';
+import { visibleCompanies } from './companies';
 import { DETAILS } from './companyDetails';
 import { FAILURE_KINDS, type UserFeed, type UserFeedQuery } from '../../../entities/feed/model';
 import type { Dashboard } from '../../../entities/dashboard/model';
@@ -125,12 +125,14 @@ function matches(row: PortfolioRow, query: string): boolean {
 }
 
 export function getPortfolio(params: PortfolioQuery): PortfolioRow[] {
-  return COMPANIES.filter(
-    (row) =>
-      (params.signal === undefined || row.signal === params.signal) &&
-      (params.stage === undefined || row.stage === params.stage) &&
-      (!params.query || matches(row, params.query)),
-  ).sort(compare);
+  return visibleCompanies()
+    .filter(
+      (row) =>
+        (params.signal === undefined || row.signal === params.signal) &&
+        (params.stage === undefined || row.stage === params.stage) &&
+        (!params.query || matches(row, params.query)),
+    )
+    .sort(compare);
 }
 
 const EMPTY_DETAILS: Pick<CompanyCard, 'stageDates' | 'threshold' | 'users' | 'activity'> = {
@@ -145,7 +147,7 @@ const EMPTY_DETAILS: Pick<CompanyCard, 'stageDates' | 'threshold' | 'users' | 'a
  * несуществующая неразличимы: обе — null, сервер отвечает 404 «не найдено».
  */
 export function getCompany(id: string): CompanyCard | null {
-  const row = COMPANIES.find((company) => company.id === id);
+  const row = visibleCompanies().find((company) => company.id === id);
   if (!row) {
     return null;
   }
@@ -175,7 +177,7 @@ export function markStage(mark: StageMark): StageMark | null {
 }
 
 function isVisible(id: string): boolean {
-  return COMPANIES.some((company) => company.id === id);
+  return visibleCompanies().some((company) => company.id === id);
 }
 
 const EMPTY_PERMISSIONS: CompanyPermissions = { users: [], denials: [] };
@@ -221,7 +223,7 @@ export function addNote(id: string, text: string, at: Date = new Date()): Contac
 
 /** Лента пользователя компании из портфеля оператора; чужая компания или пользователь — null (404). */
 export function getUserFeed(query: UserFeedQuery): UserFeed | null {
-  const company = COMPANIES.find((row) => row.id === query.companyId);
+  const company = visibleCompanies().find((row) => row.id === query.companyId);
   const user = DETAILS[query.companyId]?.users.find((row) => row.id === query.userId);
   if (!company || !user) {
     return null;
@@ -329,7 +331,7 @@ export function getTicketQueue(query: TicketQueueQuery): TicketQueuePage {
 
 /** Видимые компании для отборов: только id и название, по имени (#184). */
 export function getCompanyOptions(): { id: string; name: string }[] {
-  return COMPANIES.filter((row) => isVisible(row.id))
+  return visibleCompanies()
     .map(({ id, name }) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }

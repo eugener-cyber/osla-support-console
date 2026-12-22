@@ -12,6 +12,7 @@ import {
   OPEN_STATUSES,
   validInn,
 } from '../../../entities/application/model';
+import { type StoredCompany, allCompanies, assignOwner, resetCompanies } from './companies';
 import { ForbiddenError, ValidationError } from './errors';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
@@ -92,32 +93,12 @@ function seed(): ApplicationCard[] {
   ];
 }
 
-interface CoreCompany {
-  id: string;
-  name: string;
-  inn: string;
-  owner: { id: string; fullName: string } | null;
-}
-
-/**
- * Компании копии Core для связи (#115): свободная с ИНН заявки №101, компания Бориса с ИНН
- * заявки №102 и свободная для ручного поиска. Карточек этих компаний в имитации нет.
- */
-function seedCore(): CoreCompany[] {
-  return [
-    { id: 'f1', name: 'ООО «Северный мост»', inn: '7707083893', owner: null },
-    { id: 'f2', name: 'ООО «Смирнов и партнёры»', inn: '500100732259', owner: BORIS },
-    { id: 'f3', name: 'ООО «Ромашка»', inn: '7736050003', owner: null },
-  ];
-}
-
 let store = seed();
-let core = seedCore();
 
 /** Только для тестов: вернуть заявки имитации в исходное состояние. */
 export function resetApplications(): void {
   store = seed();
-  core = seedCore();
+  resetCompanies();
 }
 
 function isLead(): boolean {
@@ -130,7 +111,7 @@ function visible(): ApplicationCard[] {
 
 /** Пометки по ИНН, как у сервера: другой АМ с этим ИНН и есть ли компания в Core. */
 function flags(app: ApplicationCard): Pick<ApplicationItem, 'innElsewhere' | 'companyMatch'> {
-  const sameInn = core.filter((company) => company.inn === app.inn);
+  const sameInn = allCompanies().filter((company) => company.inn === app.inn);
   const holders = [
     ...sameInn.map((company) => company.owner),
     ...store
@@ -196,7 +177,7 @@ export function getApplication(id: string): ApplicationCard | null {
   return app === undefined ? null : { ...app, ...flags(app) };
 }
 
-function option(company: CoreCompany, app: ApplicationCard): CompanyOption {
+function option(company: StoredCompany, app: ApplicationCard): CompanyOption {
   const mine = company.owner !== null && company.owner.id === app.assignee?.id;
   if (company.owner !== null && !mine && !isLead()) {
     return { id: null, name: null, inn: null, owner: company.owner.fullName, mine: false };
@@ -212,14 +193,16 @@ export function getApplicationCompanies(id: string, q?: string): CompanyOption[]
     return null;
   }
   if (q === undefined) {
-    return core.filter((company) => company.inn === app.inn).map((c) => option(c, app));
+    return allCompanies()
+      .filter((company) => company.inn === app.inn)
+      .map((c) => option(c, app));
   }
   const text = q.trim().toLowerCase();
   if (text.length < 2) {
     throw new ValidationError('Не меньше 2 символов');
   }
   const digits = text.replace(/\D/g, '');
-  return core
+  return allCompanies()
     .filter((company) => company.owner === null)
     .filter(
       (company) =>
@@ -234,7 +217,7 @@ export function linkApplication(id: string, companyId: string): ApplicationLinke
   if (app === null) {
     return null;
   }
-  const company = core.find((one) => one.id === companyId);
+  const company = allCompanies().find((one) => one.id === companyId);
   if (app.assignee === null) {
     throw new ValidationError('Сначала назначьте аккаунт-менеджера');
   }
@@ -247,7 +230,7 @@ export function linkApplication(id: string, companyId: string): ApplicationLinke
     );
   }
   const assignee = app.assignee;
-  core = core.map((one) => (one.id === companyId ? { ...one, owner: assignee } : one));
+  assignOwner(companyId, assignee);
   const linked = replace({
     ...app,
     status: 'linked',
@@ -419,10 +402,4 @@ export function addDealEvent(
   const changed = { ...app, events: [...app.events, event] };
   store = store.map((one) => (one === app ? changed : one));
   return changed;
-}
-
-/** Компания копии Core по id — для связи сделки (#218): в имитации копия Core у заявок своя. */
-export function coreCompany(id: string): { id: string; name: string; inn: string } | null {
-  const company = core.find((one) => one.id === id);
-  return company === undefined ? null : { id: company.id, name: company.name, inn: company.inn };
 }

@@ -22,8 +22,8 @@ import {
   moscowToday,
 } from '../../../entities/deal/model';
 import { NO_DEAL_STATUSES } from '../../../entities/application/model';
-import { addDealEvent, coreCompany, getApplication } from './applications';
-import { COMPANIES } from './companies';
+import { addDealEvent, getApplication } from './applications';
+import { allCompanies } from './companies';
 import { ConflictError, ForbiddenError, ValidationError } from './errors';
 import { moduleState } from './modules';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
@@ -528,7 +528,8 @@ export function getDealCompanyMatch(
   if (hit === null) {
     return null;
   }
-  const company = hit.deal.inn === '' ? undefined : COMPANIES.find((c) => c.inn === hit.deal.inn);
+  const company =
+    hit.deal.inn === '' ? undefined : allCompanies().find((c) => c.inn === hit.deal.inn);
   return { match: company ? { id: company.id, name: company.name } : null };
 }
 
@@ -544,9 +545,7 @@ export function linkDealCompany({
     return null;
   }
   const { deal, current } = hit;
-  // Одна копия Core: карточки компаний и компании, с которыми связывают заявки (#218).
-  const company =
-    COMPANIES.find((c) => c.id === companyId) ?? (companyId ? coreCompany(companyId) : null);
+  const company = allCompanies().find((c) => c.id === companyId);
   if (companyId !== null) {
     if (deal.inn === '') {
       throw new ValidationError('Сначала укажите ИНН сделки');
@@ -569,7 +568,7 @@ export function linkDealCompany({
 /** Сводка связанной компании; null — связи нет или ИНН разошёлся (на сервере 404). */
 export function getDealCompanySummary(id: string): DealCompanySummary | null {
   const hit = found(id);
-  const company = COMPANIES.find((c) => c.id === hit?.deal.company?.id);
+  const company = allCompanies().find((c) => c.id === hit?.deal.company?.id);
   if (hit === null || company === undefined || company.inn !== hit.deal.inn) {
     return null;
   }
@@ -580,7 +579,7 @@ export function getDealCompanySummary(id: string): DealCompanySummary | null {
     activated: company.stage !== null && company.stage >= 7,
     signal: company.signal,
     openTickets: company.openTickets,
-    accountManager: 'Оператор Анна',
+    accountManager: company.owner?.fullName ?? null,
   };
 }
 
@@ -808,8 +807,9 @@ export function createDealFromApplication({
   }
   // Связанная заявка связывает и сделку — той же операцией, что ручная связь (#200, #218).
   // Как на сервере: только компания с тем же ИНН, иначе сделка остаётся без связи.
-  if (app.company !== null && coreCompany(app.company.id)?.inn === app.inn) {
-    return linkDealCompany({ id: stored.id, companyId: app.company.id }) ?? card(stored);
+  const linked = app.company && allCompanies().find((c) => c.id === app.company?.id);
+  if (linked && linked.inn === app.inn) {
+    return linkDealCompany({ id: stored.id, companyId: linked.id }) ?? card(stored);
   }
   return card(stored);
 }
