@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -56,6 +57,9 @@ from support.services.tickets import (
 from support.work_hours import current_schedule
 
 logger = logging.getLogger(__name__)
+
+# Причина закрытия при ответе всем затронутым исправленной проблемой (#226).
+FIXED_REASON = "Исправлено"
 
 type DueFor = Callable[[TicketType, datetime], datetime | None]
 
@@ -333,6 +337,48 @@ def unlink_problem(ticket_id: UUID, staff: StaffMember) -> bool:
         ticket.problem = None
         ticket.save(update_fields=["problem", "status", "updated_at"])
         return True
+
+
+@dataclass(frozen=True, slots=True)
+class ProblemNotice:
+    """Итог ответа всем затронутым: ответы, ушедшие клиентам, и пропущенные обращения."""
+
+    messages: list[TicketMessage]
+    skipped: int
+
+
+def notify_problem(problem_id: UUID, staff: StaffMember, text: str) -> ProblemNotice:
+    """Один ответ во все открытые обращения исправленной проблемы и перевод их в «Решено» (#226).
+
+    Блокировки — сначала обращения, затем проблема, как при привязке. Обращения удалённых
+    компаний и заблокированных или удалённых авторов пропускаются: ответ им не дойдёт. Статус
+    проблемы не меняется — закрывает её руководитель. Повтор находит 0 открытых обращений.
+    """
+    with transaction.atomic():
+        linked = list(
+            Ticket.objects.select_for_update()
+            .filter(problem_id=problem_id, status__in=[s.value for s in LINKABLE_STATUSES])
+            .select_related("company", "author")
+            .order_by("id")
+        )
+        problem = Problem.objects.select_for_update().get(id=problem_id)
+        if problem.status != ProblemStatus.FIXED:
+            raise TicketRuleError("Сообщить затронутым можно, когда проблема исправлена")
+        messages: list[TicketMessage] = []
+        skipped = 0
+        for ticket in linked:
+            author = ticket.author
+            if (
+                ticket.company.removed_at is not None
+                or author.removed_at is not None
+                or author.is_blocked
+                or not author.is_active
+            ):
+                skipped += 1
+                continue
+            messages.append(operator_reply(ticket.id, staff, text))
+            change_status(ticket.id, TicketStatus.RESOLVED, FIXED_REASON, staff)
+        return ProblemNotice(messages, skipped)
 
 
 def rate(ticket_id: UUID, user: ClientUser, value: int) -> Ticket:

@@ -22,11 +22,12 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from support import problems
+from support import problems, tickets
 from support.api.permissions import IsProblemStaff
-from support.api.tickets import SectionRefSerializer
+from support.api.tickets import MAX_TEXT, SectionRefSerializer
 from support.audit import acting_as, record
 from support.models import AuditAction, Problem, Ticket
+from support.notifications.tasks import Kind, notify_after_commit
 from support.scope import filter_by_scope, scope_for
 from support.services.tickets import ProblemStatus, TicketRuleError, TicketStatus
 
@@ -211,3 +212,58 @@ class ProblemView(APIView):
         except TicketRuleError as error:
             raise _rule(error) from None
         return _show(request, problem_id)
+
+
+class NotifySerializer(serializers.Serializer[Any]):
+    text = serializers.CharField(
+        max_length=MAX_TEXT, help_text="Ответ, который получат все затронутые"
+    )
+
+
+class NotifyResultSerializer(serializers.Serializer[Any]):
+    notified = serializers.IntegerField(help_text="Сколько обращений получили ответ и решены")
+    skipped = serializers.IntegerField(
+        help_text="Пропущены: компания удалена или автор заблокирован"
+    )
+
+
+class ProblemNotifyView(APIView):
+    """POST /api/v1/problems/{id}/notify/ — «Сообщить всем затронутым»: только руководитель."""
+
+    permission_classes = [IsProblemStaff]
+    parser_classes = [JSONParser]
+
+    @extend_schema(
+        operation_id="problems_notify",
+        summary="Сообщить всем затронутым: ответ и «Решено» во все открытые обращения",
+        tags=["problems"],
+        request=NotifySerializer,
+        responses=NotifyResultSerializer,
+    )
+    def post(self, request: Request, problem_id: UUID) -> Response:
+        get_object_or_404(Problem, id=problem_id)
+        if getattr(request.user, "role", None) != "lead":
+            raise PermissionDenied("Сообщить всем затронутым может руководитель")
+        body = NotifySerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic(), acting_as(request.user):
+                notice = tickets.notify_problem(
+                    problem_id, request.user, body.validated_data["text"]  # type: ignore[arg-type]
+                )
+                for message in notice.messages:
+                    notify_after_commit(Kind.REPLY, message.id)
+                # Одна запись на рассылку: число обращений, без текста и компаний.
+                record(
+                    AuditAction.PROBLEM_CHANGED,
+                    object_type="support.problem",
+                    object_id=str(problem_id),
+                    details={
+                        "op": "notified",
+                        "tickets": len(notice.messages),
+                        "skipped": notice.skipped,
+                    },
+                )
+        except TicketRuleError as error:
+            raise _rule(error) from None
+        return Response({"notified": len(notice.messages), "skipped": notice.skipped})
