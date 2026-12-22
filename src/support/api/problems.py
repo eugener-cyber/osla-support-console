@@ -116,15 +116,20 @@ def _card(request: Request, problem_id: UUID) -> Problem:
     return problem
 
 
-def _show(request: Request, problem_id: UUID, code: int = status.HTTP_200_OK) -> Response:
+def _show(
+    request: Request, problem_id: UUID, code: int = status.HTTP_200_OK, viewed: bool = True
+) -> Response:
+    """Карточка в ответе. После создания и правки просмотр отдельно не пишется: действие уже
+    в журнале."""
     problem = _card(request, problem_id)
-    with acting_as(request.user):
-        record(
-            AuditAction.PROBLEM_VIEWED,
-            object_type="support.problem",
-            object_id=str(problem.id),
-            details={"tickets": len(problem.visible_tickets)},  # type: ignore[attr-defined]
-        )
+    if viewed:
+        with acting_as(request.user):
+            record(
+                AuditAction.PROBLEM_VIEWED,
+                object_type="support.problem",
+                object_id=str(problem.id),
+                details={"tickets": len(problem.visible_tickets)},  # type: ignore[attr-defined]
+            )
     return Response(ProblemSerializer(problem).data, status=code)
 
 
@@ -173,7 +178,7 @@ class ProblemsView(APIView):
                 )  # fmt: skip
         except TicketRuleError as error:
             raise _rule(error) from None
-        return _show(request, problem.id, status.HTTP_201_CREATED)
+        return _show(request, problem.id, status.HTTP_201_CREATED, viewed=False)
 
 
 class ProblemView(APIView):
@@ -211,7 +216,7 @@ class ProblemView(APIView):
             raise PermissionDenied(str(error)) from None
         except TicketRuleError as error:
             raise _rule(error) from None
-        return _show(request, problem_id)
+        return _show(request, problem_id, viewed=False)
 
 
 class NotifySerializer(serializers.Serializer[Any]):

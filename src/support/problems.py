@@ -48,6 +48,8 @@ def change_problem(problem_id: UUID, staff: StaffMember, changes: dict[str, Any]
     """Правка проблемы. Текст правят автор и руководитель, статус — только руководитель.
 
     ``changes`` — подмножество ``title``, ``description``, ``section``, ``devTask``, ``status``.
+    Правка, которая ничего не меняет, не сохраняется и в журнал не пишется; тот же статус —
+    не переход.
     """
     lead = staff.role == "lead"
     with transaction.atomic():
@@ -57,7 +59,8 @@ def change_problem(problem_id: UUID, staff: StaffMember, changes: dict[str, Any]
         text = changes.keys() & {"title", "description", "section", "devTask"}
         if text and not (lead or problem.author_id == staff.id):
             raise PermissionError("Текст проблемы правят автор и руководитель")
-        if "status" in changes:
+        before = _snapshot(problem)
+        if "status" in changes and changes["status"] != problem.status:
             if not lead:
                 raise PermissionError("Статус проблемы меняет руководитель")
             check_problem_transition(
@@ -72,5 +75,12 @@ def change_problem(problem_id: UUID, staff: StaffMember, changes: dict[str, Any]
             problem.dev_task = changes["devTask"]
         if "section" in changes:
             problem.section = _section(changes["section"], problem.section)
-        problem.save()
+        if _snapshot(problem) != before:
+            problem.save()
         return problem
+
+
+def _snapshot(problem: Problem) -> tuple[Any, ...]:
+    return (
+        problem.status, problem.title, problem.description, problem.dev_task, problem.section_id,
+    )  # fmt: skip
