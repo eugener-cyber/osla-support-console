@@ -445,7 +445,6 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
   if (
     ticket.status === 'waiting_staff' &&
     update.status !== undefined &&
-    update.status !== 'waiting_staff' &&
     !WAITING_STAFF_EXITS.includes(update.status)
   ) {
     throw new ValidationError('Нельзя перевести обращение в этот статус');

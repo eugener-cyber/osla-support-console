@@ -118,6 +118,9 @@ describe('имитация проблем повторяет правила се
     updateTicket({ id: 't4', status: 'waiting_staff', waitingNote: 'L3' });
     expect(() => updateTicket({ id: 't4', status: 'waiting_user' })).toThrow('Нельзя перевести');
     expect(() => updateTicket({ id: 't4', status: 'new' })).toThrow('Нельзя перевести');
+    expect(() =>
+      updateTicket({ id: 't4', status: 'waiting_staff', waitingNote: 'Другой' }),
+    ).toThrow('Нельзя перевести');
     expect(updateTicket({ id: 't4', status: 'in_progress' })?.status).toBe('in_progress');
   });
 });
