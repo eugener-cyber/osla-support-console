@@ -25,7 +25,7 @@ from support.models.staff import (
     StaffMember,
     Substitution,
 )
-from support.models.tickets import ProductSection, Ticket, TicketEvent, TicketMessage
+from support.models.tickets import Problem, ProductSection, Ticket, TicketEvent, TicketMessage
 from support.models.work_hours import WorkHoursChange
 
 __all__ = (
@@ -57,6 +57,7 @@ __all__ = (
     "KbArticle",
     "ConsoleModule",
     "ModuleKey",
+    "Problem",
     "ProcessedEvent",
     "ProductEvent",
     "StaffMember",

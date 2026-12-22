@@ -1,0 +1,76 @@
+"""Проблемы продукта (#226, ADR-0020): заведение и правка.
+
+Права по роли проверяет API; здесь — кто правит текст и статус, и запись под блокировкой строки.
+Привязка обращений — в ``support.tickets`` (``link_problem``, ``unlink_problem``).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from django.db import transaction
+
+from support.models import Problem, ProductSection, StaffMember
+from support.services.tickets import ProblemStatus, TicketRuleError, check_problem_transition
+
+
+def _section(code: str | None, current: ProductSection | None = None) -> ProductSection | None:
+    if code is None:
+        return None
+    section = ProductSection.objects.filter(code=code).first()
+    if section is None or (not section.active and section != current):
+        raise TicketRuleError("Такого раздела нет или он скрыт")
+    return section
+
+
+def create_problem(
+    staff: StaffMember,
+    title: str,
+    description: str = "",
+    section: str | None = None,
+    dev_task: str = "",
+) -> Problem:
+    """Завести проблему. Текст — без данных клиентов: его видят сотрудники всех компаний."""
+    with transaction.atomic():
+        problem = Problem(
+            title=title,
+            description=description,
+            section=_section(section),
+            dev_task=dev_task,
+            author=staff,
+        )
+        problem.save()
+        return problem
+
+
+def change_problem(problem_id: UUID, staff: StaffMember, changes: dict[str, Any]) -> Problem:
+    """Правка проблемы. Текст правят автор и руководитель, статус — только руководитель.
+
+    ``changes`` — подмножество ``title``, ``description``, ``section``, ``devTask``, ``status``.
+    """
+    lead = staff.role == "lead"
+    with transaction.atomic():
+        problem = Problem.objects.select_for_update().get(id=problem_id)
+        if problem.status == ProblemStatus.CLOSED:
+            raise TicketRuleError("Проблема закрыта: правок нет")
+        text = changes.keys() & {"title", "description", "section", "devTask"}
+        if text and not (lead or problem.author_id == staff.id):
+            raise PermissionError("Текст проблемы правят автор и руководитель")
+        if "status" in changes:
+            if not lead:
+                raise PermissionError("Статус проблемы меняет руководитель")
+            check_problem_transition(
+                ProblemStatus(problem.status), ProblemStatus(changes["status"])
+            )
+            problem.status = changes["status"]
+        if "title" in changes:
+            problem.title = changes["title"]
+        if "description" in changes:
+            problem.description = changes["description"]
+        if "devTask" in changes:
+            problem.dev_task = changes["devTask"]
+        if "section" in changes:
+            problem.section = _section(changes["section"], problem.section)
+        problem.save()
+        return problem
