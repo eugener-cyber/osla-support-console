@@ -73,7 +73,11 @@ class DealForbiddenError(PermissionError):
     """Менеджер продаж поручает сделку другому только свою; руководитель — любую (ответ 403)."""
 
 
-class DealClosedError(DealRuleError):
+class DealConflictError(DealRuleError):
+    """Действие противоречит текущему состоянию (ответ 409)."""
+
+
+class DealClosedError(DealConflictError):
     """Сделка закрыта: переходов и правок нет (ответ 409)."""
 
 
