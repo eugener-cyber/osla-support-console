@@ -58,6 +58,12 @@ class Deal(BaseModel):
     loss_text = models.TextField(
         "Пояснение к отказу", max_length=2000, blank=True, validators=[MaxLengthValidator(2000)]
     )
+    # Заявка на подключение, из которой создана сделка (#212). Заявку удаляют по сроку
+    # хранения (ADR-0015) — связь пропадает, сделка остаётся.
+    application = models.OneToOneField(
+        "support.Application", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="deal",
+    )  # fmt: skip
     closed_at = models.DateTimeField("Закрыта", null=True, blank=True)
     anonymized_at = models.DateTimeField("Контакт стёрт", null=True, blank=True)
 

@@ -45,6 +45,7 @@ from support.deals import (
     add_task,
     company_match,
     create_deal,
+    deal_from_application,
     link_company,
     lose,
     move,
@@ -55,6 +56,7 @@ from support.deals import (
     without_active_owner,
 )
 from support.models import (
+    Application,
     AuditAction,
     CompanyAssignment,
     Deal,
@@ -65,6 +67,7 @@ from support.models import (
 from support.modules import module_enabled
 from support.services.deals import (
     DealClosedError,
+    DealConflictError,
     DealForbiddenError,
     DealRuleError,
     Pipeline,
@@ -115,13 +118,13 @@ class DealView(APIView):
 def _rules(action: Any) -> Deal:
     try:
         deal: Deal = action()
-    except DealClosedError as error:
+    except DealConflictError as error:
         raise Conflict(str(error)) from None
     except DealForbiddenError as error:
         raise PermissionDenied(str(error)) from None
     except DealRuleError as error:
         raise ValidationError({"detail": str(error)}) from None
-    except Deal.DoesNotExist:
+    except (Deal.DoesNotExist, Application.DoesNotExist):
         raise Http404 from None
     return deal
 
@@ -148,11 +151,18 @@ def _company(deal: Deal) -> dict[str, str] | None:
     return None if company is None else {"id": str(company.pk), "name": company.name}
 
 
+def _application(deal: Deal) -> dict[str, Any] | None:
+    """Заявка, из которой создана сделка (#212): только номер и id, без её данных."""
+    app = deal.application
+    return None if app is None else {"id": str(app.pk), "number": app.number}
+
+
 def _card(deal: Deal) -> dict[str, Any]:
     return _item(deal) | {
         "contactName": deal.contact_name, "source": deal.source, "utm": deal.utm,
         "lossReason": deal.loss_reason, "lossText": deal.loss_text,
         "anonymized": deal.anonymized_at is not None,
+        "application": _application(deal),
         "events": [
             {"kind": e.kind, "at": e.created_at, "details": e.details,
              "staff": e.staff.full_name if e.staff else None}
@@ -539,3 +549,26 @@ class DealAnalyticsView(DealView):
             Pipeline(params["pipeline"]), Period(params["period"]), day, timezone.now()
         )
         return Response(result)
+
+
+class FromApplicationSerializer(serializers.Serializer[dict[str, Any]]):
+    ownerId = serializers.UUIDField(required=False)
+
+
+class DealFromApplicationView(DealView):
+    """POST /api/v1/applications/<id>/deal/ — сделка Workspace из заявки (#212).
+
+    Только руководитель (он видит и заявки, и продажи); модуль выключен — 404, как у всей CRM.
+    """
+
+    @extend_schema(operation_id="deals_from_application", summary="Сделка из заявки",
+                   description="Руководитель. Одна сделка на заявку; из спама, дубля и отказа — "
+                   "409. Ответственный — sales или lead, по умолчанию автор.",
+                   tags=["crm"], request=FromApplicationSerializer,
+                   responses={201: OpenApiResponse(description="Карточка сделки")})  # fmt: skip
+    def post(self, request: Request, application_id: UUID) -> Response:
+        body = FromApplicationSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        owner = body.validated_data.get("ownerId")
+        deal = _rules(lambda: deal_from_application(self.staff(), application_id, owner))
+        return Response(_card(deal), status=status.HTTP_201_CREATED)
