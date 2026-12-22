@@ -279,8 +279,13 @@ export function eventText(pipeline: Pipeline, event: DealEvent): string {
   switch (event.kind) {
     case 'created':
       return 'Сделка создана';
-    case 'stage':
-      return `${stageLabel(pipeline, detail(event, 'from'))} → ${stageLabel(pipeline, detail(event, 'to'))}`;
+    case 'stage': {
+      const moved = `${stageLabel(pipeline, detail(event, 'from'))} → ${stageLabel(pipeline, detail(event, 'to'))}`;
+      // Перевод системой (#211): сотрудника в событии нет.
+      return detail(event, 'auto') === 'company_activated'
+        ? `${moved} · автоматически: компания активирована`
+        : moved;
+    }
     case 'owner':
       return 'Сменился ответственный';
     case 'fields': {

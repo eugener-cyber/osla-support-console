@@ -120,9 +120,16 @@ def trim_webhook_events_task() -> tuple[int, int]:
 @shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
 def update_company_stages_task() -> int | None:
     """Пересчитать даты этапов компаний с новыми событиями (ADR-0012)."""
+    from support.deals import advance_activated_deals
     from support.funnel.stages import update_stages
+    from support.models import ModuleKey
+    from support.modules import module_enabled
 
-    return update_stages()
+    updated = update_stages()
+    # После фиксации пересчёта, своими транзакциями: сделки связанных компаний (#211).
+    if module_enabled(ModuleKey.CRM):
+        advance_activated_deals()
+    return updated
 
 
 @shared_task  # type: ignore[untyped-decorator]  # у celery нет типов
