@@ -158,6 +158,7 @@ class ApplicationEvent(BaseModel):
         REASSIGNED = "reassigned", "Переназначена"
         CONTACT = "contact", "Контакт"
         STATUS = "status", "Смена статуса"
+        DEAL = "deal", "Создана сделка"
 
     application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name="events")
     kind = models.CharField(max_length=16, choices=Kind.choices)

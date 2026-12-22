@@ -5,7 +5,10 @@ import { failure } from './failure';
 describe('failure', () => {
   const fallback = 'Не удалось сохранить.';
 
-  it('на 400 и 403 с текстом — текст сервера', () => {
+  it('на 400, 403 и 409 с текстом — текст сервера', () => {
+    expect(failure({ status: 409, message: 'Уже эскалирована' }, fallback)).toBe(
+      'Уже эскалирована',
+    );
     expect(failure({ status: 400, message: 'Нельзя перевести' }, fallback)).toBe(
       'Нельзя перевести',
     );

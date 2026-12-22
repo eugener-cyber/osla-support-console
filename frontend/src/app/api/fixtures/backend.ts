@@ -95,6 +95,13 @@ export {
   reassignDeal,
   updateDeal,
 } from './deals';
+export {
+  closeEscalation,
+  extendEscalation,
+  getCompanyEscalations,
+  getEngineers,
+  openEscalation,
+} from './escalations';
 
 // Имитация сервера для разработки: фильтр, поиск и порядок портфеля делает «сервер»,
 // по тем же правилам, что support.services.funnel.portfolio_sort_key.
@@ -461,7 +468,7 @@ export function contactUser(contact: OperatorContact, at: Date = new Date()): Co
  */
 const ME: Record<OperatorLevel, Pick<Me, 'id' | 'fullName' | 'role'>> = {
   L2: { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна', role: 'operator' },
-  L3: { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна', role: 'operator' },
+  L3: { id: 'st3', fullName: 'Инженер Пётр', role: 'engineer' },
   lead: { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна', role: 'lead' },
   admin: { id: CURRENT_ADMIN_ID, fullName: 'Администратор Ольга', role: 'admin' },
   auditor: { id: 'aud1', fullName: 'Аудитор Вера', role: 'auditor' },

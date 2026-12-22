@@ -21,6 +21,8 @@ from django.utils import timezone
 
 from support.audit import SYSTEM, acting_as, record
 from support.models import (
+    Application,
+    ApplicationEvent,
     AuditAction,
     ClientCompany,
     CompanyStage,
@@ -32,6 +34,7 @@ from support.models import (
 from support.services.deals import (
     FINAL_STAGES,
     LOST,
+    DealConflictError,
     DealForbiddenError,
     DealRuleError,
     Pipeline,
@@ -379,3 +382,48 @@ def advance_activated_deals() -> int:
                  {"from": was, "to": ACTIVATED, "auto": "company_activated"})  # fmt: skip
             moved += 1
     return moved
+
+
+FROM_APPLICATION: Final = "Заявка на подключение"
+# Из спама и дубля сделку не создают; из отказа — тоже: контакты отклонённой заявки удаляются
+# по её сроку хранения и не должны пережить его в бессрочной сделке (ревью плана #212).
+NO_DEAL_STATUSES: Final = frozenset({"spam", "duplicate", "rejected"})
+
+
+def deal_from_application(staff: StaffMember, application_id: UUID, owner_id: UUID | None) -> Deal:
+    """Сделка Workspace из заявки на подключение: только руководитель, одна на заявку (#212).
+
+    Те же проверки, что у ручной сделки (``create_deal``). Контакты копируются: цель та же —
+    подключение организации к OSLA; дальше они живут по сроку хранения сделки (ADR-0018).
+    Связанная с компанией заявка с тем же ИНН связывает и сделку (правило #200).
+    """
+    if staff.role != StaffRole.LEAD:
+        raise DealForbiddenError("Сделку из заявки создаёт руководитель")
+    with acting_as(staff), transaction.atomic():
+        app = Application.objects.select_for_update().get(pk=application_id)
+        if app.status in NO_DEAL_STATUSES:
+            raise DealConflictError("Из спама, дубля и отклонённой заявки сделку не создают")
+        existing = Deal.objects.filter(application=app).first()
+        if existing is not None:
+            raise DealConflictError(f"По заявке уже есть сделка D-{existing.number}")
+        fields = {"inn": app.inn, "contact_name": app.contact_name,
+                  "contact_phone": app.contact_phone, "contact_email": app.contact_email,
+                  "source": FROM_APPLICATION}  # fmt: skip
+        deal = create_deal(staff, NewDeal(Pipeline.WORKSPACE, app.organization, fields), owner_id)
+        deal.application = app
+        deal.save(update_fields=["application", "updated_at"])
+        created = deal.events.get(kind=DealEvent.Kind.CREATED)
+        created.details = created.details | {"application": str(app.number)}
+        created.save(update_fields=["details"])
+        record(AuditAction.DEAL_CHANGED, object_type="support.deal", object_id=str(deal.id),
+               details={"change": "from_application", "application": str(app.number)})  # fmt: skip
+        ApplicationEvent.objects.create(application=app, kind=ApplicationEvent.Kind.DEAL,
+                                        staff=staff, details={"deal": str(deal.number)})  # fmt: skip
+        company = (
+            ClientCompany.objects.filter(pk=app.company_id, removed_at=None, inn=app.inn).first()
+            if app.company_id is not None
+            else None
+        )
+        if company is not None:
+            deal = link_company(staff, deal.id, company.pk)
+    return deal

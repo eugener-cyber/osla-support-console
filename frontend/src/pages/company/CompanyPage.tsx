@@ -14,6 +14,7 @@ import styles from './CompanyPage.module.scss';
 import { ContactsTab } from './ContactsTab';
 import { date, dateTime } from '../../shared/lib/format';
 import { PermissionsTab } from './PermissionsTab';
+import { Escalations } from './Escalations';
 import { StageMarks } from './StageMarks';
 import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 
@@ -277,6 +278,7 @@ export function CompanyPage() {
           <>
             <Funnel card={card} />
             <StageMarks card={card} />
+            <Escalations companyId={card.id} />
             <Users card={card} />
             <Activity card={card} />
           </>

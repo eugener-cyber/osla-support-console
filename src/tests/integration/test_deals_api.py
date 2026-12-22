@@ -57,7 +57,11 @@ def crm_routes() -> list[str]:
             found += walk(p.url_patterns, route) if isinstance(p, URLResolver) else [route]
         return found
 
-    routes = [r for r in walk(get_resolver().url_patterns, "/") if r.startswith("/api/v1/deals/")]
+    routes = [
+        r
+        for r in walk(get_resolver().url_patterns, "/")
+        if r.startswith("/api/v1/deals/") or r.endswith("/deal/")
+    ]  # сделка из заявки (#212)
     return [re.sub(r"<uuid:\w+>", str(uuid4()), r) for r in routes]
 
 
@@ -70,7 +74,7 @@ def every_method(api: APIClient, url: str) -> list[int]:
 
 
 def test_crm_routes_are_found() -> None:
-    assert len(crm_routes()) == 14
+    assert len(crm_routes()) == 15
 
 
 @pytest.mark.parametrize("role", list(StaffRole))
