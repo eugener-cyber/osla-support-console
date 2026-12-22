@@ -149,6 +149,9 @@ function StatusForm({ problem }: { problem: Problem }) {
 }
 
 /** «Сообщить всем затронутым»: руководитель, когда проблема исправлена. */
+/** Предел текста ответа — как у сервера (MAX_TEXT в support/api/tickets.py). */
+const REPLY_MAX = 10_000;
+
 function NotifyForm({ problem }: { problem: Problem }) {
   const [text, setText] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -178,6 +181,7 @@ function NotifyForm({ problem }: { problem: Problem }) {
         aria-label="Текст ответа"
         value={text}
         rows={3}
+        maxLength={REPLY_MAX}
         onChange={(e) => {
           setText(e.target.value);
           setConfirming(false);
