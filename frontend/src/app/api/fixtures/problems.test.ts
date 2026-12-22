@@ -113,4 +113,11 @@ describe('имитация проблем повторяет правила се
     setOperatorLevel('admin');
     expect(() => setTicketProblem({ id: 't1', problem: null })).toThrow('аккаунт-менеджерам');
   });
+
+  it('из «Ждём специалиста» — только в работу, «Решено» или «Закрыто» (замечание к #231)', () => {
+    updateTicket({ id: 't4', status: 'waiting_staff', waitingNote: 'L3' });
+    expect(() => updateTicket({ id: 't4', status: 'waiting_user' })).toThrow('Нельзя перевести');
+    expect(() => updateTicket({ id: 't4', status: 'new' })).toThrow('Нельзя перевести');
+    expect(updateTicket({ id: 't4', status: 'in_progress' })?.status).toBe('in_progress');
+  });
 });

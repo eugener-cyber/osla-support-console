@@ -425,6 +425,8 @@ export function replyTicket(id: string, text: string, at: Date = new Date()): Ti
  * Смена статуса и типа. Перевод в «Решено» или «Закрыто» — только с причиной из списка.
  * Срок норматива при смене типа настоящий сервер пересчитает по business_time; имитация его не меняет.
  */
+const WAITING_STAFF_EXITS: readonly TicketStatus[] = ['in_progress', 'resolved', 'closed'];
+
 export function updateTicket(update: TicketUpdate): Ticket | null {
   const ticket = findTicket(update.id);
   if (!ticket) {
@@ -438,6 +440,15 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
     ticket.closeReason = reason;
   } else if (update.status) {
     ticket.closeReason = null;
+  }
+  // Из «Ждём специалиста» — только в работу, «Решено» или «Закрыто», как на сервере (#225).
+  if (
+    ticket.status === 'waiting_staff' &&
+    update.status !== undefined &&
+    update.status !== 'waiting_staff' &&
+    !WAITING_STAFF_EXITS.includes(update.status)
+  ) {
+    throw new ValidationError('Нельзя перевести обращение в этот статус');
   }
   // Заметка «кого ждём» — по правилам сервера (#225): только у waiting_staff и там обязательна.
   const note = (update.waitingNote ?? '').trim();
