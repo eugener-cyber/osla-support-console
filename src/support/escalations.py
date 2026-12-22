@@ -13,7 +13,6 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
 from support.audit import acting_as
@@ -24,6 +23,7 @@ from support.services.visibility import StaffRole
 from support.staff_admin import StaffRuleError, lock_staff
 
 MANAGERS = (StaffRole.LEAD, StaffRole.OPERATOR)
+DUPLICATE = "Компания уже эскалирована этому инженеру: продлите срок открытой эскалации"
 
 
 class EscalationForbiddenError(PermissionError):
@@ -96,15 +96,16 @@ def open_escalation(
             opened_at=now,
             due_at=due_at,
         )
+        duplicate = Escalation.objects.filter(
+            company_id=company.pk, engineer=engineer, closed_at__isnull=True
+        )
+        if duplicate.exists():
+            raise EscalationConflictError(DUPLICATE)
         try:
             with transaction.atomic(), acting_as(manager):
                 escalation.save()
-        # Проверку ограничения делает и ``full_clean`` модели (ValidationError), а гонку двух
-        # запросов ловит уже БД (IntegrityError): оба — 409.
-        except (ValidationError, IntegrityError):
-            raise EscalationConflictError(
-                "Компания уже эскалирована этому инженеру: продлите срок открытой эскалации"
-            ) from None
+        except IntegrityError:  # гонку двух запросов ловит уже БД
+            raise EscalationConflictError(DUPLICATE) from None
         notify_engineer_after_commit(escalation.pk)
     return escalation
 

@@ -98,6 +98,9 @@ def test_race_is_caught_by_the_database(mocker: MockerFixture, delay: MagicMock)
     company = company_of(am)
     ops.open_escalation(am, company.id, engineer.pk, now() + DAY, now())
     mocker.patch.object(Escalation, "validate_constraints")
+    mocker.patch(
+        "support.escalations.Escalation.objects.filter", return_value=Escalation.objects.none()
+    )
     with pytest.raises(ops.EscalationConflictError):
         ops.open_escalation(am, company.id, engineer.pk, now() + DAY, now())
     assert Escalation.objects.count() == 1
