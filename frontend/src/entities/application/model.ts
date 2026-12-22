@@ -63,6 +63,7 @@ export const EVENT_LABELS: Record<string, string> = {
   reassigned: 'Переназначена',
   contact: 'Контакт',
   status: 'Смена статуса',
+  deal: 'Создана сделка',
 };
 
 export interface Person {
@@ -178,4 +179,18 @@ export function validInn(value: string): boolean {
     return checkDigit(d, INN10) === d[9];
   }
   return checkDigit(d, INN11) === d[10] && checkDigit(d, INN12) === d[11];
+}
+
+/** Из спама, дубля и отклонённой заявки сделку не создают (#212, как на сервере). */
+export const NO_DEAL_STATUSES: ReadonlySet<ApplicationStatus> = new Set([
+  'spam',
+  'duplicate',
+  'rejected',
+]);
+
+/** Номер сделки, созданной из заявки, по её журналу; null — сделки нет. */
+export function dealNumberOf(app: Pick<ApplicationCard, 'events'>): string | null {
+  const event = app.events.find((item) => item.kind === 'deal');
+  const number = event?.details.deal;
+  return typeof number === 'string' ? number : null;
 }

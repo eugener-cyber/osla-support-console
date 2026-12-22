@@ -667,6 +667,23 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: ['Deals'],
     }),
+    createDealFromApplication: build.mutation<
+      DealCard,
+      { applicationId: string; ownerId?: string }
+    >({
+      queryFn: endpoint(
+        (backend, request) => backend.createDealFromApplication(request),
+        ({ applicationId, ownerId }) => ({
+          url: `applications/${applicationId}/deal/`,
+          method: 'POST',
+          body: ownerId ? { ownerId } : {},
+        }),
+      ),
+      invalidatesTags: (_result, _error, { applicationId }) => [
+        'Deals',
+        { type: 'Application', id: applicationId },
+      ],
+    }),
     updateDeal: build.mutation<DealCard, { id: string; changes: DealChanges }>({
       queryFn: endpoint(
         (backend, change) => backend.updateDeal(change),
@@ -895,6 +912,7 @@ export const {
   useGetDealTasksQuery,
   useGetMyDealTasksQuery,
   useGetDealAnalyticsQuery,
+  useCreateDealFromApplicationMutation,
   useAddDealTaskMutation,
   useSetDealTaskDoneMutation,
   useLazyGetDealCompanyMatchQuery,

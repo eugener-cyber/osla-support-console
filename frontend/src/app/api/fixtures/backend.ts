@@ -84,6 +84,7 @@ export {
   getDealTasks,
   getMyDealTasks,
   getDealAnalytics,
+  createDealFromApplication,
   addDealTask,
   setDealTaskDone,
   linkDealCompany,

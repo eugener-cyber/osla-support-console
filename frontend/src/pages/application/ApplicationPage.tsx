@@ -1,7 +1,9 @@
 import { type SyntheticEvent, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 
 import {
+  useCreateDealFromApplicationMutation,
+  useGetDealOwnersQuery,
   useCloseApplicationMutation,
   useContactApplicationMutation,
   useGetApplicationQuery,
@@ -14,6 +16,8 @@ import {
   APPLICATION_STATUS_LABELS,
   type ApplicationCard,
   CHANNEL_LABELS,
+  NO_DEAL_STATUSES,
+  dealNumberOf,
   CLOSE_STATUSES,
   type CloseStatus,
   EVENT_LABELS,
@@ -196,6 +200,62 @@ function ReassignForm({ app }: { app: ApplicationCard }) {
   );
 }
 
+/**
+ * Сделка из заявки (#212): только руководитель и только при включённом модуле «Продажи».
+ * Ответственный — менеджер продаж или руководитель; после создания — переход в сделку.
+ */
+function DealFromApplication({ app }: { app: ApplicationCard }) {
+  const navigate = useNavigate();
+  const { data: owners } = useGetDealOwnersQuery(undefined);
+  const [ownerId, setOwnerId] = useState('');
+  const [create, { isLoading, error }] = useCreateDealFromApplicationMutation();
+  const existing = dealNumberOf(app);
+
+  if (existing !== null) {
+    return <p>По заявке создана сделка D-{existing}.</p>;
+  }
+  if (NO_DEAL_STATUSES.has(app.status)) {
+    return null;
+  }
+
+  async function submit(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = await create({ applicationId: app.id, ...(ownerId ? { ownerId } : {}) });
+    if ('data' in result && result.data) {
+      void navigate(`/sales/deals/${result.data.id}`);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void submit(event)} aria-label="Сделка из заявки">
+      <h2>Продажи</h2>
+      <label>
+        Ответственный{' '}
+        <select
+          value={ownerId}
+          onChange={(e) => {
+            setOwnerId(e.target.value);
+          }}
+        >
+          <option value="">я</option>
+          {owners?.map((owner) => (
+            <option key={owner.id} value={owner.id}>
+              {owner.fullName}
+            </option>
+          ))}
+        </select>
+      </label>{' '}
+      <button type="submit" disabled={isLoading}>
+        Создать сделку
+      </button>
+      <p className={styles.sub}>
+        В сделку перейдут организация, ИНН и контакт; дальше они хранятся по правилам сделки.
+      </p>
+      {error && <p role="alert">{failure(error, 'Не удалось создать сделку.')}</p>}
+    </form>
+  );
+}
+
 function Journal({ app }: { app: ApplicationCard }) {
   return (
     <ol className={styles.messages}>
@@ -205,6 +265,9 @@ function Journal({ app }: { app: ApplicationCard }) {
             {dateTime.format(new Date(event.at))} · {EVENT_LABELS[event.kind] ?? event.kind}
             {event.channel && ` · ${CHANNEL_LABELS[event.channel]}`}
             {event.staff && ` · ${event.staff.fullName}`}
+            {event.kind === 'deal' && typeof event.details.deal === 'string' && (
+              <> · D-{event.details.deal}</>
+            )}
           </div>
           {event.text && <div>{event.text}</div>}
         </li>
@@ -279,6 +342,7 @@ export function ApplicationPage() {
         </section>
         <section aria-label="Действия">
           {(open || app.company !== null) && <CompanyLink app={app} lead={me?.role === 'lead'} />}
+          {me?.role === 'lead' && me.modules?.crm === true && <DealFromApplication app={app} />}
           {open ? (
             <>
               <ContactForm id={app.id} />
