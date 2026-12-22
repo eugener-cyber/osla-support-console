@@ -316,8 +316,9 @@ def link_problem(ticket_id: UUID, problem_id: UUID, staff: StaffMember) -> bool:
         return True
 
 
-def unlink_problem(ticket_id: UUID, staff: StaffMember) -> bool:
-    """Отвязать обращение; ``False`` — оно ни к чему не привязано.
+def unlink_problem(ticket_id: UUID, staff: StaffMember) -> int | None:
+    """Отвязать обращение; вернуть номер проблемы, от которой отвязано, или ``None``, если
+    обращение ни к чему не привязано. Номер берётся под блокировкой строки обращения.
 
     В работу обращение возвращается, только если всё ещё ждёт специалиста: решённое или
     переведённое оператором в другой статус остаётся как есть.
@@ -326,7 +327,7 @@ def unlink_problem(ticket_id: UUID, staff: StaffMember) -> bool:
         ticket = _locked(ticket_id)
         problem = ticket.problem
         if problem is None:
-            return False
+            return None
         _event(ticket, TicketEvent.Kind.PROBLEM, f"P-{problem.number}", "", staff)
         if ticket.status == TicketStatus.WAITING_STAFF:
             _event(
@@ -336,7 +337,7 @@ def unlink_problem(ticket_id: UUID, staff: StaffMember) -> bool:
             ticket.status = TicketStatus.IN_PROGRESS.value
         ticket.problem = None
         ticket.save(update_fields=["problem", "status", "updated_at"])
-        return True
+        return problem.number
 
 
 @dataclass(frozen=True, slots=True)

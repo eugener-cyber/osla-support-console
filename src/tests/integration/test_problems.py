@@ -289,3 +289,24 @@ def test_edit_without_changes_is_not_journaled(operator: StaffMember, lead: Staf
     api(lead).patch(url, {"status": "fixed"}, format="json")
     assert changed.count() == 2
     assert not AuditEntry.objects.filter(action=AuditAction.PROBLEM_VIEWED).exists()
+
+
+def test_link_from_waiting_staff_keeps_problem_number_in_history(
+    operator: StaffMember, ticket: Ticket
+) -> None:
+    client = api(operator)
+    client.patch(
+        f"/api/v1/tickets/{ticket.id}/",
+        {"status": "waiting_staff", "waitingNote": "L3"},
+        format="json",
+    )
+    problem = create(client).json()
+
+    history = link(client, ticket, problem["id"]).json()["history"]
+
+    assert [(e["kind"], e["after"]) for e in history][-1] == ("problem", f"P-{problem['number']}")
+    assert sum(e["kind"] == "status" for e in history) == 1
+    unlinked = link(client, ticket, None)
+    entry = AuditEntry.objects.filter(action=AuditAction.TICKET_CHANGED).latest("seq")
+    assert unlinked.json()["status"] == "in_progress"
+    assert entry.details == {"problem": "", "number": problem["number"]}
