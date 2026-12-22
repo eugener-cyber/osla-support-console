@@ -18,6 +18,38 @@ from support.api.permissions import IsDashboardViewer
 from support.audit import acting_as, record
 from support.models import AuditAction, StaffMember
 
+ShareSchema = inline_serializer(
+    "DashboardShare",
+    {"count": serializers.IntegerField(), "total": serializers.IntegerField()},
+    allow_null=True,
+    help_text="Доля «count из total»; null — нет истории за период",
+)
+QualitySchema = inline_serializer(
+    "DashboardQuality",
+    {
+        "historySince": serializers.DateTimeField(allow_null=True),
+        "resolutionMedianMinutes": serializers.IntegerField(
+            allow_null=True, help_text="Медиана рабочих минут до первого «Решено»"
+        ),
+        "handedOver": ShareSchema,
+        "reopened": ShareSchema,
+        "backlogNow": serializers.IntegerField(),
+        "backlogAtStart": serializers.IntegerField(allow_null=True),
+        "sections": serializers.ListField(
+            child=inline_serializer(
+                "DashboardSection",
+                {
+                    "code": serializers.CharField(),
+                    "name": serializers.CharField(),
+                    "count": serializers.IntegerField(),
+                },
+            )
+        ),
+        "noSection": serializers.IntegerField(),
+    },
+    help_text="Показатели качества по истории обращений (#227, ADR-0013)",
+)
+
 DashboardSchema = inline_serializer(
     "Dashboard",
     {
@@ -25,7 +57,7 @@ DashboardSchema = inline_serializer(
         "summary": serializers.DictField(child=serializers.IntegerField()),
         "operators": serializers.ListField(child=serializers.DictField()),
         "attention": serializers.ListField(child=serializers.DictField()),
-        "quality": serializers.DictField(help_text="Показатели качества по истории (#227)"),
+        "quality": QualitySchema,
     },
 )
 
