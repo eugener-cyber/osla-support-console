@@ -40,8 +40,19 @@ class TicketStatus(StrEnum):
     NEW = "new"
     IN_PROGRESS = "in_progress"
     WAITING_USER = "waiting_user"
+    WAITING_STAFF = "waiting_staff"  # ждём смежного специалиста: L3 или исправления (#225)
     RESOLVED = "resolved"
     CLOSED = "closed"
+
+
+# Клиент не видит внутренний маршрут (#225): «ждём специалиста» для него — «в работе».
+CLIENT_STATUSES: Final = ("new", "in_progress", "waiting_user", "resolved", "closed")
+WAITING_NOTE_MAX: Final = 300
+
+
+def client_status(status: str) -> str:
+    """Статус для пользователя: служебное ожидание специалиста показывается как «в работе»."""
+    return TicketStatus.IN_PROGRESS.value if status == TicketStatus.WAITING_STAFF else status
 
 
 class TicketType(StrEnum):
@@ -79,6 +90,9 @@ _OPERATOR_TARGETS: Final[dict[TicketStatus, frozenset[TicketStatus]]] = {
     - {TicketStatus.NEW, TicketStatus.IN_PROGRESS},
     TicketStatus.WAITING_USER: frozenset(TicketStatus)
     - {TicketStatus.NEW, TicketStatus.WAITING_USER},
+    TicketStatus.WAITING_STAFF: frozenset(
+        {TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, TicketStatus.CLOSED}
+    ),
     TicketStatus.RESOLVED: frozenset({TicketStatus.CLOSED}),
     TicketStatus.CLOSED: frozenset(),
 }
@@ -94,9 +108,14 @@ def is_blocking(ticket_type: TicketType) -> bool:
 
 
 def check_operator_transition(
-    current: TicketStatus, target: TicketStatus, reason: str | None
+    current: TicketStatus, target: TicketStatus, reason: str | None, note: str = ""
 ) -> None:
-    """Проверить, что оператор может перевести обращение из ``current`` в ``target``."""
+    """Проверить, что оператор может перевести обращение из ``current`` в ``target``.
+
+    Причина закрытия — только у «Решено» и «Закрыто»; заметка, кого ждём, — только у
+    «Ждём специалиста» и там обязательна (#225). Это разные поля: заметка в причину закрытия
+    не попадает.
+    """
     if target not in _OPERATOR_TARGETS[current]:
         raise TicketRuleError(f"Нельзя перевести обращение из «{current}» в «{target}»")
     if target in FINAL_STATUSES:
@@ -104,6 +123,13 @@ def check_operator_transition(
             raise TicketRuleError("Укажите причину закрытия из списка")
     elif reason is not None:
         raise TicketRuleError("Причина указывается только при решении или закрытии")
+    if target is TicketStatus.WAITING_STAFF:
+        if not note.strip():
+            raise TicketRuleError("Укажите, кого или чего ждём")
+        if len(note) > WAITING_NOTE_MAX:
+            raise TicketRuleError(f"Заметка — не длиннее {WAITING_NOTE_MAX} символов")
+    elif note:
+        raise TicketRuleError("Заметка указывается только для «Ждём специалиста»")
 
 
 @dataclass(frozen=True, slots=True)

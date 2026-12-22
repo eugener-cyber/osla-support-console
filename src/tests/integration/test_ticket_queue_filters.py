@@ -70,7 +70,7 @@ def test_views_filter_and_counts(operator: Any, board: dict[str, Any]) -> None:
     client = client_for(operator)
 
     everything = page(client)
-    assert everything["counts"] == {"mine": 2, "overdue": 1, "night": 1}
+    assert everything["counts"] == {"mine": 2, "overdue": 1, "night": 1, "specialist": 0}
     assert ids(page(client, view="mine")) == {str(t["mine"].id), str(t["answered_night"].id)}
     assert ids(page(client, view="overdue")) == {str(t["overdue"].id)}
     assert ids(page(client, view="night")) == {str(t["night"].id)}
@@ -102,12 +102,12 @@ def test_company_and_assignee_narrow_queue_and_counts(operator: Any, board: dict
 
     by_other = page(client, assignee=str(other.id))
     assert ids(by_other) == {str(t["overdue"].id)}
-    assert by_other["counts"] == {"mine": 0, "overdue": 1, "night": 0}
+    assert by_other["counts"] == {"mine": 0, "overdue": 1, "night": 0, "specialist": 0}
     unassigned = page(client, assignee="none")
     assert str(t["night"].id) in ids(unassigned) and str(t["mine"].id) not in ids(unassigned)
     own_company = page(client, company=str(t["mine"].company_id))
     assert str(t["foreign"].id) not in ids(own_company)
-    assert own_company["counts"] == {"mine": 2, "overdue": 1, "night": 1}
+    assert own_company["counts"] == {"mine": 2, "overdue": 1, "night": 1, "specialist": 0}
 
 
 @pytest.mark.parametrize("param", ["company", "assignee"])
@@ -119,7 +119,7 @@ def test_unknown_or_invisible_uuid_gives_empty(
     for value in (str(uuid4()), str(foreign.company_id)):
         body = page(client, **{param: value})
         assert body["results"] == [] and body["count"] == 0
-        assert body["counts"] == {"mine": 0, "overdue": 0, "night": 0}
+        assert body["counts"] == {"mine": 0, "overdue": 0, "night": 0, "specialist": 0}
 
 
 @pytest.mark.parametrize(

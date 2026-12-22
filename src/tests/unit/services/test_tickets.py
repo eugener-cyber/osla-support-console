@@ -8,6 +8,7 @@ import pytest
 
 from support.services.business_time import CalendarDay
 from support.services.tickets import (
+    CLIENT_STATUSES,
     CLOSE_REASONS,
     FIRST_RESPONSE_NORMS,
     QueueEntry,
@@ -18,6 +19,7 @@ from support.services.tickets import (
     after_hours_reply,
     check_operator_transition,
     check_rating,
+    client_status,
     due_after_type_change,
     first_response_due,
     is_blocking,
@@ -37,6 +39,8 @@ ALLOWED = {
     (S.IN_PROGRESS, S.WAITING_USER), (S.IN_PROGRESS, S.RESOLVED), (S.IN_PROGRESS, S.CLOSED),
     (S.WAITING_USER, S.IN_PROGRESS), (S.WAITING_USER, S.RESOLVED), (S.WAITING_USER, S.CLOSED),
     (S.RESOLVED, S.CLOSED),
+    (S.NEW, S.WAITING_STAFF), (S.IN_PROGRESS, S.WAITING_STAFF), (S.WAITING_USER, S.WAITING_STAFF),
+    (S.WAITING_STAFF, S.IN_PROGRESS), (S.WAITING_STAFF, S.RESOLVED), (S.WAITING_STAFF, S.CLOSED),
 }  # fmt: skip
 
 
@@ -44,11 +48,33 @@ ALLOWED = {
 @pytest.mark.parametrize("target", list(S))
 def test_operator_transition_table(current: S, target: S) -> None:
     reason = REASON if target in {S.RESOLVED, S.CLOSED} else None
+    note = "Ждём инженера" if target is S.WAITING_STAFF else ""
     if (current, target) in ALLOWED:
-        check_operator_transition(current, target, reason)
+        check_operator_transition(current, target, reason, note)
     else:
         with pytest.raises(TicketRuleError, match="Нельзя перевести"):
-            check_operator_transition(current, target, reason)
+            check_operator_transition(current, target, reason, note)
+
+
+@pytest.mark.parametrize(
+    ("target", "note", "message"),
+    [
+        (S.WAITING_STAFF, "", "Укажите, кого или чего ждём"),
+        (S.WAITING_STAFF, "   ", "Укажите, кого или чего ждём"),
+        (S.WAITING_STAFF, "x" * 301, "Заметка — не длиннее 300 символов"),
+        (S.WAITING_USER, "Ждём", "Заметка указывается только для «Ждём специалиста»"),
+    ],
+)
+def test_waiting_note_rules(target: S, note: str, message: str) -> None:
+    with pytest.raises(TicketRuleError, match=exactly(message)):
+        check_operator_transition(S.IN_PROGRESS, target, None, note)
+
+
+def test_client_sees_waiting_staff_as_in_progress() -> None:
+    assert client_status("waiting_staff") == "in_progress"
+    assert [client_status(s) for s in CLIENT_STATUSES] == list(CLIENT_STATUSES)
+    assert operator_reply_status(S.WAITING_STAFF) is S.WAITING_STAFF
+    assert user_reply_outcome(S.WAITING_STAFF).status is S.WAITING_STAFF
 
 
 @pytest.mark.parametrize("reason", [None, "", "Просто так"])
