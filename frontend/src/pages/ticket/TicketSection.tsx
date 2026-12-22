@@ -52,7 +52,7 @@ export function SectionForm({ ticket }: { ticket: Ticket }) {
 /** История обращения (#224): что и когда менялось; события ведутся с появления истории. */
 export function History({ ticket }: { ticket: Ticket }) {
   const { data: sections = [] } = useGetSectionsQuery(undefined);
-  const titles = { status: 'Статус', type: 'Тип', section: 'Раздел' } as const;
+  const titles = { status: 'Статус', type: 'Тип', section: 'Раздел', problem: 'Проблема' } as const;
   return (
     <section aria-labelledby="history" className={styles.panel}>
       <h2 id="history">История</h2>

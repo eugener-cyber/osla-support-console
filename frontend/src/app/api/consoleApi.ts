@@ -1,5 +1,13 @@
 import type { Escalation, NewEscalation } from '../../entities/escalation/model';
 import type { KbArticle, KbListItem, KbQuery } from '../../entities/kb/model';
+import type {
+  NotifyResult,
+  Problem,
+  ProblemChange,
+  ProblemDraft,
+  ProblemListItem,
+  ProblemQuery,
+} from '../../entities/problem/model';
 import {
   type BaseQueryApi,
   type FetchArgs,
@@ -207,6 +215,7 @@ export const consoleApi = createApi({
     'Deal',
     'DealTasks',
     'Escalations',
+    'Problems',
   ],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
@@ -401,6 +410,56 @@ export const consoleApi = createApi({
         ({ id, section }) => ({ url: `tickets/${id}/section/`, method: 'PUT', body: { section } }),
       ),
       invalidatesTags: (_result, _error, { id }) => [{ type: 'Ticket', id }, 'TicketQueue'],
+    }),
+    setTicketProblem: build.mutation<Ticket, { id: string; problem: string | null }>({
+      queryFn: endpoint(
+        (backend, change) => backend.setTicketProblem(change),
+        ({ id, problem }) => ({ url: `tickets/${id}/problem/`, method: 'PUT', body: { problem } }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: 'Ticket', id },
+        'TicketQueue',
+        'Problems',
+      ],
+    }),
+    getProblems: build.query<ProblemListItem[], ProblemQuery>({
+      queryFn: endpoint(
+        (backend, query) => backend.getProblems(query),
+        (query) => ({ url: 'problems/', params: withoutUndefined(query) }),
+      ),
+      providesTags: ['Problems'],
+    }),
+    getProblem: build.query<Problem, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getProblem(id),
+        (id) => `problems/${id}/`,
+      ),
+      providesTags: ['Problems'],
+    }),
+    createProblem: build.mutation<Problem, ProblemDraft>({
+      queryFn: endpoint(
+        (backend, draft) => backend.createProblem(draft),
+        (draft) => ({ url: 'problems/', method: 'POST', body: draft }),
+      ),
+      invalidatesTags: ['Problems'],
+    }),
+    updateProblem: build.mutation<Problem, ProblemChange>({
+      queryFn: endpoint(
+        (backend, change) => backend.updateProblem(change),
+        ({ id, ...change }) => ({
+          url: `problems/${id}/`,
+          method: 'PATCH',
+          body: withoutUndefined(change),
+        }),
+      ),
+      invalidatesTags: ['Problems'],
+    }),
+    notifyProblem: build.mutation<NotifyResult, { id: string; text: string }>({
+      queryFn: endpoint(
+        (backend, arg) => backend.notifyProblem(arg),
+        ({ id, text }) => ({ url: `problems/${id}/notify/`, method: 'POST', body: { text } }),
+      ),
+      invalidatesTags: ['Problems', 'TicketQueue', 'Ticket'],
     }),
     getSections: build.query<ProductSection[], undefined>({
       queryFn: endpoint(
@@ -933,6 +992,12 @@ export const {
   useUpdateTicketMutation,
   useSetTicketSectionMutation,
   useGetSectionsQuery,
+  useSetTicketProblemMutation,
+  useGetProblemsQuery,
+  useGetProblemQuery,
+  useCreateProblemMutation,
+  useUpdateProblemMutation,
+  useNotifyProblemMutation,
   useCreateSectionMutation,
   useUpdateSectionMutation,
   useCreateStaffMutation,
