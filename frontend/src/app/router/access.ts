@@ -8,6 +8,7 @@ export type Role = Me['role'];
  * перехода с корня. Права всё равно проверяет сервер: здесь только не ведём туда, где будет отказ.
  *
  * - Портфель и обращения: администратор и аудитор не видят данных компаний (ADR-0002).
+ * - Проблемы продукта: аккаунт-менеджеры, инженеры и руководитель (#226, ADR-0020).
  * - Заявки: руководитель и аккаунт-менеджеры (ADR-0015, `IsApplicationStaff`).
  * - Дашборд: руководитель и аккаунт-менеджеры (ADR-0013, `IsDashboardViewer`).
  * - База знаний: все роли, только чтение (ADR-0017).
@@ -24,6 +25,7 @@ export const SECTIONS = [
     roles: ['operator', 'engineer', 'lead'],
   },
   { key: 'tickets', to: '/tickets', label: 'Обращения', roles: ['operator', 'engineer', 'lead'] },
+  { key: 'problems', to: '/problems', label: 'Проблемы', roles: ['operator', 'engineer', 'lead'] },
   { key: 'applications', to: '/applications', label: 'Заявки', roles: ['operator', 'lead'] },
   { key: 'dashboard', to: '/dashboard', label: 'Дашборд', roles: ['operator', 'lead'] },
   { key: 'sales', to: '/sales', label: 'Продажи', roles: ['lead', 'sales'], module: 'crm' },

@@ -454,9 +454,20 @@ describe('консоль на настоящем API', () => {
   });
 
   it.each([
-    ['operator', ['Портфель', 'Обращения', 'Заявки', 'Дашборд', 'База знаний']],
-    ['engineer', ['Портфель', 'Обращения', 'База знаний']],
-    ['lead', ['Портфель', 'Обращения', 'Заявки', 'Дашборд', 'Администрирование', 'База знаний']],
+    ['operator', ['Портфель', 'Обращения', 'Проблемы', 'Заявки', 'Дашборд', 'База знаний']],
+    ['engineer', ['Портфель', 'Обращения', 'Проблемы', 'База знаний']],
+    [
+      'lead',
+      [
+        'Портфель',
+        'Обращения',
+        'Проблемы',
+        'Заявки',
+        'Дашборд',
+        'Администрирование',
+        'База знаний',
+      ],
+    ],
     ['admin', ['Администрирование', 'База знаний']],
     ['auditor', ['Администрирование', 'База знаний']],
   ])('меню роли %s — только её разделы', async (role, sections) => {
@@ -903,6 +914,23 @@ describe('консоль на настоящем API', () => {
     const region = await screen.findByRole('region', { name: 'Статьи по теме' });
     expect(await within(region).findByText(text)).toBeInTheDocument();
     expect(calls.some((c) => c.url === `/api/v1/tickets/${TICKET.id}/kb-suggestions/`)).toBe(true);
+  });
+
+  it('проблемы: отбор статуса и раздела уходит в запрос списка (#226)', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/product-sections/': {
+        body: [{ code: 'disk', name: 'Диск', position: 10, active: true }],
+      },
+      'GET /api/v1/problems/': { body: [] },
+    });
+    renderAt('/problems');
+    expect(await screen.findByText('Проблем нет.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Исправлена' }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Раздел' }), 'disk');
+    await waitFor(() => {
+      expect(calls.some((c) => c.url === '/api/v1/problems/?status=fixed&section=disk')).toBe(true);
+    });
   });
 
   it('модули: путь и тело PUT, после него меню берёт новое состояние из /me (#193)', async () => {
