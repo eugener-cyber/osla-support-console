@@ -60,6 +60,7 @@ class AuditAction(models.TextChoices):
     DEAL_CHANGED = "deal_changed", "Изменение сделки"
     DEALS_ANONYMIZED = "deals_anonymized", "Обезличивание сделок по сроку"
     DEAL_COMPANY_MATCHED = "deal_company_matched", "Подсказка компании по ИНН сделки"
+    SECTION_CHANGED = "section_changed", "Справочник разделов продукта"
 
 
 class AuditBypassError(RuntimeError):

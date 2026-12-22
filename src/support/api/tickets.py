@@ -29,7 +29,7 @@ from support.api.kb import KbListItemSerializer
 from support.api.permissions import IsLead
 from support.audit import acting_as, record
 from support.kb_suggest import suggest
-from support.models import AuditAction, StaffMember, Ticket, TicketMessage
+from support.models import AuditAction, StaffMember, Ticket, TicketEvent, TicketMessage
 from support.notifications.tasks import Kind, notify_after_commit
 from support.queue import hide_old_final, queue_order
 from support.scope import ensure_visible, filter_by_scope, scope_for
@@ -67,6 +67,11 @@ def first_response(ticket: Ticket, now: datetime) -> dict[str, Any]:
     return {"state": state, "dueAt": due, "respondedAt": responded}
 
 
+class SectionRefSerializer(serializers.Serializer[Any]):
+    code = serializers.CharField()
+    name = serializers.CharField()
+
+
 class QueueItemSerializer(serializers.Serializer[Ticket]):
     id = serializers.UUIDField()
     number = serializers.IntegerField()
@@ -82,6 +87,7 @@ class QueueItemSerializer(serializers.Serializer[Ticket]):
     assigneeName = serializers.CharField(source="assignee.full_name", allow_null=True)
     arrivedAfterHours = serializers.BooleanField(source="arrived_after_hours")
     firstResponse = serializers.SerializerMethodField()
+    section = SectionRefSerializer(allow_null=True)
 
     @extend_schema_field(FirstResponseSerializer)
     def get_firstResponse(self, ticket: Ticket) -> dict[str, Any]:
@@ -108,6 +114,17 @@ class MessageSerializer(serializers.Serializer[TicketMessage]):
         return SYSTEM_AUTHOR
 
 
+class EventSerializer(serializers.Serializer[TicketEvent]):
+    """Событие истории (#224): коды до и после, кто изменил; клиент или система — null."""
+
+    at = serializers.DateTimeField(source="created_at")
+    kind = serializers.ChoiceField(choices=TicketEvent.Kind.values)
+    before = serializers.CharField()
+    after = serializers.CharField()
+    staffName = serializers.CharField(source="staff.full_name", allow_null=True, default=None)
+    note = serializers.CharField()
+
+
 class ContextSerializer(serializers.Serializer[Any]):
     role = serializers.CharField()
     device = serializers.CharField()
@@ -120,6 +137,7 @@ class TicketSerializer(QueueItemSerializer):
     messages = MessageSerializer(many=True)
     rating = serializers.IntegerField(allow_null=True)
     closeReason = serializers.CharField(source="close_reason", allow_null=True)
+    history = EventSerializer(source="events", many=True)
 
     def get_fields(self) -> dict[str, serializers.Field[Any, Any, Any, Any]]:
         fields = dict(super().get_fields())
@@ -150,6 +168,9 @@ class QueueQuery(serializers.Serializer[Any]):
     company = serializers.UUIDField(required=False)
     assignee = serializers.CharField(
         required=False, help_text="none — без исполнителя; иначе UUID сотрудника"
+    )
+    section = serializers.CharField(
+        required=False, max_length=32, help_text="none — без раздела; иначе код раздела"
     )
 
     def validate_assignee(self, value: str) -> str | UUID:
@@ -204,8 +225,8 @@ def _visible_ticket(request: Request, ticket_id: UUID) -> Ticket:
 
 def _detail(ticket_id: UUID) -> Ticket:
     return (
-        Ticket.objects.select_related("company", "author")
-        .prefetch_related("messages__user", "messages__staff")
+        Ticket.objects.select_related("company", "author", "section")
+        .prefetch_related("messages__user", "messages__staff", "events__staff")
         .get(id=ticket_id)
     )
 
@@ -252,6 +273,7 @@ class TicketQueueView(APIView):
             OpenApiParameter("view", str, enum=list(QUEUE_VIEWS)),
             OpenApiParameter("company", OpenApiTypes.UUID),
             OpenApiParameter("assignee", str, description="none или UUID сотрудника"),
+            OpenApiParameter("section", str, description="none или код раздела продукта"),
             OpenApiParameter("limit", int, description="По умолчанию 50, не больше 200"),
             OpenApiParameter("offset", int),
         ],
@@ -263,7 +285,7 @@ class TicketQueueView(APIView):
         now = timezone.now()
         wanted = query.validated_data
         items = filter_by_scope(
-            Ticket.objects.select_related("company", "author", "assignee"),
+            Ticket.objects.select_related("company", "author", "assignee", "section"),
             scope_for(request.user, now),
         )
         # Компания и исполнитель сужают и очередь, и счётчики; чужой или несуществующий
@@ -274,6 +296,10 @@ class TicketQueueView(APIView):
             items = items.filter(assignee__isnull=True)
         elif "assignee" in wanted:
             items = items.filter(assignee_id=wanted["assignee"])
+        if wanted.get("section") == "none":
+            items = items.filter(section__isnull=True)
+        elif "section" in wanted:
+            items = items.filter(section__code=wanted["section"])
         views = _views(now, request.user)
         open_items = items.exclude(status__in=FINAL_STATUSES)
         counts = open_items.aggregate(
@@ -339,10 +365,18 @@ class TicketDetailView(APIView):
         try:
             with transaction.atomic(), acting_as(request.user):
                 if "type" in data:
-                    tickets.change_type(ticket.id, TicketType(data["type"]), tickets.due_for())
+                    tickets.change_type(
+                        ticket.id,
+                        TicketType(data["type"]),
+                        tickets.due_for(),
+                        request.user,  # type: ignore[arg-type]
+                    )
                 if "status" in data:
                     tickets.change_status(
-                        ticket.id, TicketStatus(data["status"]), data.get("closeReason")
+                        ticket.id,
+                        TicketStatus(data["status"]),
+                        data.get("closeReason"),
+                        request.user,  # type: ignore[arg-type]
                     )
                 record(
                     AuditAction.TICKET_CHANGED,
@@ -382,6 +416,40 @@ class TicketReplyView(APIView):
                     object_type="support.ticket",
                     object_id=str(ticket.id),
                     details={"message": str(message.id)},
+                )
+        except TicketRuleError as error:
+            raise _rule(error) from None
+        return _respond(ticket.id)
+
+
+class TicketSectionSerializer(serializers.Serializer[Any]):
+    section = serializers.CharField(allow_null=True, max_length=32, help_text="Код; null — снять")
+
+
+class TicketSectionView(APIView):
+    """PUT /api/v1/tickets/{id}/section/ — раздел продукта (#224): кому видно обращение."""
+
+    @extend_schema(
+        operation_id="tickets_section",
+        summary="Раздел продукта у обращения",
+        tags=["tickets"],
+        request=TicketSectionSerializer,
+        responses=TicketSerializer,
+    )
+    def put(self, request: Request, ticket_id: UUID) -> Response:
+        ticket = _visible_ticket(request, ticket_id)
+        body = TicketSectionSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        code = body.validated_data["section"]
+        try:
+            with transaction.atomic(), acting_as(request.user):
+                tickets.set_section(ticket.id, code, request.user)  # type: ignore[arg-type]
+                record(
+                    AuditAction.TICKET_CHANGED,
+                    company_id=ticket.company_id,
+                    object_type="support.ticket",
+                    object_id=str(ticket.id),
+                    details={"section": code or ""},
                 )
         except TicketRuleError as error:
             raise _rule(error) from None
