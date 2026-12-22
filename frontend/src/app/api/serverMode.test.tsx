@@ -33,6 +33,7 @@ const QUEUE_ITEM = {
   assigneeId: null,
   arrivedAfterHours: false,
   firstResponse: { state: 'running', dueAt: '2026-12-15T11:10:00Z', respondedAt: null },
+  section: null,
 };
 const TICKET = {
   ...QUEUE_ITEM,
@@ -49,6 +50,16 @@ const TICKET = {
   ],
   rating: null,
   closeReason: null,
+  history: [
+    {
+      at: '2026-12-15T07:20:00Z',
+      kind: 'section',
+      before: '',
+      after: 'disk',
+      staffName: 'Анна',
+      note: '',
+    },
+  ],
 };
 
 // Форма support/api/tickets.py, QueuePageSerializer.
@@ -859,6 +870,7 @@ describe('консоль на настоящем API', () => {
       },
       'GET /api/v1/work-hours/': { body: HOURS },
       'GET /api/v1/modules/': { body: [] },
+      'GET /api/v1/product-sections/': { body: [] },
     });
     renderAt('/admin');
     expect(await screen.findByRole('alert')).toHaveTextContent(

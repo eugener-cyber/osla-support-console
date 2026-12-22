@@ -66,6 +66,7 @@ import type {
 } from '../../entities/deal/model';
 import type { WorkHours, WorkHoursChange, WorkHoursNow } from '../../entities/workHours/model';
 import type {
+  ProductSection,
   Ticket,
   TicketQueuePage,
   TicketQueueQuery,
@@ -197,6 +198,7 @@ export const consoleApi = createApi({
     'Staff',
     'Substitutions',
     'Ticket',
+    'Sections',
     'TicketQueue',
     'WorkHours',
     'Me',
@@ -392,6 +394,38 @@ export const consoleApi = createApi({
         }),
       ),
       invalidatesTags: (_result, _error, { id }) => [{ type: 'Ticket', id }, 'TicketQueue'],
+    }),
+    setTicketSection: build.mutation<Ticket, { id: string; section: string | null }>({
+      queryFn: endpoint(
+        (backend, change) => backend.setTicketSection(change),
+        ({ id, section }) => ({ url: `tickets/${id}/section/`, method: 'PUT', body: { section } }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'Ticket', id }, 'TicketQueue'],
+    }),
+    getSections: build.query<ProductSection[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getSections(),
+        () => 'product-sections/',
+      ),
+      providesTags: ['Sections'],
+    }),
+    createSection: build.mutation<ProductSection, ProductSection>({
+      queryFn: endpoint(
+        (backend, draft) => backend.createSection(draft),
+        (draft) => ({ url: 'product-sections/', method: 'POST', body: draft }),
+      ),
+      invalidatesTags: ['Sections'],
+    }),
+    updateSection: build.mutation<ProductSection, Partial<ProductSection> & { code: string }>({
+      queryFn: endpoint(
+        (backend, change) => backend.updateSection(change),
+        ({ code, ...change }) => ({
+          url: `product-sections/${code}/`,
+          method: 'PATCH',
+          body: withoutUndefined(change),
+        }),
+      ),
+      invalidatesTags: ['Sections', 'TicketQueue', 'Ticket'],
     }),
     contactUser: build.mutation<ContactEntry, OperatorContact>({
       queryFn: endpoint(
@@ -897,6 +931,10 @@ export const {
   useGetUserFeedQuery,
   useReplyTicketMutation,
   useUpdateTicketMutation,
+  useSetTicketSectionMutation,
+  useGetSectionsQuery,
+  useCreateSectionMutation,
+  useUpdateSectionMutation,
   useCreateStaffMutation,
   useGetStaffQuery,
   useSetStaffBlockedMutation,

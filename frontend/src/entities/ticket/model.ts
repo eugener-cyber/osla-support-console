@@ -92,6 +92,26 @@ export interface TicketQueueItem extends TicketSummary {
   /** Исполнитель; null — не назначен. */
   assigneeId: string | null;
   assigneeName: string | null;
+  /** Раздел продукта (#224); null — ещё не определён. */
+  section: { code: string; name: string } | null;
+}
+
+/** Раздел продукта из справочника (#224): скрытый не выбирается, но у старых обращений остаётся. */
+export interface ProductSection {
+  code: string;
+  name: string;
+  position: number;
+  active: boolean;
+}
+
+/** Событие истории обращения (#224): коды «было/стало»; сотрудник null — клиент или система. */
+export interface TicketEvent {
+  at: string;
+  kind: 'status' | 'type' | 'section';
+  before: string;
+  after: string;
+  staffName: string | null;
+  note: string;
 }
 
 export interface Ticket extends Omit<TicketQueueItem, 'assigneeId' | 'assigneeName'> {
@@ -102,6 +122,7 @@ export interface Ticket extends Omit<TicketQueueItem, 'assigneeId' | 'assigneeNa
   /** Оценка помощи 1–5 ставит пользователь; оператор её только видит. */
   rating: 1 | 2 | 3 | 4 | 5 | null;
   closeReason: string | null;
+  history: TicketEvent[];
 }
 
 /** Быстрые отборы очереди (#180): исполнитель я; срок первого ответа прошёл; пришли ночью. */
@@ -120,6 +141,8 @@ export interface TicketQueueQuery {
   company?: string | undefined;
   /** none — без исполнителя; иначе id сотрудника. */
   assignee?: string | undefined;
+  /** none — без раздела; иначе код раздела продукта. */
+  section?: string | undefined;
   /** Сколько первых обращений очереди отдать: по умолчанию 50, не больше QUEUE_MAX_LIMIT. */
   limit?: number | undefined;
 }
@@ -153,4 +176,26 @@ export interface TicketUpdate {
   status?: TicketStatus | undefined;
   type?: TicketType | undefined;
   closeReason?: string | undefined;
+}
+
+/** Значение события истории по-русски: статус и тип — по подписям, раздел — по справочнику. */
+export function eventValue(
+  event: Pick<TicketEvent, 'kind'>,
+  code: string,
+  sections: readonly Pick<ProductSection, 'code' | 'name'>[],
+): string {
+  if (code === '') {
+    return '—';
+  }
+  // Коды от сервера: неизвестный (новый статус раньше фронта) показывается как есть.
+  const labels: Partial<Record<string, string>> =
+    event.kind === 'status'
+      ? TICKET_STATUS_LABELS
+      : event.kind === 'type'
+        ? TICKET_TYPE_LABELS
+        : {};
+  if (event.kind !== 'section') {
+    return labels[code] ?? code;
+  }
+  return sections.find((row) => row.code === code)?.name ?? code;
 }

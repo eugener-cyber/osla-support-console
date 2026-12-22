@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import {
   useGetMeQuery,
   useGetCompanyOptionsQuery,
+  useGetSectionsQuery,
   useGetTicketAssigneesQuery,
   useGetTicketQueueQuery,
 } from '../../app/api/consoleApi';
@@ -61,7 +62,9 @@ export function TicketsPage() {
   const view = parseView(params.get('view'));
   const company = params.get('company') ?? undefined;
   const assignee = params.get('assignee') ?? undefined;
+  const section = params.get('section') ?? undefined;
   const { data: me } = useGetMeQuery(undefined);
+  const { data: sections } = useGetSectionsQuery(undefined);
   const { data: companies } = useGetCompanyOptionsQuery(undefined);
   // Сколько первых обращений показать; смена фильтра начинает с одной страницы.
   const key = params.toString();
@@ -77,6 +80,7 @@ export function TicketsPage() {
     view,
     company,
     assignee,
+    section,
     limit,
   });
   const data = page?.results;
@@ -152,6 +156,23 @@ export function TicketsPage() {
             ))}
           </select>
         </label>
+        <label>
+          Раздел{' '}
+          <select
+            value={section ?? ''}
+            onChange={(e) => {
+              setParam('section', e.target.value);
+            }}
+          >
+            <option value="">Все</option>
+            <option value="none">Не определён</option>
+            {sections?.map((row) => (
+              <option key={row.code} value={row.code}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+        </label>
         {me?.role === 'lead' && (
           <AssigneeSelect
             value={assignee ?? ''}
@@ -192,7 +213,10 @@ export function TicketsPage() {
                   <div className={styles.sub}>{ticket.authorName}</div>
                 </td>
                 <td>{ticket.assigneeName ?? <span className={styles.sub}>не назначен</span>}</td>
-                <td>{TICKET_TYPE_LABELS[ticket.type]}</td>
+                <td>
+                  {TICKET_TYPE_LABELS[ticket.type]}
+                  {ticket.section && <div className={styles.sub}>{ticket.section.name}</div>}
+                </td>
                 <td>
                   <StatusChip
                     label={TICKET_STATUS_LABELS[ticket.status]}

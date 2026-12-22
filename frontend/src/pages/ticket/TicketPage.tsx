@@ -20,6 +20,7 @@ import { FeedSessions } from '../../widgets/feed-sessions/FeedSessions';
 import { NotFoundPage } from '../not-found/NotFoundPage';
 import { KbSuggestions } from './KbSuggestions';
 import { ReplyForm, StatusForm } from './TicketActions';
+import { History, SectionForm } from './TicketSection';
 import styles from './TicketPage.module.scss';
 
 function Conversation({ ticket }: { ticket: Ticket }) {
@@ -146,7 +147,9 @@ export function TicketPage() {
           <Conversation ticket={ticket} />
           <ReplyForm ticketId={ticket.id} />
           <StatusForm key={`${ticket.status}-${ticket.type}`} ticket={ticket} />
+          <SectionForm key={ticket.section?.code ?? ''} ticket={ticket} />
           <Context ticket={ticket} />
+          <History ticket={ticket} />
         </div>
         <div>
           <KbSuggestions ticketId={ticket.id} />

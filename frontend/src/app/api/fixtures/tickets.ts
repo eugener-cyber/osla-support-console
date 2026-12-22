@@ -54,6 +54,8 @@ const INITIAL: readonly Ticket[] = [
     ],
     rating: null,
     closeReason: null,
+    section: null,
+    history: [],
   },
   {
     id: 't3',
@@ -88,6 +90,8 @@ const INITIAL: readonly Ticket[] = [
     ],
     rating: null,
     closeReason: null,
+    section: null,
+    history: [],
   },
   {
     id: 't4',
@@ -115,6 +119,8 @@ const INITIAL: readonly Ticket[] = [
     ],
     rating: null,
     closeReason: null,
+    section: null,
+    history: [],
   },
   {
     id: 't2',
@@ -146,6 +152,8 @@ const INITIAL: readonly Ticket[] = [
     ],
     rating: 5,
     closeReason: 'Дана инструкция',
+    section: { code: 'disk', name: 'Диск' },
+    history: [],
   },
   {
     id: 'tx',
@@ -165,6 +173,8 @@ const INITIAL: readonly Ticket[] = [
     messages: [],
     rating: null,
     closeReason: null,
+    section: null,
+    history: [],
   },
 ];
 
