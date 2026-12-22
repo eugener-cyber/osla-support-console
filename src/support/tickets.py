@@ -22,6 +22,7 @@ from support.models import (
     ClientCompany,
     ClientUser,
     CompanyAssignment,
+    Problem,
     ProductSection,
     StaffMember,
     Substitution,
@@ -38,6 +39,8 @@ from support.services.business_time import (
 )
 from support.services.tickets import (
     FINAL_STATUSES,
+    LINKABLE_STATUSES,
+    ProblemStatus,
     TicketRuleError,
     TicketStatus,
     TicketType,
@@ -47,6 +50,7 @@ from support.services.tickets import (
     due_after_type_change,
     first_response_due,
     operator_reply_status,
+    problem_note,
     user_reply_outcome,
 )
 from support.work_hours import current_schedule
@@ -276,6 +280,58 @@ def set_section(ticket_id: UUID, code: str | None, staff: StaffMember) -> bool:
         _event(ticket, TicketEvent.Kind.SECTION, before, code or "", staff)
         ticket.section = section
         ticket.save(update_fields=["section", "updated_at"])
+        return True
+
+
+def link_problem(ticket_id: UUID, problem_id: UUID, staff: StaffMember) -> bool:
+    """Привязать обращение к проблеме (#226); ``False`` — уже привязано к ней же.
+
+    Обращение переходит в «Ждём специалиста» с заметкой «Проблема P-N» в истории.
+    """
+    with transaction.atomic():
+        ticket = _locked(ticket_id)
+        problem = Problem.objects.select_for_update().get(id=problem_id)
+        if ticket.problem_id == problem.id:
+            return False
+        if ticket.problem_id is not None:
+            raise TicketRuleError("Обращение уже относится к другой проблеме: сначала отвяжите")
+        if problem.status == ProblemStatus.CLOSED:
+            raise TicketRuleError("Проблема закрыта: привязать нельзя")
+        current = TicketStatus(ticket.status)
+        if current not in LINKABLE_STATUSES:
+            raise TicketRuleError("Решённое или закрытое обращение к проблеме не привязывается")
+        _event(ticket, TicketEvent.Kind.PROBLEM, "", f"P-{problem.number}", staff)
+        target = TicketStatus.WAITING_STAFF
+        _event(
+            ticket, TicketEvent.Kind.STATUS, current.value, target.value, staff,
+            problem_note(problem.number),
+        )  # fmt: skip
+        ticket.problem = problem
+        ticket.status = target.value
+        ticket.save(update_fields=["problem", "status", "updated_at"])
+        return True
+
+
+def unlink_problem(ticket_id: UUID, staff: StaffMember) -> bool:
+    """Отвязать обращение; ``False`` — оно ни к чему не привязано.
+
+    В работу обращение возвращается, только если всё ещё ждёт специалиста: решённое или
+    переведённое оператором в другой статус остаётся как есть.
+    """
+    with transaction.atomic():
+        ticket = _locked(ticket_id)
+        problem = ticket.problem
+        if problem is None:
+            return False
+        _event(ticket, TicketEvent.Kind.PROBLEM, f"P-{problem.number}", "", staff)
+        if ticket.status == TicketStatus.WAITING_STAFF:
+            _event(
+                ticket, TicketEvent.Kind.STATUS, ticket.status, TicketStatus.IN_PROGRESS.value,
+                staff,
+            )  # fmt: skip
+            ticket.status = TicketStatus.IN_PROGRESS.value
+        ticket.problem = None
+        ticket.save(update_fields=["problem", "status", "updated_at"])
         return True
 
 
