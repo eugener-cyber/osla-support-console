@@ -430,6 +430,22 @@ describe('консоль на настоящем API', () => {
     ]);
   });
 
+  it('смена одного типа в карточке — PATCH только с типом (#236)', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/product-sections/': { body: [] },
+      [`GET /api/v1/tickets/${TICKET.id}/`]: { body: TICKET },
+      [`PATCH /api/v1/tickets/${TICKET.id}/`]: { body: TICKET },
+    });
+    renderAt(`/tickets/${TICKET.id}`);
+    await userEvent.selectOptions(await screen.findByLabelText('Тип'), 'Коммерческий вопрос');
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => {
+      expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+    });
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ type: 'commercial' });
+  });
+
   it('контакт и заметка уходят на маршруты компании', async () => {
     serve({});
     const { store } = renderAt('/login');

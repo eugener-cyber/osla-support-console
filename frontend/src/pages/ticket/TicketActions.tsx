@@ -5,10 +5,10 @@ import { useReplyTicketMutation, useUpdateTicketMutation } from '../../app/api/c
 import {
   CLOSE_REASONS,
   FINAL_STATUSES,
+  OPERATOR_TARGETS,
   WAITING_NOTE_MAX,
   type Ticket,
   TICKET_STATUS_LABELS,
-  TICKET_STATUSES,
   TICKET_TYPE_LABELS,
   TICKET_TYPES,
   type TicketStatus,
@@ -48,26 +48,32 @@ export function ReplyForm({ ticketId }: { ticketId: string }) {
   );
 }
 
+/**
+ * Статус и тип обращения (#236). Отправляется только изменённое: сервер не принимает переход в
+ * тот же статус. В списке — текущий статус и разрешённые переходы (`OPERATOR_TARGETS`); причина
+ * выбирается при переходе в «Решено» или «Закрыто», заметка — при переходе в «Ждём специалиста».
+ */
 export function StatusForm({ ticket }: { ticket: Ticket }) {
   const [status, setStatus] = useState<TicketStatus>(ticket.status);
   const [type, setType] = useState<TicketType>(ticket.type);
-  const [reason, setReason] = useState(ticket.closeReason ?? '');
+  const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   const [update, { isLoading, error }] = useUpdateTicketMutation();
-  const needsReason = FINAL_STATUSES.has(status);
+  const options = [ticket.status, ...OPERATOR_TARGETS[ticket.status]];
+  const statusChanged = status !== ticket.status;
+  const typeChanged = type !== ticket.type;
+  const needsReason = statusChanged && FINAL_STATUSES.has(status);
   // Заметка нужна при переходе в «Ждём специалиста» (#225); видят её только сотрудники.
-  const needsNote = status === 'waiting_staff' && ticket.status !== 'waiting_staff';
-  const unchanged =
-    status === ticket.status &&
-    type === ticket.type &&
-    (!needsReason || reason === (ticket.closeReason ?? ''));
+  const needsNote = statusChanged && status === 'waiting_staff';
+  // У закрытого обращения тип не меняется: на сервере это отказ.
+  const typeLocked = ticket.status === 'closed';
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     await update({
       id: ticket.id,
-      status,
-      type,
+      status: statusChanged ? status : undefined,
+      type: typeChanged ? type : undefined,
       closeReason: needsReason ? reason : undefined,
       waitingNote: needsNote ? note.trim() : undefined,
     });
@@ -80,10 +86,10 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
         <select
           value={status}
           onChange={(e) => {
-            setStatus(TICKET_STATUSES.find((s) => s === e.target.value) ?? status);
+            setStatus(options.find((s) => s === e.target.value) ?? status);
           }}
         >
-          {TICKET_STATUSES.map((value) => (
+          {options.map((value) => (
             <option key={value} value={value}>
               {TICKET_STATUS_LABELS[value]}
             </option>
@@ -94,6 +100,7 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
         Тип{' '}
         <select
           value={type}
+          disabled={typeLocked}
           onChange={(e) => {
             setType(TICKET_TYPES.find((t) => t === e.target.value) ?? type);
           }}
@@ -148,7 +155,7 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
         className="primary"
         disabled={
           isLoading ||
-          unchanged ||
+          (!statusChanged && !typeChanged) ||
           (needsReason && reason === '') ||
           (needsNote && note.trim() === '')
         }

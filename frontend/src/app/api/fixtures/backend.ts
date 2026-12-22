@@ -25,6 +25,7 @@ import {
   QUEUE_PAGE,
   QUEUE_VIEWS,
   type QueueView,
+  OPERATOR_TARGETS,
   type TicketStatus,
   type TicketUpdate,
 } from '../../../entities/ticket/model';
@@ -425,12 +426,17 @@ export function replyTicket(id: string, text: string, at: Date = new Date()): Ti
  * Смена статуса и типа. Перевод в «Решено» или «Закрыто» — только с причиной из списка.
  * Срок норматива при смене типа настоящий сервер пересчитает по business_time; имитация его не меняет.
  */
-const WAITING_STAFF_EXITS: readonly TicketStatus[] = ['in_progress', 'resolved', 'closed'];
-
 export function updateTicket(update: TicketUpdate): Ticket | null {
   const ticket = findTicket(update.id);
   if (!ticket) {
     return null;
+  }
+  // Переходы и отказы — по той же таблице и с теми же текстами, что на сервере (#236).
+  if (update.status !== undefined && !OPERATOR_TARGETS[ticket.status].includes(update.status)) {
+    throw new ValidationError('Нельзя перевести обращение в этот статус');
+  }
+  if (update.type !== undefined && ticket.status === 'closed') {
+    throw new ValidationError('Обращение закрыто: тип не меняется');
   }
   if (update.status && FINAL_STATUSES.has(update.status)) {
     const reason = CLOSE_REASONS.find((value) => value === update.closeReason);
@@ -440,14 +446,6 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
     ticket.closeReason = reason;
   } else if (update.status) {
     ticket.closeReason = null;
-  }
-  // Из «Ждём специалиста» — только в работу, «Решено» или «Закрыто», как на сервере (#225).
-  if (
-    ticket.status === 'waiting_staff' &&
-    update.status !== undefined &&
-    !WAITING_STAFF_EXITS.includes(update.status)
-  ) {
-    throw new ValidationError('Нельзя перевести обращение в этот статус');
   }
   // Заметка «кого ждём» — по правилам сервера (#225): только у waiting_staff и там обязательна.
   const note = (update.waitingNote ?? '').trim();
