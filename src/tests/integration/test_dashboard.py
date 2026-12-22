@@ -25,8 +25,10 @@ from support.models import (
     CompanyStage,
     ContactEntry,
     Escalation,
+    ProductSection,
     StaffMember,
     Ticket,
+    TicketEvent,
     TicketMessage,
 )
 from support.services.dashboard import PERIOD
@@ -394,3 +396,66 @@ def test_without_calendar_reaction_window_is_skipped() -> None:
     found = row(dashboard.build(lead, NOW), anna)
 
     assert (found["signalsReacted"], found["signalsTotal"]) == (0, 0)
+
+
+def event(of: Ticket, at: datetime, kind: str, before: str, after: str, mocker: Any) -> None:
+    """Событие истории задним числом: таблица только дописывается, время ставит модель."""
+    clock = mocker.patch("django.utils.timezone.now", return_value=at)
+    TicketEvent.objects.create(ticket=of, kind=kind, before=before, after=after)
+    mocker.stop(clock)
+
+
+def test_quality_by_history_of_visible_companies(calendar: None, mocker: Any) -> None:
+    lead = staff(StaffRole.LEAD, "Руководитель")
+    anna = staff(StaffRole.OPERATOR, "Анна")
+    mine, other = company("СК Монолит"), company("СК Восток")
+    assign(mine, anna)
+    disk = ProductSection.objects.get(code="disk")
+    # Пн 14.12, 10:00 → «Решено» в 12:00 того же дня: 120 рабочих минут.
+    solved = ticket(
+        mine,
+        anna,
+        utc(14, 10),
+        section=disk,
+        status=S.RESOLVED.value,
+        close_reason=REASON,
+        resolved_at=utc(14, 12),
+    )
+    event(solved, utc(14, 12), "status", S.NEW.value, S.RESOLVED.value, mocker)
+    waiting = ticket(other, None, utc(15, 10), status=S.WAITING_STAFF.value)
+    event(waiting, utc(15, 11), "status", S.NEW.value, S.WAITING_STAFF.value, mocker)
+    event(solved, LONG_AGO, "type", "", "", mocker)  # начало истории — до периода
+
+    service = dashboard.build(lead, NOW)["quality"]
+    own = dashboard.build(anna, NOW)["quality"]
+
+    assert service["resolutionMedianMinutes"] == 120
+    assert service["handedOver"] == {"count": 1, "total": 2}
+    assert service["reopened"] == {"count": 0, "total": 1}
+    assert service["backlogNow"] == 1 and service["backlogAtStart"] == 0
+    assert service["sections"] == [{"code": "disk", "name": "Диск", "count": 1}]
+    assert service["noSection"] == 1
+    # Оператор видит только свои компании.
+    assert own["handedOver"] == {"count": 0, "total": 1} and own["backlogNow"] == 0
+
+
+def test_quality_without_history_shows_dashes(calendar: None) -> None:
+    lead = staff(StaffRole.LEAD, "Руководитель")
+    ticket(company("СК Монолит"), None, utc(14, 10))
+    body = dashboard.build(lead, NOW)["quality"]
+    assert body["historySince"] is None
+    assert body["handedOver"] is body["reopened"] is body["backlogAtStart"] is None
+    assert body["backlogNow"] == 1
+
+
+def test_quality_without_calendar_skips_resolution_time(mocker: Any) -> None:
+    lead = staff(StaffRole.LEAD, "Руководитель")
+    solved = ticket(
+        company("СК Монолит"), None, utc(14, 10),
+        status=S.RESOLVED.value, close_reason=REASON, resolved_at=utc(14, 12),
+    )  # fmt: skip
+    event(solved, LONG_AGO, "type", "", "", mocker)
+    event(solved, utc(14, 12), "status", S.NEW.value, S.RESOLVED.value, mocker)
+    body = dashboard.build(lead, NOW)["quality"]
+    assert body["resolutionMedianMinutes"] is None
+    assert body["reopened"] == {"count": 0, "total": 1}

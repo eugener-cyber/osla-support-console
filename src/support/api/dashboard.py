@@ -25,6 +25,7 @@ DashboardSchema = inline_serializer(
         "summary": serializers.DictField(child=serializers.IntegerField()),
         "operators": serializers.ListField(child=serializers.DictField()),
         "attention": serializers.ListField(child=serializers.DictField()),
+        "quality": serializers.DictField(help_text="Показатели качества по истории (#227)"),
     },
 )
 
