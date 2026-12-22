@@ -6,6 +6,7 @@ export const TICKET_STATUSES = [
   'new',
   'in_progress',
   'waiting_user',
+  'waiting_staff',
   'resolved',
   'closed',
 ] as const;
@@ -15,6 +16,7 @@ export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = {
   new: 'Новое',
   in_progress: 'В работе',
   waiting_user: 'Ждёт пользователя',
+  waiting_staff: 'Ждём специалиста',
   resolved: 'Решено',
   closed: 'Закрыто',
 };
@@ -24,6 +26,7 @@ export const TICKET_STATUS_TONES: Record<TicketStatus, Tone> = {
   new: 'new',
   in_progress: 'work',
   waiting_user: 'wait',
+  waiting_staff: 'wait',
   resolved: 'done',
   closed: 'muted',
 };
@@ -126,13 +129,14 @@ export interface Ticket extends Omit<TicketQueueItem, 'assigneeId' | 'assigneeNa
 }
 
 /** Быстрые отборы очереди (#180): исполнитель я; срок первого ответа прошёл; пришли ночью. */
-export const QUEUE_VIEWS = ['mine', 'overdue', 'night'] as const;
+export const QUEUE_VIEWS = ['mine', 'overdue', 'night', 'specialist'] as const;
 export type QueueView = (typeof QUEUE_VIEWS)[number];
 
 export const QUEUE_VIEW_LABELS: Record<QueueView, string> = {
   mine: 'Мои',
   overdue: 'Просрочен норматив',
   night: 'Ночные',
+  specialist: 'Ждём специалиста',
 };
 
 export interface TicketQueueQuery {
@@ -162,6 +166,9 @@ export const QUEUE_MAX_LIMIT = 200;
 /** Статусы, которые завершают работу с обращением: для них причина обязательна. */
 export const FINAL_STATUSES: ReadonlySet<TicketStatus> = new Set(['resolved', 'closed']);
 
+/** Заметка «кого ждём» (#225): обязательна для waiting_staff, предел сервера. */
+export const WAITING_NOTE_MAX = 300;
+
 export const CLOSE_REASONS = [
   'Дана инструкция',
   'Исправлено',
@@ -176,6 +183,8 @@ export interface TicketUpdate {
   status?: TicketStatus | undefined;
   type?: TicketType | undefined;
   closeReason?: string | undefined;
+  /** Кого или чего ждём — только для «Ждём специалиста» (#225); видят только сотрудники. */
+  waitingNote?: string | undefined;
 }
 
 /** Значение события истории по-русски: статус и тип — по подписям, раздел — по справочнику. */
