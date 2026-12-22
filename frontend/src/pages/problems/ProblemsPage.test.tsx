@@ -91,9 +91,25 @@ describe('проблемы продукта (#226)', () => {
     await user.click(within(status).getByRole('button', { name: 'Сменить статус' }));
     const notify = await screen.findByRole('form', { name: 'Сообщить всем затронутым' });
     await user.type(within(notify).getByRole('textbox', { name: 'Текст ответа' }), 'Исправили');
-    await user.click(within(notify).getByRole('button', { name: /Отправить/ }));
+    await user.click(within(notify).getByRole('button', { name: 'Отправить ответ' }));
+    const confirm = within(notify).getByRole('group', { name: 'Подтверждение' });
+    expect(confirm).toHaveTextContent(
+      'Ответ уйдёт клиентам, обращений: до 2. Отменить это нельзя.',
+    );
+    await user.click(within(confirm).getByRole('button', { name: 'Отмена' }));
+    expect(TICKETS.find((row) => row.id === 't1')?.status).toBe('waiting_staff');
+    await user.click(within(notify).getByRole('button', { name: 'Отправить ответ' }));
+    await user.click(within(notify).getByRole('button', { name: 'Подтвердить отправку' }));
     expect(await within(notify).findByRole('status')).toHaveTextContent('Ответ ушёл в 2 обращ.');
     expect(TICKETS.find((row) => row.id === 't1')?.status).toBe('resolved');
+  });
+
+  it('инженер, который не заводил проблему, текст не правит', async () => {
+    const problem = createProblem(draft());
+    renderAt(`/problems/${problem.id}`, 'L3');
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('P-1');
+    expect(screen.queryByRole('form', { name: 'Текст проблемы' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Статус проблемы' })).toBeNull();
   });
 
   it('аккаунт-менеджер видит чужие обращения числом и не может сообщить всем', async () => {

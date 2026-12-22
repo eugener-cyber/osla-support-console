@@ -54,6 +54,15 @@ describe('имитация проблем повторяет правила се
     expect(getProblem('missing')).toBeNull();
   });
 
+  it('текст правят автор и руководитель', () => {
+    const problem = createProblem(draft());
+    setOperatorLevel('L3');
+    expect(() => updateProblem({ id: problem.id, title: 'Чужая' })).toThrow('автор и руководитель');
+    const own = createProblem(draft('Своя'));
+    expect(own.authorName).toBe('Инженер Пётр');
+    expect(updateProblem({ id: own.id, title: 'Своя, правка' })?.title).toBe('Своя, правка');
+  });
+
   it('список: отборы и числа затронутых; карточка: чужие — только числами', () => {
     const first = createProblem(draft());
     createProblem(draft('Падает поиск', null));

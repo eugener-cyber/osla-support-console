@@ -933,6 +933,42 @@ describe('консоль на настоящем API', () => {
     });
   });
 
+  it('проблема у обращения: путь и тело PUT, затем карточка перечитывается (#226)', async () => {
+    const problem = {
+      id: '7c0e7a54-0000-4000-8000-000000000226',
+      number: 4,
+      title: 'Не грузятся большие файлы',
+      status: 'open',
+      section: null,
+      devTask: '',
+      authorName: 'Анна',
+      createdAt: '2026-12-22T07:00:00Z',
+      ticketCount: 0,
+      companyCount: 0,
+    };
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/product-sections/': { body: [] },
+      'GET /api/v1/problems/': { body: [problem] },
+      [`GET /api/v1/tickets/${TICKET.id}/`]: { body: TICKET },
+      [`PUT /api/v1/tickets/${TICKET.id}/problem/`]: { body: TICKET },
+    });
+    renderAt(`/tickets/${TICKET.id}`);
+    const block = await screen.findByRole('region', { name: 'Проблема продукта' });
+    await userEvent.click(await within(block).findByRole('button', { name: 'Привязать' }));
+    await waitFor(() => {
+      expect(calls.filter((c) => c.url === `/api/v1/tickets/${TICKET.id}/`)).toHaveLength(2);
+    });
+    const put = calls.filter((c) => c.method === 'PUT');
+    expect(put).toEqual([
+      expect.objectContaining({
+        url: `/api/v1/tickets/${TICKET.id}/problem/`,
+        body: { problem: problem.id },
+      }),
+    ]);
+    expect(put[0]?.csrf).not.toBeNull();
+  });
+
   it('модули: путь и тело PUT, после него меню берёт новое состояние из /me (#193)', async () => {
     const crm = { key: 'crm', name: 'Продажи (CRM)', changedAt: null, changedBy: null };
     serve({
