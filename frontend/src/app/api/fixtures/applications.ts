@@ -402,7 +402,7 @@ export function reassignApplication(id: string, assignee: string): ApplicationCa
 export function addDealEvent(
   id: string,
   dealNumber: number,
-  staff: string,
+  staff: { id: string; fullName: string },
 ): ApplicationCard | null {
   const app = store.find((one) => one.id === id);
   if (app === undefined) {
@@ -411,7 +411,7 @@ export function addDealEvent(
   const event = {
     kind: 'deal',
     at: new Date().toISOString(),
-    staff: { id: CURRENT_OPERATOR_ID, fullName: staff },
+    staff,
     channel: null,
     text: null,
     details: { deal: String(dealNumber) },
@@ -419,4 +419,10 @@ export function addDealEvent(
   const changed = { ...app, events: [...app.events, event] };
   store = store.map((one) => (one === app ? changed : one));
   return changed;
+}
+
+/** Компания копии Core по id — для связи сделки (#218): в имитации копия Core у заявок своя. */
+export function coreCompany(id: string): { id: string; name: string; inn: string } | null {
+  const company = core.find((one) => one.id === id);
+  return company === undefined ? null : { id: company.id, name: company.name, inn: company.inn };
 }

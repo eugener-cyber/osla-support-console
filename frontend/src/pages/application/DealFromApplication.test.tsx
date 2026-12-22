@@ -3,10 +3,19 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
-import { resetApplications } from '../../app/api/fixtures/applications';
-import { createDealFromApplication, resetDeals } from '../../app/api/fixtures/deals';
+import {
+  closeApplication,
+  getApplication,
+  linkApplication,
+  resetApplications,
+} from '../../app/api/fixtures/applications';
+import { createDealFromApplication, getDealOwners, resetDeals } from '../../app/api/fixtures/deals';
 import { resetModules, toggleModule } from '../../app/api/fixtures/modules';
-import { type OperatorLevel, setOperatorLevel } from '../../app/api/fixtures/session';
+import {
+  CURRENT_OPERATOR_ID,
+  type OperatorLevel,
+  setOperatorLevel,
+} from '../../app/api/fixtures/session';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
 
@@ -64,5 +73,43 @@ describe('сделка из заявки (#212)', () => {
     expect(made?.source).toBe('Заявка на подключение');
     expect(() => createDealFromApplication({ applicationId: 'a1' })).toThrow('уже есть сделка');
     expect(createDealFromApplication({ applicationId: 'nope' })).toBeNull();
+  });
+
+  it('имитация: из спама и отказа — 409', () => {
+    crm(true);
+    setOperatorLevel('lead');
+    closeApplication({ id: 'a1', status: 'spam' });
+    closeApplication({ id: 'a3', status: 'rejected', rejectReason: 'not_target' });
+    for (const applicationId of ['a1', 'a3']) {
+      expect(() => createDealFromApplication({ applicationId })).toThrow('не создают');
+    }
+  });
+
+  it('имитация: связанная заявка связывает сделку с компанией тем же действием', () => {
+    crm(true);
+    setOperatorLevel('lead');
+    linkApplication('a1', 'f1');
+    const made = createDealFromApplication({ applicationId: 'a1' });
+    expect(made?.company).toEqual({ id: 'f1', name: 'ООО «Северный мост»' });
+    expect(made?.events.map((event) => event.kind)).toEqual(['created', 'company']);
+  });
+
+  it('менеджер продаж видит номер заявки текстом, без ссылки', async () => {
+    crm(true);
+    setOperatorLevel('lead');
+    const made = createDealFromApplication({ applicationId: 'a1', ownerId: 'sal1' });
+    renderAt('sales', `/sales/deals/${made?.id ?? ''}`);
+    expect(await screen.findByText('Из заявки №101')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Из заявки/ })).toBeNull();
+  });
+
+  it('автор события о сделке в заявке — тот, кто создал', () => {
+    crm(true);
+    setOperatorLevel('lead');
+    createDealFromApplication({ applicationId: 'a1' });
+    const author = getDealOwners()?.find((owner) => owner.id === CURRENT_OPERATOR_ID);
+    const event = getApplication('a1')?.events.find((item) => item.kind === 'deal');
+    // Автор берётся из текущего сотрудника имитации сделок, а не подставляется строкой.
+    expect(event?.staff).toEqual({ id: author?.id, fullName: author?.fullName });
   });
 });
