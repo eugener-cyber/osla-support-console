@@ -96,6 +96,14 @@ describe('проблемы продукта (#226)', () => {
     expect(TICKETS.find((row) => row.id === 't1')?.status).toBe('resolved');
   });
 
+  it('инженер, который не заводил проблему, текст не правит', async () => {
+    const problem = createProblem(draft());
+    renderAt(`/problems/${problem.id}`, 'L3');
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('P-1');
+    expect(screen.queryByRole('form', { name: 'Текст проблемы' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Статус проблемы' })).toBeNull();
+  });
+
   it('аккаунт-менеджер видит чужие обращения числом и не может сообщить всем', async () => {
     setOperatorLevel('L2');
     const problem = createProblem(draft());

@@ -39,6 +39,12 @@ function allowed(): void {
 
 const isLead = () => operatorLevel() === 'lead';
 
+/** Сотрудник имитации по роли — тот же, что в `getMe`: у инженера свой id, автором он не будет. */
+const STAFF: Record<string, { id: string; name: string }> = {
+  L3: { id: 'st3', name: 'Инженер Пётр' },
+};
+const me = () => STAFF[operatorLevel()] ?? { id: CURRENT_OPERATOR_ID, name: STAFF_NAME };
+
 function linked(id: string): Ticket[] {
   return TICKETS.filter((ticket) => ticket.problem?.id === id);
 }
@@ -123,8 +129,8 @@ export function createProblem(draft: ProblemDraft): Problem {
     section: sectionRef(draft.section, null),
     devTask: draft.devTask,
     status: 'open',
-    authorId: CURRENT_OPERATOR_ID,
-    authorName: STAFF_NAME,
+    authorId: me().id,
+    authorName: me().name,
     createdAt: new Date().toISOString(),
   };
   nextNumber += 1;
@@ -144,7 +150,7 @@ export function updateProblem(change: ProblemChange): Problem | null {
   const text = ['title', 'description', 'section', 'devTask'].some(
     (key) => change[key as keyof ProblemChange] !== undefined,
   );
-  if (text && !isLead() && problem.authorId !== CURRENT_OPERATOR_ID) {
+  if (text && !isLead() && problem.authorId !== me().id) {
     throw new ForbiddenError('Текст проблемы правят автор и руководитель');
   }
   // Сначала все проверки, потом изменения: как на сервере, отказ ничего не меняет.
