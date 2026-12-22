@@ -178,18 +178,20 @@ def change_status(
     target: TicketStatus,
     reason: str | None,
     staff: StaffMember | None = None,
+    note: str = "",
 ) -> Ticket:
-    """Оператор меняет статус; в «Решено» и «Закрыто» — с причиной."""
+    """Оператор меняет статус; в «Решено» и «Закрыто» — с причиной, в «Ждём специалиста» —
+    с заметкой, кого ждём: она хранится только в истории обращения (#225)."""
     with transaction.atomic():
         ticket = _locked(ticket_id)
         current = TicketStatus(ticket.status)
-        check_operator_transition(current, target, reason)
+        check_operator_transition(current, target, reason, note)
         if target in FINAL_STATUSES and current not in FINAL_STATUSES:
             ticket.resolved_at = timezone.now()
         ticket.status = target.value
         ticket.close_reason = reason
         ticket.save(update_fields=["status", "close_reason", "resolved_at", "updated_at"])
-        _event(ticket, TicketEvent.Kind.STATUS, current.value, target.value, staff)
+        _event(ticket, TicketEvent.Kind.STATUS, current.value, target.value, staff, note.strip())
         return ticket
 
 
@@ -258,9 +260,9 @@ def user_reply(ticket_id: UUID, user: ClientUser, text: str) -> TicketMessage:
         )
 
 
-def set_section(ticket_id: UUID, code: str | None, staff: StaffMember) -> Ticket:
+def set_section(ticket_id: UUID, code: str | None, staff: StaffMember) -> bool:
     """Раздел продукта у обращения (#224); ``None`` — снять. Скрытый раздел не выбирается,
-    но у обращения, где он уже стоит, остаётся."""
+    но у обращения, где он уже стоит, остаётся. Возвращает, сменился ли раздел."""
     with transaction.atomic():
         ticket = _locked(ticket_id)
         section = None
@@ -269,10 +271,12 @@ def set_section(ticket_id: UUID, code: str | None, staff: StaffMember) -> Ticket
             if section is None or (not section.active and section.pk != ticket.section_id):
                 raise TicketRuleError("Такого раздела нет или он скрыт")
         before = ticket.section.code if ticket.section else ""
+        if before == (code or ""):
+            return False
         _event(ticket, TicketEvent.Kind.SECTION, before, code or "", staff)
         ticket.section = section
         ticket.save(update_fields=["section", "updated_at"])
-        return ticket
+        return True
 
 
 def rate(ticket_id: UUID, user: ClientUser, value: int) -> Ticket:

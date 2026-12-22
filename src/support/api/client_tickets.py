@@ -27,7 +27,7 @@ from support import tickets
 from support.api.permissions import IsClientMember
 from support.api.throttles import ClientTicketThrottle, post_only
 from support.models import ClientCompany, Ticket, TicketMessage
-from support.services.tickets import TicketRuleError, TicketStatus, TicketType
+from support.services.tickets import CLIENT_STATUSES, TicketRuleError, TicketType, client_status
 
 MAX_TEXT = 10_000
 MAX_DEVICE = 300
@@ -49,12 +49,22 @@ class ClientMessageSerializer(serializers.Serializer[TicketMessage]):
         return message.user.full_name if message.user is not None else SUPPORT_AUTHOR
 
 
+class ClientStatusField(serializers.ChoiceField):
+    """Статус для пользователя (#225): «ждём специалиста» отдаётся как «в работе»."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(choices=list(CLIENT_STATUSES), **kwargs)
+
+    def to_representation(self, value: Any) -> str:
+        return client_status(str(value))
+
+
 class ClientTicketSerializer(serializers.Serializer[Ticket]):
     id = serializers.UUIDField()
     number = serializers.IntegerField()
     subject = serializers.CharField()
     type = serializers.ChoiceField(choices=[t.value for t in TicketType])
-    status = serializers.ChoiceField(choices=[s.value for s in TicketStatus])
+    status = ClientStatusField()
     createdAt = serializers.DateTimeField(source="created_at")
     closeReason = serializers.CharField(source="close_reason", allow_null=True)
     rating = serializers.IntegerField(allow_null=True)
@@ -65,7 +75,7 @@ class ClientTicketSummarySerializer(serializers.Serializer[Ticket]):
     id = serializers.UUIDField()
     number = serializers.IntegerField()
     subject = serializers.CharField()
-    status = serializers.ChoiceField(choices=[s.value for s in TicketStatus])
+    status = ClientStatusField()
     createdAt = serializers.DateTimeField(source="created_at")
 
 

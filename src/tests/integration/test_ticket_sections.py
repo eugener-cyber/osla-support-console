@@ -205,3 +205,10 @@ def test_history_is_append_only(operator: StaffMember, ticket: Ticket) -> None:
         TicketEvent.objects.filter(pk=event.pk).update(after="cde")
     with pytest.raises(DatabaseError), transaction.atomic():
         ProductSection.objects.filter(code="other").delete()
+
+
+def test_same_section_is_not_audited_again(operator: StaffMember, ticket: Ticket) -> None:
+    put_section(api(operator), ticket, "cde")
+    put_section(api(operator), ticket, "cde")
+
+    assert AuditEntry.objects.filter(action=AuditAction.TICKET_CHANGED).count() == 1

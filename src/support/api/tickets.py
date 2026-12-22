@@ -36,6 +36,7 @@ from support.scope import ensure_visible, filter_by_scope, scope_for
 from support.services.tickets import (
     CLOSE_REASONS,
     FINAL_STATUSES,
+    WAITING_NOTE_MAX,
     QueueEntry,
     TicketRuleError,
     TicketStatus,
@@ -154,7 +155,7 @@ class TicketSerializer(QueueItemSerializer):
         }
 
 
-QUEUE_VIEWS = ("mine", "overdue", "night")
+QUEUE_VIEWS = ("mine", "overdue", "night", "specialist")
 
 
 class QueueQuery(serializers.Serializer[Any]):
@@ -163,7 +164,7 @@ class QueueQuery(serializers.Serializer[Any]):
         choices=list(QUEUE_VIEWS),
         required=False,
         help_text="mine — исполнитель я; overdue — без первого ответа, срок прошёл; "
-        "night — пришло в нерабочее время, без первого ответа",
+        "night — пришло в нерабочее время, без первого ответа; specialist — ждём специалиста",
     )
     company = serializers.UUIDField(required=False)
     assignee = serializers.CharField(
@@ -192,6 +193,7 @@ def _views(now: Any, staff: object) -> dict[str, Q]:
         "mine": Q(assignee_id=getattr(staff, "pk", None)) & unfinished,
         "overdue": waiting & Q(first_response_due_at__lte=now),
         "night": waiting & Q(arrived_after_hours=True),
+        "specialist": Q(status=TicketStatus.WAITING_STAFF),
     }
 
 
@@ -199,12 +201,19 @@ class TicketUpdateSerializer(serializers.Serializer[Any]):
     status = serializers.ChoiceField(choices=[s.value for s in TicketStatus], required=False)
     type = serializers.ChoiceField(choices=[t.value for t in TicketType], required=False)
     closeReason = serializers.ChoiceField(choices=list(CLOSE_REASONS), required=False)
+    waitingNote = serializers.CharField(
+        required=False,
+        max_length=WAITING_NOTE_MAX,
+        help_text="Кого или чего ждём — обязательно для waiting_staff; видят только сотрудники",
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if not attrs.keys() & {"status", "type"}:
             raise ValidationError("Укажите статус или тип")
         if "closeReason" in attrs and "status" not in attrs:
             raise ValidationError({"closeReason": "Причина указывается вместе со статусом"})
+        if "waitingNote" in attrs and "status" not in attrs:
+            raise ValidationError({"waitingNote": "Заметка указывается вместе со статусом"})
         return attrs
 
 
@@ -239,6 +248,7 @@ class QueueCountsSerializer(serializers.Serializer[Any]):
     mine = serializers.IntegerField()
     overdue = serializers.IntegerField()
     night = serializers.IntegerField()
+    specialist = serializers.IntegerField()
 
 
 class QueuePageSerializer(serializers.Serializer[Any]):
@@ -377,13 +387,15 @@ class TicketDetailView(APIView):
                         TicketStatus(data["status"]),
                         data.get("closeReason"),
                         request.user,  # type: ignore[arg-type]
+                        data.get("waitingNote", ""),
                     )
+                # Заметку в журнал доступа не пишем: в ней может оказаться клиент (#225).
                 record(
                     AuditAction.TICKET_CHANGED,
                     company_id=ticket.company_id,
                     object_type="support.ticket",
                     object_id=str(ticket.id),
-                    details={k: v for k, v in data.items()},
+                    details={k: v for k, v in data.items() if k != "waitingNote"},
                 )
         except TicketRuleError as error:
             raise _rule(error) from None
@@ -443,14 +455,15 @@ class TicketSectionView(APIView):
         code = body.validated_data["section"]
         try:
             with transaction.atomic(), acting_as(request.user):
-                tickets.set_section(ticket.id, code, request.user)  # type: ignore[arg-type]
-                record(
-                    AuditAction.TICKET_CHANGED,
-                    company_id=ticket.company_id,
-                    object_type="support.ticket",
-                    object_id=str(ticket.id),
-                    details={"section": code or ""},
-                )
+                changed = tickets.set_section(ticket.id, code, request.user)  # type: ignore[arg-type]
+                if changed:
+                    record(
+                        AuditAction.TICKET_CHANGED,
+                        company_id=ticket.company_id,
+                        object_type="support.ticket",
+                        object_id=str(ticket.id),
+                        details={"section": code or ""},
+                    )
         except TicketRuleError as error:
             raise _rule(error) from None
         return _respond(ticket.id)
