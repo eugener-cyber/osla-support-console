@@ -1,6 +1,7 @@
 import { useGetMeQuery } from '../../app/api/consoleApi';
 import { AuditSection } from './AuditSection';
 import { ModulesSection } from './ModulesSection';
+import { SectionsSection } from './SectionsSection';
 import { StaffingSection } from './StaffingSection';
 import { StaffSection } from './StaffSection';
 import { WorkHoursSection } from './WorkHoursSection';
@@ -20,6 +21,7 @@ export function AdminPage() {
       {me?.role === 'lead' && <StaffingSection />}
       {(me?.role === 'lead' || me?.role === 'admin') && <WorkHoursSection />}
       {me?.role === 'admin' && <ModulesSection />}
+      {me?.role === 'admin' && <SectionsSection />}
       {me?.role === 'auditor' && <AuditSection />}
     </>
   );

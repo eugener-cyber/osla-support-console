@@ -30,6 +30,7 @@ import {
 } from '../../../entities/ticket/model';
 import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
 import { FEEDS } from './feeds';
+import { sectionFor } from './sections';
 import { TICKETS } from './tickets';
 import { ATTENTION, OPERATORS, OWN_SUMMARY, SERVICE_SUMMARY } from './dashboard';
 import { CURRENT_OPERATOR_ID, type OperatorLevel, operatorLevel } from './session';
@@ -95,6 +96,7 @@ export {
   reassignDeal,
   updateDeal,
 } from './deals';
+export { createSection, getSections, updateSection } from './sections';
 export {
   closeEscalation,
   extendEscalation,
@@ -285,6 +287,7 @@ function toQueueItem(ticket: Ticket): TicketQueueItem {
     arrivedAfterHours: ticket.arrivedAfterHours,
     firstResponse: { ...ticket.firstResponse },
     ...assigneeOf(ticket),
+    section: ticket.section && { ...ticket.section },
   };
 }
 
@@ -311,7 +314,11 @@ export function getTicketQueue(query: TicketQueueQuery): TicketQueuePage {
       isVisible(ticket.companyId) &&
       (query.company === undefined || ticket.companyId === query.company) &&
       (query.assignee === undefined ||
-        (query.assignee !== 'none' && assigneeOf(ticket).assigneeId === query.assignee)),
+        (query.assignee !== 'none' && assigneeOf(ticket).assigneeId === query.assignee)) &&
+      (query.section === undefined ||
+        (query.section === 'none'
+          ? ticket.section === null
+          : ticket.section?.code === query.section)),
   );
   const open = scoped.filter((ticket) => !FINAL_STATUSES.has(ticket.status));
   const counts = Object.fromEntries(
@@ -420,8 +427,48 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
   } else if (update.status) {
     ticket.closeReason = null;
   }
+  const at = new Date().toISOString();
+  for (const [kind, before, after] of [
+    ['status', ticket.status, update.status ?? ticket.status],
+    ['type', ticket.type, update.type ?? ticket.type],
+  ] as const) {
+    if (before !== after) {
+      ticket.history = [...ticket.history, { at, kind, before, after, staffName: 'Вы', note: '' }];
+    }
+  }
   ticket.status = update.status ?? ticket.status;
   ticket.type = update.type ?? ticket.type;
+  return structuredClone(ticket);
+}
+
+/** Раздел продукта у обращения (#224); null — снять. Смена пишется в историю. */
+export function setTicketSection({
+  id,
+  section,
+}: {
+  id: string;
+  section: string | null;
+}): Ticket | null {
+  const ticket = findTicket(id);
+  if (!ticket) {
+    return null;
+  }
+  const before = ticket.section?.code ?? '';
+  const chosen = section === null ? null : sectionFor(section, ticket.section?.code ?? null);
+  if (before !== (section ?? '')) {
+    ticket.history = [
+      ...ticket.history,
+      {
+        at: new Date().toISOString(),
+        kind: 'section',
+        before,
+        after: section ?? '',
+        staffName: 'Вы',
+        note: '',
+      },
+    ];
+  }
+  ticket.section = chosen && { code: chosen.code, name: chosen.name };
   return structuredClone(ticket);
 }
 
