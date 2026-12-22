@@ -98,6 +98,14 @@ export {
 } from './deals';
 export { createSection, getSections, updateSection } from './sections';
 export {
+  createProblem,
+  getProblem,
+  getProblems,
+  notifyProblem,
+  setTicketProblem,
+  updateProblem,
+} from './problems';
+export {
   closeEscalation,
   extendEscalation,
   getCompanyEscalations,

@@ -107,10 +107,13 @@ export interface ProductSection {
   active: boolean;
 }
 
-/** Событие истории обращения (#224): коды «было/стало»; сотрудник null — клиент или система. */
+/**
+ * Событие истории обращения (#224): коды «было/стало»; сотрудник null — клиент или система.
+ * У проблемы (#226) значение — номер «P-N».
+ */
 export interface TicketEvent {
   at: string;
-  kind: 'status' | 'type' | 'section';
+  kind: 'status' | 'type' | 'section' | 'problem';
   before: string;
   after: string;
   staffName: string | null;
@@ -126,6 +129,8 @@ export interface Ticket extends Omit<TicketQueueItem, 'assigneeId' | 'assigneeNa
   rating: 1 | 2 | 3 | 4 | 5 | null;
   closeReason: string | null;
   history: TicketEvent[];
+  /** Проблема продукта, к которой относится обращение (#226). */
+  problem: { id: string; number: number; title: string } | null;
 }
 
 /** Быстрые отборы очереди (#180): исполнитель я; срок первого ответа прошёл; пришли ночью. */
