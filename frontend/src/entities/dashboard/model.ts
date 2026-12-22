@@ -60,10 +60,34 @@ export interface AttentionItem {
   operatorName: string | null;
 }
 
+/** Доля «x из y»; при y = 0 экран показывает «—». */
+export interface Share {
+  count: number;
+  total: number;
+}
+
+/**
+ * Показатели качества по истории обращений (#227, ADR-0013): по видимым сотруднику компаниям.
+ * null — истории за период нет (история началась позже начала периода): экран показывает «—».
+ */
+export interface Quality {
+  historySince: string | null;
+  /** Медиана рабочих минут от создания до первого «Решено». */
+  resolutionMedianMinutes: number | null;
+  handedOver: Share | null;
+  reopened: Share | null;
+  backlogNow: number;
+  backlogAtStart: number | null;
+  /** Топ-5 разделов по обращениям периода; «Без раздела» — отдельно. */
+  sections: { code: string; name: string; count: number }[];
+  noSection: number;
+}
+
 export interface Dashboard {
   /** Руководитель видит всю службу, оператор — только себя. */
   scope: 'service' | 'own';
   summary: ServiceSummary;
   operators: OperatorRow[];
   attention: AttentionItem[];
+  quality: Quality;
 }

@@ -244,6 +244,16 @@ const DASHBOARD = {
       operatorName: 'Оператор Анна',
     },
   ],
+  quality: {
+    historySince: null,
+    resolutionMedianMinutes: null,
+    handedOver: { count: 0, total: 0 },
+    reopened: null,
+    backlogNow: 2,
+    backlogAtStart: null,
+    sections: [],
+    noSection: 0,
+  },
 };
 
 const HOURS = {
