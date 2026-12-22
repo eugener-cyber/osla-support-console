@@ -20,7 +20,15 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from support.audit import SYSTEM, acting_as, record
-from support.models import AuditAction, ClientCompany, Deal, DealEvent, DealTask, StaffMember
+from support.models import (
+    AuditAction,
+    ClientCompany,
+    CompanyStage,
+    Deal,
+    DealEvent,
+    DealTask,
+    StaffMember,
+)
 from support.services.deals import (
     FINAL_STAGES,
     LOST,
@@ -31,7 +39,9 @@ from support.services.deals import (
     check_move,
     check_open,
     phone_digits,
+    stage_keys,
 )
+from support.services.funnel import Stage
 from support.services.visibility import StaffRole
 
 OWNER_ROLES: Final = (StaffRole.SALES, StaffRole.LEAD)
@@ -327,3 +337,45 @@ def due_reminders(today: date, now: datetime) -> list[tuple[UUID, str]]:
             task.save(update_fields=[f"reminded_{kind}_at", "updated_at"])
             found.append((task.pk, kind))
     return found
+
+
+ACTIVATED: Final = "activated"
+# Стадии Workspace до «Активирована»: с них сделку переводит активация компании (#211).
+BEFORE_ACTIVATED: Final = tuple(
+    stage_keys(Pipeline.WORKSPACE)[: stage_keys(Pipeline.WORKSPACE).index(ACTIVATED)]
+)
+
+
+def _activated_deals() -> QuerySet[Deal]:
+    """Открытые сделки Workspace до «Активирована», связанные с активированной компанией.
+
+    Удалённая в Core компания не переводит сделку. Выборка — по всем компаниям, а не только по
+    пересчитанным сейчас: иначе сделка, связанная после активации, не перешла бы никогда.
+    """
+    activated = CompanyStage.objects.filter(stage__gte=Stage.ACTIVATED).values("company_id")
+    return Deal.objects.filter(
+        pipeline=Pipeline.WORKSPACE,
+        stage__in=BEFORE_ACTIVATED,
+        company__removed_at=None,
+        company_id__in=activated,
+    )
+
+
+def advance_activated_deals() -> int:
+    """Перевести такие сделки на «Активирована» от имени системы; вернуть, сколько переведено.
+
+    Каждая сделка — в своей транзакции; после блокировки строки условия проверяются заново,
+    поэтому два одновременных запуска дают одно событие. Только вперёд.
+    """
+    moved = 0
+    for deal_id in list(_activated_deals().values_list("pk", flat=True)):
+        with acting_as(SYSTEM), transaction.atomic():
+            deal = _activated_deals().select_for_update(of=("self",)).filter(pk=deal_id).first()
+            if deal is None:
+                continue
+            was, deal.stage = deal.stage, ACTIVATED
+            deal.save(update_fields=["stage", "updated_at"])
+            _log(deal, None, DealEvent.Kind.STAGE,
+                 {"from": was, "to": ACTIVATED, "auto": "company_activated"})  # fmt: skip
+            moved += 1
+    return moved
