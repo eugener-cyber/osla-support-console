@@ -256,9 +256,30 @@ class ProblemNotifyView(APIView):
                 notice = tickets.notify_problem(
                     problem_id, request.user, body.validated_data["text"]  # type: ignore[arg-type]
                 )
+                companies = dict(
+                    Ticket.objects.filter(
+                        id__in=[m.ticket_id for m in notice.messages]
+                    ).values_list("id", "company_id")
+                )
                 for message in notice.messages:
                     notify_after_commit(Kind.REPLY, message.id)
-                # Одна запись на рассылку: число обращений, без текста и компаний.
+                    # Как при штатном ответе и смене статуса: журнал компании видит рассылку.
+                    company_id = companies[message.ticket_id]
+                    record(
+                        AuditAction.TICKET_REPLIED,
+                        company_id=company_id,
+                        object_type="support.ticket",
+                        object_id=str(message.ticket_id),
+                        details={"message": str(message.id)},
+                    )
+                    record(
+                        AuditAction.TICKET_CHANGED,
+                        company_id=company_id,
+                        object_type="support.ticket",
+                        object_id=str(message.ticket_id),
+                        details={"status": "resolved", "closeReason": tickets.FIXED_REASON},
+                    )
+                # Сводная запись проблемы: числа, без текста ответа и компаний.
                 record(
                     AuditAction.PROBLEM_CHANGED,
                     object_type="support.problem",

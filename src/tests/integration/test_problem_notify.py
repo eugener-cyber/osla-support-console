@@ -87,6 +87,30 @@ def test_one_reply_resolves_all_open_tickets_once(
     assert in_app.call_count == 0
 
 
+def test_each_company_journal_shows_its_reply_and_status(
+    operator: StaffMember, lead: StaffMember, in_app: MagicMock
+) -> None:
+    first = company_ticket(operator, "СК Монолит")
+    second = company_ticket(operator, "СК Восток")
+    problem = fixed_problem(operator, lead, first, second)
+    start = AuditEntry.objects.latest("seq").seq
+
+    notify(lead, problem)
+
+    for ticket in (first, second):
+        entries = AuditEntry.objects.filter(seq__gt=start, company_id=ticket.company_id)
+        reply = TicketMessage.objects.get(ticket=ticket, sender="operator")
+        assert [(e.action, e.object_id, e.details) for e in entries.order_by("seq")] == [
+            (AuditAction.TICKET_REPLIED, str(ticket.id), {"message": str(reply.id)}),
+            (
+                AuditAction.TICKET_CHANGED,
+                str(ticket.id),
+                {"status": "resolved", "closeReason": "Исправлено"},
+            ),
+        ]
+        assert TEXT not in str([e.details for e in entries])
+
+
 def test_skips_closed_removed_and_blocked(
     operator: StaffMember, lead: StaffMember, in_app: MagicMock
 ) -> None:
