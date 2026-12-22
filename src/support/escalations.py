@@ -1,7 +1,7 @@
 """Эскалации компаний на технического специалиста L3 (ADR-0002, #210).
 
 Открывает и продлевает руководитель или аккаунт-менеджер, которому компания видна сейчас
-(``scope_for``, в том числе на замещении). Закрывает он же или сам инженер — свою эскалацию
+(``scope_for``, в том числе на замещении). Закрывает он же (руководитель — любую, и удалённой в Core компании) или сам инженер — свою эскалацию
 независимо от срока: после срока компания ему уже не видна, а незакрытая эскалация мешает
 сменить ему роль. Всё — под ``STAFF_LOCK`` (роль инженера и автора проверяется под ним, как в
 ``support.staffing``), затем строка эскалации. Журнал пишет модель (``escalation_changed``).
@@ -141,7 +141,11 @@ def close_escalation(actor: StaffMember, escalation_id: UUID, now: datetime) -> 
         if member.role == StaffRole.ENGINEER:
             if escalation.engineer_id != member.pk:
                 raise Escalation.DoesNotExist
-        elif member.role in MANAGERS:
+        elif member.role == StaffRole.LEAD:
+            # Руководитель закрывает любую, в том числе эскалацию удалённой в Core компании:
+            # иначе её закрыл бы только инженер, а она мешает сменить ему роль (ревью #213).
+            pass
+        elif member.role == StaffRole.OPERATOR:
             _company(member, escalation.company_id, now)
         else:
             raise EscalationForbiddenError("Закрывает руководитель, аккаунт-менеджер или инженер")

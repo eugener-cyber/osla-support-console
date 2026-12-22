@@ -92,6 +92,19 @@ def test_open_rules(delay: MagicMock) -> None:
     ops.open_escalation(am, company.id, staff(StaffRole.ENGINEER).pk, due, now())  # другому — можно
 
 
+def test_lead_closes_escalation_of_a_removed_company(delay: MagicMock) -> None:
+    lead, am, engineer = staff(StaffRole.LEAD), staff(), staff(StaffRole.ENGINEER)
+    company = company_of(am)
+    made = ops.open_escalation(am, company.id, engineer.pk, now() + DAY, now())
+    company.removed_at = now()
+    with acting_as(SYSTEM):
+        company.save()
+    with pytest.raises(ClientCompany.DoesNotExist):
+        ops.close_escalation(am, made.pk, now())
+    assert ops.close_escalation(lead, made.pk, now()).closed_at is not None
+    assert role_blockers(engineer, now(), ()) == []
+
+
 def test_race_is_caught_by_the_database(mocker: MockerFixture, delay: MagicMock) -> None:
     """Два одновременных запроса проходят проверку модели; второй останавливает БД → 409."""
     am, engineer = staff(), staff(StaffRole.ENGINEER)
