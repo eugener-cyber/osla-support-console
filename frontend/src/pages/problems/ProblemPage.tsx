@@ -16,7 +16,7 @@ import {
   PROBLEM_TEXT_HINT,
   type ProblemStatus,
 } from '../../entities/problem/model';
-import { TICKET_STATUS_LABELS } from '../../entities/ticket/model';
+import { FINAL_STATUSES, TICKET_STATUS_LABELS } from '../../entities/ticket/model';
 import { failure, SERVER_DOWN } from '../../shared/lib/failure';
 import { dateTime } from '../../shared/lib/format';
 import { StatusChip } from '../../shared/ui/StatusChip';
@@ -151,12 +151,21 @@ function StatusForm({ problem }: { problem: Problem }) {
 /** «Сообщить всем затронутым»: руководитель, когда проблема исправлена. */
 function NotifyForm({ problem }: { problem: Problem }) {
   const [text, setText] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const [notify, { data, isLoading, error }] = useNotifyProblemMutation();
+  // Открытые видимые плюс невидимые: среди невидимых могут быть и решённые, поэтому «до».
+  const open = problem.tickets.filter((ticket) => !FINAL_STATUSES.has(ticket.status)).length;
+  const upTo = open + problem.hiddenTickets;
   return (
     <form
       aria-label="Сообщить всем затронутым"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!confirming) {
+          setConfirming(true);
+          return;
+        }
+        setConfirming(false);
         void notify({ id: problem.id, text: text.trim() });
       }}
     >
@@ -171,11 +180,30 @@ function NotifyForm({ problem }: { problem: Problem }) {
         rows={3}
         onChange={(e) => {
           setText(e.target.value);
+          setConfirming(false);
         }}
       />
-      <button type="submit" className="primary" disabled={isLoading || text.trim() === ''}>
-        Отправить ответ
-      </button>
+      {confirming ? (
+        <p role="group" aria-label="Подтверждение">
+          Ответ уйдёт клиентам, обращений: {problem.hiddenTickets > 0 ? 'до ' : ''}
+          {upTo}. Отменить это нельзя.{' '}
+          <button type="submit" className="primary" disabled={isLoading}>
+            Подтвердить отправку
+          </button>{' '}
+          <button
+            type="button"
+            onClick={() => {
+              setConfirming(false);
+            }}
+          >
+            Отмена
+          </button>
+        </p>
+      ) : (
+        <button type="submit" className="primary" disabled={isLoading || text.trim() === ''}>
+          Отправить ответ
+        </button>
+      )}
       {data && (
         <p role="status">
           Ответ ушёл в {data.notified} обращ.
