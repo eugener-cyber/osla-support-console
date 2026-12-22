@@ -250,6 +250,10 @@ AUDIT_ANCHOR_EMAILS = _emails("AUDIT_ANCHOR_EMAILS")
 # Отклонённые вебхуки хранятся столько дней, обработанные очищаются сразу (#81, ADR-0008).
 WEBHOOK_ERROR_RETENTION_DAYS = _positive("WEBHOOK_ERROR_RETENTION_DAYS", 7)
 APPLICATION_EMAIL_ENABLED = _flag("APPLICATION_EMAIL_ENABLED", default=True)
+# Письмо инженеру L3 об открытой на него эскалации (#210).
+ESCALATION_EMAIL_ENABLED = _flag("ESCALATION_EMAIL_ENABLED", default=True)
+# Самый дальний срок эскалации от текущего момента, дней (#210).
+ESCALATION_MAX_DAYS = 30
 # Напоминания о задачах по сделкам (#193): шлются, только пока включён модуль «Продажи (CRM)».
 DEAL_REMINDER_EMAIL_ENABLED = _flag("DEAL_REMINDER_EMAIL_ENABLED", default=True)
 # Замечания сотрудников о консоли (#172, ADR-0016): по умолчанию выключены.

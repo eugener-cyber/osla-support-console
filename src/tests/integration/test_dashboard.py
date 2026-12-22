@@ -293,7 +293,8 @@ def test_ticket_metrics_of_the_period(calendar: None) -> None:
            first_responded_at=utc(14, 7, 45), status=S.IN_PROGRESS)  # fmt: skip
     for opened in (utc(10, 7), NOW - PERIOD):
         Escalation.objects.create(company_id=own.id, engineer=engineer, opened_by=anna,
-                                  opened_at=opened, due_at=opened + timedelta(days=1))  # fmt: skip
+                                  opened_at=opened, due_at=opened + timedelta(days=1),
+                                  closed_at=opened + timedelta(hours=1))  # fmt: skip
 
     body = dashboard.build(lead, NOW)
 

@@ -80,7 +80,7 @@ def world() -> dict[str, str]:
         "application_id": str(application.id), "user_id": str(user.id),
         "staff_id": str(operator.id), "substitution_id": str(uuid4()),
         "feedback_id": str(uuid4()), "number": "1", "article_id": "x", "key": "crm",
-        "deal_id": str(uuid4()), "task_id": str(uuid4()),
+        "deal_id": str(uuid4()), "task_id": str(uuid4()), "escalation_id": str(uuid4()),
     }  # fmt: skip
 
 
