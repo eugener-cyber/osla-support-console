@@ -37,6 +37,7 @@ from support.models import (
     Escalation,
     StaffMember,
     Ticket,
+    TicketEvent,
     TicketMessage,
 )
 from support.scope import application_filter, scope_for
@@ -56,6 +57,7 @@ from support.services.dashboard import (
     owner_at,
     reaction,
 )
+from support.services.dashboard_quality import Change, TicketHistory, quality
 from support.services.funnel import DEFAULT_THRESHOLDS, Signal, Stage, stuck_episodes
 from support.services.tickets import FINAL_STATUSES, TicketType
 from support.services.visibility import StaffRole
@@ -330,6 +332,40 @@ def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str,
     return sorted(rows.values(), key=lambda row: (row["name"], row["id"]))
 
 
+def _quality(visible: Iterable[UUID], period: Period) -> dict[str, Any]:
+    """Показатели качества по видимым компаниям (#227): обращения, открытые сейчас или
+    менявшиеся и созданные за период, и их история — двумя запросами."""
+    rows = list(
+        Ticket.objects.filter(company_id__in=visible)
+        .filter(
+            ~Q(status__in=_FINAL) | Q(updated_at__gt=period.since) | Q(created_at__gt=period.since)
+        )
+        .values_list("id", "created_at", "status", "section__code", "section__name")
+    )
+    changes: dict[UUID, list[Change]] = defaultdict(list)
+    for ticket_id, at, kind, before, after in (
+        TicketEvent.objects.filter(ticket_id__in=[row[0] for row in rows])
+        .order_by("created_at", "id")
+        .values_list("ticket_id", "created_at", "kind", "before", "after")
+    ):
+        changes[ticket_id].append(Change(at, kind, before, after))
+    histories = [
+        TicketHistory(created, status, (code, name) if code else None, changes[pk])
+        for pk, created, status, code, name in rows
+    ]
+    calendar = StoredCalendar()
+    schedule = current_schedule()
+
+    def minutes(start: datetime, end: datetime) -> int | None:
+        try:
+            return elapsed_working_minutes(start, end, schedule, calendar)
+        except CalendarGapError:
+            return None  # без календаря минуты не посчитать: обращение не входит в медиану
+
+    since = TicketEvent.objects.aggregate(first=Min("created_at"))["first"]
+    return quality(histories, period, since, minutes)
+
+
 def build(member: StaffMember, now: datetime) -> dict[str, Any]:
     """Дашборд для руководителя (``scope=service``) или оператора (``scope=own``)."""
     period = Period.ending(now)
@@ -413,5 +449,6 @@ def build(member: StaffMember, now: datetime) -> dict[str, Any]:
             "applicationsWithoutContact": waiting.count(),
         },
         "operators": _operator_rows(members, period),
+        "quality": _quality(visible, period),
         "attention": attention,
     }
