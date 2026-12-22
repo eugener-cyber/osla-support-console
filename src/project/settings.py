@@ -362,6 +362,8 @@ SPECTACULAR_SETTINGS = {
         "ApplicationChannelEnum": "support.api.applications.MANUAL_SOURCES",
         "TicketStatusEnum": ["new", "in_progress", "waiting_user", "resolved", "closed"],
         "FeedbackStatusEnum": ["new", "work", "testing", "done", "reject"],
+        "TicketEventKindEnum": ["status", "type", "section"],
+        "FeedbackKindEnum": ["bug", "net", "mesh", "idea", "feat"],
     },
     "VERSION": VERSION,
     "SERVE_INCLUDE_SCHEMA": False,

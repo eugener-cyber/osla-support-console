@@ -7,16 +7,42 @@
 
 from __future__ import annotations
 
+from typing import Any, NoReturn
+
 from asu_s_sdk.utils.django.models.base import BaseModel
 from django.db import connection, models
 from django.db.models import Q
 
+from support.models.audit import AuditAction, AuditBypassError
 from support.models.core import ClientCompany, ClientUser
-from support.models.staff import StaffMember
+from support.models.staff import JournaledModel, StaffMember
 from support.services.tickets import CLOSE_REASONS, TicketStatus, TicketType, is_blocking
 
 NUMBER_SEQUENCE = "support_ticket_number"
 _FINAL = [TicketStatus.RESOLVED.value, TicketStatus.CLOSED.value]
+
+
+class ProductSection(JournaledModel):
+    """Раздел продукта для обращений (#224): справочник правит администратор.
+
+    Раздел не удаляется, а скрывается: у старых обращений он остаётся. Код после создания не
+    меняется — по нему строятся отборы и показатели.
+    """
+
+    audit_action = AuditAction.SECTION_CHANGED
+
+    code = models.SlugField("Код", max_length=32, unique=True)
+    name = models.CharField("Название", max_length=100, unique=True)
+    position = models.PositiveSmallIntegerField("Порядок", default=0)
+    active = models.BooleanField("Можно выбрать", default=True)
+
+    class Meta:
+        verbose_name = "Раздел продукта"
+        verbose_name_plural = "Разделы продукта"
+        ordering = ["position", "name"]
+
+    def __str__(self) -> str:
+        return self.name
 
 
 class Ticket(BaseModel):
@@ -60,6 +86,14 @@ class Ticket(BaseModel):
     rating = models.PositiveSmallIntegerField("Оценка", null=True, blank=True)
     reopened = models.PositiveIntegerField("Повторно открыто, раз", default=0)
     context = models.JSONField("Контекст при создании", default=dict, blank=True)
+    section = models.ForeignKey(
+        ProductSection,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="tickets",
+        verbose_name="Раздел продукта",
+    )
 
     class Meta:
         verbose_name = "Обращение"
@@ -125,3 +159,44 @@ class TicketMessage(BaseModel):
             ),
             models.CheckConstraint(condition=~Q(text=""), name="ticket_message_not_empty"),
         ]
+
+
+class TicketEvent(BaseModel):
+    """История обращения (#224): смены статуса, типа и раздела — только дописывается.
+
+    Свободного текста клиента здесь нет: ``from``/``to`` — коды, ``note`` — служебная заметка
+    сотрудника. История начинается с появления модели; старые события не восстанавливаются.
+    """
+
+    class Kind(models.TextChoices):
+        STATUS = "status", "Статус"
+        TYPE = "type", "Тип"
+        SECTION = "section", "Раздел продукта"
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="events")
+    kind = models.CharField("Что изменилось", max_length=16, choices=Kind.choices)
+    before = models.CharField("Было", max_length=32, blank=True)
+    after = models.CharField("Стало", max_length=32, blank=True)
+    staff = models.ForeignKey(
+        StaffMember,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Сотрудник; пусто — клиент или система",
+    )
+    note = models.CharField("Служебная заметка", max_length=300, blank=True)
+
+    class Meta:
+        verbose_name = "Событие обращения"
+        verbose_name_plural = "События обращений"
+        ordering = ["created_at"]
+        indexes = [models.Index(fields=["ticket", "created_at"])]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise AuditBypassError("История обращения только дописывается")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> NoReturn:
+        raise AuditBypassError("История обращения не удаляется")

@@ -59,6 +59,7 @@ from support.api.feedback import (
 from support.api.kb import KbArticleView, KbListView
 from support.api.modules import ModuleListView, ModuleView
 from support.api.portfolio import CompanyCardView, CompanyOptionsView, PortfolioView
+from support.api.sections import SectionsView, SectionView
 from support.api.staff import StaffBlockView, StaffListView, StaffUnblockView, StaffView
 from support.api.staffing import (
     AssignmentsView,
@@ -73,6 +74,7 @@ from support.api.tickets import (
     TicketKbSuggestionsView,
     TicketQueueView,
     TicketReplyView,
+    TicketSectionView,
 )
 from support.api.work_hours import WorkHoursNowView, WorkHoursView
 
@@ -151,6 +153,9 @@ urlpatterns = [
     path("tickets/assignees/", TicketAssigneesView.as_view(), name="ticket-assignees"),
     path("tickets/<uuid:ticket_id>/", TicketDetailView.as_view(), name="ticket"),
     path("tickets/<uuid:ticket_id>/reply/", TicketReplyView.as_view(), name="ticket-reply"),
+    path("tickets/<uuid:ticket_id>/section/", TicketSectionView.as_view(), name="ticket-section"),
+    path("product-sections/", SectionsView.as_view(), name="product-sections"),
+    path("product-sections/<str:code>/", SectionView.as_view(), name="product-section"),
     path(
         "tickets/<uuid:ticket_id>/kb-suggestions/",
         TicketKbSuggestionsView.as_view(),

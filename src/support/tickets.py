@@ -22,9 +22,11 @@ from support.models import (
     ClientCompany,
     ClientUser,
     CompanyAssignment,
+    ProductSection,
     StaffMember,
     Substitution,
     Ticket,
+    TicketEvent,
     TicketMessage,
 )
 from support.services.business_time import (
@@ -156,7 +158,27 @@ def _locked(ticket_id: UUID) -> Ticket:
     return Ticket.objects.select_for_update().get(id=ticket_id)
 
 
-def change_status(ticket_id: UUID, target: TicketStatus, reason: str | None) -> Ticket:
+def _event(
+    ticket: Ticket,
+    kind: TicketEvent.Kind,
+    before: str,
+    after: str,
+    staff: StaffMember | None = None,
+    note: str = "",
+) -> None:
+    """Дописать историю обращения (#224), только если значение действительно сменилось."""
+    if before != after:
+        TicketEvent.objects.create(
+            ticket=ticket, kind=kind, before=before, after=after, staff=staff, note=note
+        )
+
+
+def change_status(
+    ticket_id: UUID,
+    target: TicketStatus,
+    reason: str | None,
+    staff: StaffMember | None = None,
+) -> Ticket:
     """Оператор меняет статус; в «Решено» и «Закрыто» — с причиной."""
     with transaction.atomic():
         ticket = _locked(ticket_id)
@@ -167,15 +189,19 @@ def change_status(ticket_id: UUID, target: TicketStatus, reason: str | None) -> 
         ticket.status = target.value
         ticket.close_reason = reason
         ticket.save(update_fields=["status", "close_reason", "resolved_at", "updated_at"])
+        _event(ticket, TicketEvent.Kind.STATUS, current.value, target.value, staff)
         return ticket
 
 
-def change_type(ticket_id: UUID, new_type: TicketType, due_for: DueFor) -> Ticket:
+def change_type(
+    ticket_id: UUID, new_type: TicketType, due_for: DueFor, staff: StaffMember | None = None
+) -> Ticket:
     """Оператор меняет тип; до первого ответа срок пересчитывается от создания."""
     with transaction.atomic():
         ticket = _locked(ticket_id)
         if TicketStatus(ticket.status) is TicketStatus.CLOSED:
             raise TicketRuleError("Обращение закрыто: тип не меняется")
+        _event(ticket, TicketEvent.Kind.TYPE, ticket.type, new_type.value, staff)
         ticket.type = new_type.value
         ticket.first_response_due_at = due_after_type_change(
             new_type,
@@ -192,7 +218,9 @@ def operator_reply(ticket_id: UUID, staff: StaffMember, text: str) -> TicketMess
     """Ответ оператора; первый ответ фиксирует время для норматива."""
     with transaction.atomic():
         ticket = _locked(ticket_id)
-        ticket.status = operator_reply_status(TicketStatus(ticket.status)).value
+        before = ticket.status
+        ticket.status = operator_reply_status(TicketStatus(before)).value
+        _event(ticket, TicketEvent.Kind.STATUS, before, ticket.status, staff)
         message = TicketMessage.objects.create(
             ticket=ticket, sender=TicketMessage.Sender.OPERATOR, staff=staff, text=text
         )
@@ -208,6 +236,7 @@ def user_reply(ticket_id: UUID, user: ClientUser, text: str) -> TicketMessage:
         ticket = _locked(ticket_id)
         _check_author(ticket, user)
         outcome = user_reply_outcome(TicketStatus(ticket.status))
+        _event(ticket, TicketEvent.Kind.STATUS, ticket.status, outcome.status.value)
         if outcome.reopened:
             ticket.reopened += 1
             ticket.close_reason = None
@@ -227,6 +256,23 @@ def user_reply(ticket_id: UUID, user: ClientUser, text: str) -> TicketMessage:
         return TicketMessage.objects.create(
             ticket=ticket, sender=TicketMessage.Sender.USER, user=user, text=text
         )
+
+
+def set_section(ticket_id: UUID, code: str | None, staff: StaffMember) -> Ticket:
+    """Раздел продукта у обращения (#224); ``None`` — снять. Скрытый раздел не выбирается,
+    но у обращения, где он уже стоит, остаётся."""
+    with transaction.atomic():
+        ticket = _locked(ticket_id)
+        section = None
+        if code is not None:
+            section = ProductSection.objects.filter(code=code).first()
+            if section is None or (not section.active and section.pk != ticket.section_id):
+                raise TicketRuleError("Такого раздела нет или он скрыт")
+        before = ticket.section.code if ticket.section else ""
+        _event(ticket, TicketEvent.Kind.SECTION, before, code or "", staff)
+        ticket.section = section
+        ticket.save(update_fields=["section", "updated_at"])
+        return ticket
 
 
 def rate(ticket_id: UUID, user: ClientUser, value: int) -> Ticket:
