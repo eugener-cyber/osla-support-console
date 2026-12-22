@@ -46,6 +46,21 @@ describe('справочник разделов продукта в админк
     expect(await within(block).findByRole('alert')).toHaveTextContent('кодом уже есть');
   });
 
+  it('пустой или дробный порядок не отправляется', async () => {
+    const user = userEvent.setup();
+    renderAt('admin');
+    const row = await screen.findByRole('form', { name: 'Раздел Диск' });
+    const order = within(row).getByRole('spinbutton', { name: 'Порядок' });
+    const save = within(row).getByRole('button', { name: 'Сохранить' });
+    await user.clear(order);
+    expect(save).toBeDisabled();
+    await user.type(order, '1.5');
+    expect(save).toBeDisabled();
+    await user.clear(order);
+    await user.type(order, '15');
+    expect(save).toBeEnabled();
+  });
+
   it('руководитель справочник не видит', async () => {
     renderAt('lead');
     await screen.findByRole('heading', { level: 1 });

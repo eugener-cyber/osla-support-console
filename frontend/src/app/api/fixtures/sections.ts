@@ -62,8 +62,9 @@ function uniqueName(name: string, code: string): string {
 
 export function createSection(draft: ProductSection): ProductSection {
   mustBeAdmin();
-  if (!/^[a-z0-9-]{1,32}$/.test(draft.code)) {
-    throw new ValidationError('Код — латиница, цифры и дефис, до 32 символов');
+  // Как SlugField сервера: латиница, цифры, дефис и подчёркивание.
+  if (!/^[-a-zA-Z0-9_]{1,32}$/.test(draft.code)) {
+    throw new ValidationError('Код — латиница, цифры, дефис и подчёркивание, до 32 символов');
   }
   if (sections.some((row) => row.code === draft.code)) {
     throw new ValidationError('Раздел с таким кодом уже есть');
