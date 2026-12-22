@@ -60,7 +60,8 @@ describe('дашборд руководителя', () => {
       .closest('tr') as HTMLElement;
     expect(boris).toHaveTextContent('ответов не было');
     expect(boris).toHaveTextContent('оценок нет');
-    expect(screen.queryByText(/%/)).toBeNull();
+    // Доли — только в качестве службы (#227), в таблице аккаунт-менеджеров их нет.
+    expect(table.queryByText(/%/)).toBeNull();
   });
 
   it('очередь внимания ведёт к случаю и показывает ответственного', async () => {
@@ -121,5 +122,39 @@ describe('время первого ответа', () => {
     renderDashboard();
     expect(await screen.findByText('медиана: 2 ч 15 мин')).toBeInTheDocument();
     expect(screen.getByText('Сегодня вмешательства не требуется.')).toBeInTheDocument();
+  });
+});
+
+describe('качество за 30 дней (#227)', () => {
+  it('руководитель видит доли, очередь и частые разделы со ссылкой в очередь', async () => {
+    setOperatorLevel('lead');
+    const router = renderDashboard();
+    const quality = await screen.findByRole('region', { name: 'Качество за 30 дней' });
+    const value = (label: string) => within(quality).getByText(label).nextSibling;
+    expect(value('Время до решения, медиана')).toHaveTextContent('3 ч 5 мин');
+    expect(value('Передано специалистам')).toHaveTextContent('2 из 9 (22 %)');
+    expect(value('Повторные открытия')).toHaveTextContent('1 из 7 (14 %)');
+    expect(value('Очередь: открыто сейчас')).toHaveTextContent('3');
+    expect(within(quality).getByText('на начало периода: 5')).toBeInTheDocument();
+    const top = within(quality).getByRole('list', { name: 'Частые разделы' });
+    expect(
+      within(top)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Диск: 4', 'Вход и доступ: 2', 'Задачник: 1']);
+    expect(within(quality).getByText('Без раздела: 2')).toBeInTheDocument();
+    await userEvent.click(within(top).getByRole('link', { name: 'Диск' }));
+    expect(router.state.location.search).toBe('?section=disk');
+  });
+
+  it('пока история не покрывает период — «—» с подсказкой, а не ноль', async () => {
+    setOperatorLevel('L2');
+    renderDashboard();
+    const quality = await screen.findByRole('region', { name: 'Качество за 30 дней' });
+    const value = (label: string) => within(quality).getByText(label).nextSibling;
+    expect(value('Передано специалистам')).toHaveTextContent('—');
+    expect(value('Повторные открытия')).toHaveTextContent('—');
+    expect(value('Время до решения, медиана')).toHaveTextContent('—');
+    expect(within(quality).getAllByText('нет истории за период')).toHaveLength(4);
   });
 });

@@ -4,7 +4,9 @@ import { useGetDashboardQuery } from '../../app/api/consoleApi';
 import {
   ATTENTION_LABELS,
   type OperatorRow,
+  type Quality,
   type ServiceSummary,
+  type Share,
 } from '../../entities/dashboard/model';
 import styles from './DashboardPage.module.scss';
 
@@ -23,6 +25,69 @@ function minutes(value: number | null): string {
   return value < 60
     ? `${String(value)} мин`
     : `${String(Math.floor(value / 60))} ч ${String(value % 60)} мин`;
+}
+
+const NO_HISTORY = 'нет истории за период';
+
+/** «x из y (z %)»; без истории или при y = 0 — «—». */
+function share(value: Share | null): string {
+  if (value === null || value.total === 0) {
+    return '—';
+  }
+  const percent = Math.round((value.count / value.total) * 100);
+  return `${String(value.count)} из ${String(value.total)} (${String(percent)} %)`;
+}
+
+/**
+ * Показатели качества по истории обращений (#227, ADR-0013). Пока история не покрывает период,
+ * показатели по ней — «—» с подсказкой: нулём их показывать нельзя.
+ */
+function QualitySection({ quality }: { quality: Quality }) {
+  const hint = quality.handedOver === null ? NO_HISTORY : undefined;
+  const tiles: [string, string, string?][] = [
+    [
+      'Время до решения, медиана',
+      quality.resolutionMedianMinutes === null ? '—' : minutes(quality.resolutionMedianMinutes),
+      quality.resolutionMedianMinutes === null ? (hint ?? 'решений не было') : 'рабочее время',
+    ],
+    ['Передано специалистам', share(quality.handedOver), hint ?? 'из созданных за период'],
+    ['Повторные открытия', share(quality.reopened), hint ?? 'из решённых за период'],
+    [
+      'Очередь: открыто сейчас',
+      String(quality.backlogNow),
+      quality.backlogAtStart === null
+        ? NO_HISTORY
+        : `на начало периода: ${String(quality.backlogAtStart)}`,
+    ],
+  ];
+  return (
+    <section aria-labelledby="quality">
+      <h2 id="quality">Качество за 30 дней</h2>
+      <dl className={styles.tiles}>
+        {tiles.map(([label, value, sub]) => (
+          <div key={label} className={styles.tile}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+            {sub && <dd className={styles.sub}>{sub}</dd>}
+          </div>
+        ))}
+      </dl>
+      <h3>Частые разделы продукта</h3>
+      {quality.sections.length === 0 && quality.noSection === 0 ? (
+        <p className={styles.sub}>Обращений за период нет.</p>
+      ) : (
+        <ol aria-label="Частые разделы">
+          {quality.sections.map((row) => (
+            <li key={row.code}>
+              <Link to={`/tickets?section=${encodeURIComponent(row.code)}`}>{row.name}</Link>:{' '}
+              {row.count}
+            </li>
+          ))}
+        </ol>
+      )}
+      {quality.noSection > 0 && <p className={styles.sub}>Без раздела: {quality.noSection}</p>}
+    </section>
+  );
 }
 
 function rating(row: OperatorRow): string {
@@ -104,7 +169,8 @@ export function DashboardPage() {
     <>
       <h1>{own ? 'Мои показатели' : 'Дашборд службы'}</h1>
       <p className={styles.sub}>
-        Пилот: абсолютные числа и список случаев, без долей и рейтинга аккаунт-менеджеров.
+        Пилот: по аккаунт-менеджерам — абсолютные числа, без долей и рейтинга; доли — только в
+        качестве службы.
       </p>
       <section aria-labelledby="summary">
         <h2 id="summary">{own ? 'Итог по моему портфелю' : 'Итог службы'}</h2>
@@ -135,6 +201,7 @@ export function DashboardPage() {
           </ul>
         )}
       </section>
+      <QualitySection quality={data.quality} />
       <section aria-labelledby="operators">
         <h2 id="operators">{own ? 'Моя строка' : 'Аккаунт-менеджеры'}</h2>
         <OperatorsTable rows={data.operators} />

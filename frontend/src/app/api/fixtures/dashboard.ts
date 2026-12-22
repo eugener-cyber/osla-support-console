@@ -1,4 +1,9 @@
-import type { AttentionItem, OperatorRow, ServiceSummary } from '../../../entities/dashboard/model';
+import type {
+  AttentionItem,
+  OperatorRow,
+  ServiceSummary,
+  Quality,
+} from '../../../entities/dashboard/model';
 
 // Синтетические показатели пилота: вымышленные операторы.
 export const OPERATORS: OperatorRow[] = [
@@ -101,3 +106,31 @@ export const ATTENTION: AttentionItem[] = [
     operatorName: null,
   },
 ];
+
+/** Показатели качества по истории (#227): у службы — полные, у своей строки — история ещё не
+ * покрывает период, поэтому вместо долей «—». */
+export const SERVICE_QUALITY: Quality = {
+  historySince: '2026-11-01T09:00:00Z',
+  resolutionMedianMinutes: 185,
+  handedOver: { count: 2, total: 9 },
+  reopened: { count: 1, total: 7 },
+  backlogNow: 3,
+  backlogAtStart: 5,
+  sections: [
+    { code: 'disk', name: 'Диск', count: 4 },
+    { code: 'access', name: 'Вход и доступ', count: 2 },
+    { code: 'tasks', name: 'Задачник', count: 1 },
+  ],
+  noSection: 2,
+};
+
+export const OWN_QUALITY: Quality = {
+  historySince: '2026-12-10T09:00:00Z',
+  resolutionMedianMinutes: null,
+  handedOver: null,
+  reopened: null,
+  backlogNow: 2,
+  backlogAtStart: null,
+  sections: [{ code: 'disk', name: 'Диск', count: 1 }],
+  noSection: 0,
+};

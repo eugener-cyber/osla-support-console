@@ -32,7 +32,14 @@ import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
 import { FEEDS } from './feeds';
 import { sectionFor } from './sections';
 import { TICKETS } from './tickets';
-import { ATTENTION, OPERATORS, OWN_SUMMARY, SERVICE_SUMMARY } from './dashboard';
+import {
+  ATTENTION,
+  OPERATORS,
+  OWN_QUALITY,
+  OWN_SUMMARY,
+  SERVICE_QUALITY,
+  SERVICE_SUMMARY,
+} from './dashboard';
 import { CURRENT_OPERATOR_ID, type OperatorLevel, operatorLevel } from './session';
 import { CURRENT_ADMIN_ID } from './staff';
 import type { Me } from '../consoleApi';
@@ -575,6 +582,7 @@ export function getDashboard(): Dashboard {
       summary: SERVICE_SUMMARY,
       operators: OPERATORS,
       attention: ATTENTION,
+      quality: SERVICE_QUALITY,
     };
   }
   const own = OPERATORS.filter((row) => row.id === CURRENT_OPERATOR_ID);
@@ -584,5 +592,6 @@ export function getDashboard(): Dashboard {
     summary: OWN_SUMMARY,
     operators: own,
     attention: ATTENTION.filter((item) => item.operatorName === name),
+    quality: OWN_QUALITY,
   };
 }
