@@ -47,6 +47,25 @@
   }
 }
 
+// Баннер инцидента (#249): SEV-1 и SEV-2 — красным, остальные — предупреждением.
+.incident {
+  overflow: hidden;
+  max-width: 480px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--osla-semantic-fill-warning-500);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &[data-urgent='true'] {
+    background: var(--osla-semantic-fill-danger-500);
+  }
+}
+
 .spacer {
   flex: 1;
 }

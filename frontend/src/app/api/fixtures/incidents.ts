@@ -62,7 +62,8 @@ function counted(incident: StoredIncident): IncidentListItem {
     status: incident.status,
     section: incident.section,
     notice: incident.notice,
-    problem: incident.problem,
+    // Проблема читается заново, как сервер по FK: заголовок после правки проблемы свежий.
+    problem: incident.problem && problemRef(incident.problem.id),
     declaredByName: incident.declaredByName,
     createdAt: incident.createdAt,
     endedAt: incident.endedAt,

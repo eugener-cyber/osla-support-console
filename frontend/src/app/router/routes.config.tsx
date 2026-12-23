@@ -19,6 +19,8 @@ import { NewDealPage } from '../../pages/sales/NewDealPage';
 import { SalesPage } from '../../pages/sales/SalesPage';
 import { NotFoundPage } from '../../pages/not-found/NotFoundPage';
 import { PortfolioPage } from '../../pages/portfolio/PortfolioPage';
+import { IncidentPage } from '../../pages/incidents/IncidentPage';
+import { IncidentsPage } from '../../pages/incidents/IncidentsPage';
 import { ProblemPage } from '../../pages/problems/ProblemPage';
 import { ProblemsPage } from '../../pages/problems/ProblemsPage';
 import { TicketPage } from '../../pages/ticket/TicketPage';
@@ -85,6 +87,22 @@ export const routes: RouteObject[] = [
         element: (
           <RoleGate section="problems">
             <ProblemPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'incidents',
+        element: (
+          <RoleGate section="incidents">
+            <IncidentsPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'incidents/:incidentId',
+        element: (
+          <RoleGate section="incidents">
+            <IncidentPage />
           </RoleGate>
         ),
       },

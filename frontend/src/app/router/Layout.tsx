@@ -1,6 +1,7 @@
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 
 import {
+  useGetActiveIncidentsQuery,
   useGetApplicationsCounterQuery,
   useGetFeedbackAttentionQuery,
   useGetMeQuery,
@@ -10,7 +11,7 @@ import {
 import { goToLogin } from '../api/navigation';
 import { useAppDispatch, useAppSelector } from '../store/store';
 import { setTheme } from '../store/uiSlice';
-import { roleLabel, type Section, SECTIONS, sectionsFor } from './access';
+import { type Role, roleLabel, type Section, section, SECTIONS, sectionsFor } from './access';
 import { zoneLabel } from '../../entities/workHours/model';
 import { ExitIcon, MoonIcon, SectionIcon, SunIcon } from './icons';
 import styles from './Layout.module.scss';
@@ -56,6 +57,35 @@ function WorkHoursLine() {
       {state}
     </span>
   );
+}
+
+/**
+ * Баннер активного инцидента (#249): «Идёт инцидент INC-N · SEV-1 · заголовок» со ссылкой на
+ * карточку. Самый тяжёлый — первым, остальные числом. SEV-1 и SEV-2 — срочные. Обновляется раз
+ * в минуту и сразу после действий с инцидентами; ошибка — баннера нет.
+ */
+function IncidentBanner() {
+  const { data = [] } = useGetActiveIncidentsQuery(undefined, { pollingInterval: 60_000 });
+  const [first] = data;
+  if (first === undefined) {
+    return null;
+  }
+  const more = data.length - 1;
+  return (
+    <Link
+      to={`/incidents/${first.id}`}
+      className={styles.incident}
+      data-urgent={String(first.severity <= 2)}
+    >
+      Идёт инцидент INC-{first.number} · SEV-{first.severity} · {first.title}
+      {more > 0 && ` · и ещё ${String(more)}`}
+    </Link>
+  );
+}
+
+/** Баннер видят те, кому доступны инциденты: остальным сервер ответит отказом. */
+function seesIncidents(role: Role): boolean {
+  return (section('incidents').roles as readonly Role[]).includes(role);
 }
 
 function ThemeSwitch() {
@@ -201,6 +231,7 @@ export function Layout() {
         <img className={styles.logo} src={logo} alt="OSLA" />
         <span className={styles.product}>КОНСОЛЬ</span>
         <span className={styles.crumb}>{sectionTitle(pathname)}</span>
+        {me !== undefined && seesIncidents(me.role) && <IncidentBanner />}
         <span className={styles.spacer} />
         {me !== undefined && <WorkHoursLine />}
         <ThemeSwitch />

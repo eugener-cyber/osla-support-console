@@ -1,0 +1,76 @@
+.sub {
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+
+  button[aria-pressed='true'] {
+    background: var(--osla-semantic-fill-accent-200);
+    color: var(--osla-semantic-text-accent);
+  }
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 8px;
+    border-bottom: 1px solid var(--osla-semantic-border-primary);
+    text-align: left;
+    vertical-align: top;
+  }
+}
+
+.text {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.form {
+  display: grid;
+  gap: 8px;
+  max-width: 720px;
+  margin-bottom: 16px;
+
+  textarea {
+    width: 100%;
+  }
+}
+
+// Класс SEV: SEV-1 и SEV-2 — срочные, красным.
+.sev {
+  font-weight: 600;
+  white-space: nowrap;
+
+  &[data-urgent='true'] {
+    color: var(--osla-semantic-text-danger);
+  }
+}
+
+.feed {
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--osla-semantic-border-primary);
+  }
+
+  p {
+    margin: 4px 0 0;
+    white-space: pre-wrap;
+  }
+}
+
+.pre {
+  white-space: pre-wrap;
+}

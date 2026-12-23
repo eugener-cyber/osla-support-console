@@ -9,6 +9,7 @@ export type Role = Me['role'];
  *
  * - Портфель и обращения: администратор и аудитор не видят данных компаний (ADR-0002).
  * - Проблемы продукта: аккаунт-менеджеры, инженеры и руководитель (#226, ADR-0020).
+ * - Инциденты SEV: те же роли (#249, ADR-0021); объявляют и закрывают руководитель и инженер.
  * - Заявки: руководитель и аккаунт-менеджеры (ADR-0015, `IsApplicationStaff`).
  * - Дашборд: руководитель и аккаунт-менеджеры (ADR-0013, `IsDashboardViewer`).
  * - База знаний: все роли, только чтение (ADR-0017).
@@ -26,6 +27,12 @@ export const SECTIONS = [
   },
   { key: 'tickets', to: '/tickets', label: 'Обращения', roles: ['operator', 'engineer', 'lead'] },
   { key: 'problems', to: '/problems', label: 'Проблемы', roles: ['operator', 'engineer', 'lead'] },
+  {
+    key: 'incidents',
+    to: '/incidents',
+    label: 'Инциденты',
+    roles: ['operator', 'engineer', 'lead'],
+  },
   { key: 'applications', to: '/applications', label: 'Заявки', roles: ['operator', 'lead'] },
   { key: 'dashboard', to: '/dashboard', label: 'Дашборд', roles: ['operator', 'lead'] },
   { key: 'sales', to: '/sales', label: 'Продажи', roles: ['lead', 'sales'], module: 'crm' },
@@ -96,4 +103,9 @@ const BY_KEY = Object.fromEntries(SECTIONS.map((item) => [item.key, item])) as R
 
 export function section(key: SectionKey): Section {
   return BY_KEY[key];
+}
+
+/** Инцидентами управляют руководитель и инженер L3 (#249, решение владельца 23.12.2026). */
+export function managesIncidents(role: Role | undefined): boolean {
+  return role === 'lead' || role === 'engineer';
 }
