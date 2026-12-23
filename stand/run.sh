@@ -82,7 +82,8 @@ up() {
   (cd "$ROOT/src" && "${py[@]}" manage.py migrate --no-input >/dev/null)
   start fake_asu "$ROOT" "${py[@]}" -m stand.fake_asu
   wait_port 8090
-  (cd "$ROOT/src" && "${py[@]}" manage.py core_sync && "${py[@]}" manage.py calendar_sync)
+  (cd "$ROOT/src" && "${py[@]}" manage.py core_sync && "${py[@]}" manage.py calendar_sync \
+    && "${py[@]}" manage.py help_sync)
   (cd "$ROOT" && "${py[@]}" -m stand.seed_staff)
   start api "$ROOT/src" "${py[@]}" manage.py runserver 127.0.0.1:8000 --noreload
   start worker "$ROOT/src" "$venv/bin/celery" -A project worker -l info

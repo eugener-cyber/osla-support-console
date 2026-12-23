@@ -17,7 +17,7 @@ from typing import Any, Final
 import httpx
 
 from stand.client_token import NotStand, ensure_stand
-from stand.fake_asu.data import uid
+from stand.fake_asu.data import GUIDES, uid
 
 CONSOLE: Final = "http://localhost:8000"
 INTAKE: Final = "/api/internal/v1/webhooks/events/"
@@ -117,6 +117,17 @@ def events(now: datetime) -> list[dict[str, Any]]:
     return bodies
 
 
+def help_events() -> list[dict[str, Any]]:
+    """События ``HELP_GUIDE_CHANGED`` по статьям заглушки (#255): консоль перечитает их из HELP."""
+    return [
+        {
+            "type": "HELP_GUIDE_CHANGED",
+            "data": {"event_id": str(uid(f"event:help:{g['id']}")), "guide_id": g["id"]},
+        }
+        for g in GUIDES
+    ]
+
+
 def send(bodies: list[dict[str, Any]], client: httpx.Client, token: str) -> int:
     """Отправить события в приём консоли; вернуть, сколько принято. Только на стенде."""
     ensure_stand()
@@ -136,7 +147,7 @@ def main() -> int:  # pragma: no cover - запуск из stand/run.sh
     key = os.environ["DJANGO_SECRET_KEY"]
     token = f"Token {encrypt(key, key)}"
     with httpx.Client(base_url=CONSOLE, timeout=10) as client:
-        sent = send(events(datetime.now().astimezone()), client, token)
+        sent = send(events(datetime.now().astimezone()) + help_events(), client, token)
     print(f"События стенда: отправлено {sent} (повторы консоль пропустит)")
     return 0
 
