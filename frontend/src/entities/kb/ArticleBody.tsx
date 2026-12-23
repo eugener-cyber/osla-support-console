@@ -148,7 +148,14 @@ export function ArticleBody({ text, skipTitle }: { text: string; skipTitle?: str
           case 'quote':
             return <blockquote key={index}>{lines(block.lines)}</blockquote>;
           case 'image':
-            return <ArticleImage key={index} name={block.name} caption={block.caption} />;
+            // Ключ с именем: при переходе к другой статье снимок на том же месте начинает с чистого листа.
+            return (
+              <ArticleImage
+                key={`${String(index)}:${block.name}`}
+                name={block.name}
+                caption={block.caption}
+              />
+            );
           case 'ul':
             return (
               <ul key={index}>

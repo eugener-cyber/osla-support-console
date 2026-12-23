@@ -124,6 +124,17 @@ describe('снимки в статье (#263)', () => {
     expect(screen.getByText('Снимок недоступен')).toBeInTheDocument();
   });
 
+  it('другой снимок на том же месте не наследует ошибку загрузки', () => {
+    const { rerender } = render(<ArticleBody text="![Окно](img/a.png)" />);
+    fireEvent.error(screen.getByRole('img', { name: 'Окно' }));
+    expect(screen.getByText('Снимок недоступен')).toBeInTheDocument();
+    rerender(<ArticleBody text="![Окно](img/b.png)" />);
+    expect(screen.getByRole('img', { name: 'Окно' })).toHaveAttribute(
+      'src',
+      '/api/v1/kb/images/b.png',
+    );
+  });
+
   it('снимок между шагами: второй список продолжает счёт', () => {
     const body = renderBody('1. Открыть\n![](img/a.png)\n2. Войти\n3. Готово');
     const lists = body.querySelectorAll('ol');
