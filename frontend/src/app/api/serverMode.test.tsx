@@ -358,6 +358,8 @@ describe('консоль на настоящем API', () => {
       type: 'Инструкция',
       module: 'Задачи',
       path: 'Задачи',
+      category: '',
+      tags: [],
       flagged: false,
     };
     serve({

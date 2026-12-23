@@ -2,13 +2,14 @@ import { Link, useParams } from 'react-router';
 
 import { useGetKbArticleQuery } from '../../app/api/consoleApi';
 import { ArticleBody } from '../../entities/kb/ArticleBody';
-import { KB_ID } from '../../entities/kb/model';
+import { KB_ID, kbCaption } from '../../entities/kb/model';
 import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 import styles from './KbPage.module.scss';
 
 /**
  * Статья (#188). Тело выводится как есть: «Где в системе», роли и «Как спрашивают» уже в нём,
- * поэтому из полей они не повторяются. Номер не по шаблону — без запроса.
+ * поэтому из полей они не повторяются. Номер не по шаблону — без запроса. Пустые поля статьи
+ * справочного центра (тип, модуль, путь) не выводятся (#255).
  */
 export function KbArticlePage() {
   const { articleId = '' } = useParams();
@@ -46,9 +47,8 @@ export function KbArticlePage() {
         <Link to="/kb">← База знаний</Link>
       </p>
       <h1>{data.title}</h1>
-      <p className={styles.sub}>
-        {data.id} · {data.type} · {data.module}
-      </p>
+      <p className={styles.sub}>{[kbCaption(data), data.module].filter(Boolean).join(' · ')}</p>
+      {data.tags.length > 0 && <p className={styles.sub}>Теги: {data.tags.join(', ')}</p>}
       {data.reviewFlags.length > 0 && (
         <section className={styles.flags} aria-label="На доработке">
           <strong>На доработке</strong>

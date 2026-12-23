@@ -8,6 +8,8 @@ const ARTICLES: KbArticle[] = [
     type: 'Инструкция',
     module: 'Производство',
     path: 'Производство › Журнал работ',
+    category: '',
+    tags: [],
     flagged: false,
     roles: ['Прораб'],
     keywords: ['журнал работ'],
@@ -33,6 +35,8 @@ const ARTICLES: KbArticle[] = [
     type: 'Обзор раздела',
     module: 'Управление',
     path: 'Управление › Сметы',
+    category: '',
+    tags: [],
     flagged: true,
     roles: ['Сметчик'],
     keywords: ['смета'],
@@ -47,6 +51,8 @@ const ARTICLES: KbArticle[] = [
     type: 'Инструкция',
     module: 'Управление',
     path: 'Управление › Диск',
+    category: '',
+    tags: [],
     flagged: false,
     roles: ['Прораб'],
     keywords: ['загрузка файлов'],
@@ -55,14 +61,40 @@ const ARTICLES: KbArticle[] = [
     body: '# Как загрузить файл на Диск\n\n1. Откройте Диск\n2. Нажмите **«Загрузить»**',
     related: [],
   },
+  {
+    // Статья справочного центра (#255): UUID, категория и теги; полей пакета нет.
+    id: '3f1c2b9e-6a4d-4c8e-9b7a-2d5e8f0a1c34',
+    title: 'Как пригласить сотрудника',
+    type: '',
+    module: '',
+    path: '',
+    category: 'Компания и сотрудники',
+    tags: ['приглашение', 'сотрудники'],
+    flagged: false,
+    roles: [],
+    keywords: [],
+    questions: [],
+    reviewFlags: [],
+    body: '1. Откройте «Сотрудники»\n2. Нажмите **«Пригласить»**',
+    related: [{ id: 'OSLA-KB-003', title: 'Как загрузить файл на Диск' }],
+  },
 ];
 
 function normalize(text: string): string {
   return text.toLowerCase().replaceAll('ё', 'е');
 }
 
-function listItem({ id, title, type, module, path, flagged }: KbArticle): KbListItem {
-  return { id, title, type, module, path, flagged };
+function listItem({
+  id,
+  title,
+  type,
+  module,
+  path,
+  category,
+  tags,
+  flagged,
+}: KbArticle): KbListItem {
+  return { id, title, type, module, path, category, tags, flagged };
 }
 
 export function getKbArticles(params: KbQuery): KbListItem[] {
@@ -70,9 +102,16 @@ export function getKbArticles(params: KbQuery): KbListItem[] {
   return ARTICLES.filter(
     (item) =>
       (params.module === undefined || item.module === params.module) &&
-      normalize([item.title, item.path, ...item.keywords, ...item.questions].join(' ')).includes(
-        query,
-      ),
+      normalize(
+        [
+          item.title,
+          item.path,
+          item.category,
+          ...item.tags,
+          ...item.keywords,
+          ...item.questions,
+        ].join(' '),
+      ).includes(query),
   ).map(listItem);
 }
 
@@ -140,7 +179,9 @@ function score(article: KbArticle, wanted: Set<string>): number {
     [article.title, 3],
     [article.keywords.join(' '), 2],
     [article.questions.join(' '), 2],
+    [article.tags.join(' '), 2],
     [article.path, 1],
+    [article.category, 1],
   ];
   for (const [text, weight] of fields) {
     for (const found of stems(text)) {
