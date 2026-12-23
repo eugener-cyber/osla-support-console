@@ -133,3 +133,12 @@ def test_existing_articles_are_packages_and_numbers_stay_unique() -> None:
     guide(GUIDE_A, "Первая")
     guide(GUIDE_B, "Вторая")  # у статей HELP номера нет: пустые номера не конфликтуют
     assert list(visible_articles().values_list("id", flat=True)) == ["OSLA-KB-001"]
+
+
+@override_settings(KB_SOURCE="help")
+def test_equal_suggestion_weight_goes_in_help_order() -> None:
+    # У статей HELP номера нет: при равном весе — порядок категорий, затем заголовок.
+    guide(GUIDE_C, "Подпись: шаг два", category="Б", category_order=2)
+    guide(GUIDE_B, "Подпись: шаг один", category="Б", category_order=2)
+    guide(GUIDE_A, "Подпись: начало", category="А", category_order=1)
+    assert [a.id for a in suggest("подпись")] == [GUIDE_A, GUIDE_C, GUIDE_B]
