@@ -338,7 +338,9 @@ export function getTicketQueue(query: TicketQueueQuery): TicketQueuePage {
       (query.section === undefined ||
         (query.section === 'none'
           ? ticket.section === null
-          : ticket.section?.code === query.section)),
+          : ticket.section?.code === query.section)) &&
+      (query.created === undefined ||
+        Date.parse(ticket.createdAt) > Date.now() - Number(query.created) * 86_400_000),
   );
   const open = scoped.filter((ticket) => !FINAL_STATUSES.has(ticket.status));
   const counts = Object.fromEntries(

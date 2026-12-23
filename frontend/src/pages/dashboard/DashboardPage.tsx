@@ -79,13 +79,19 @@ function QualitySection({ quality }: { quality: Quality }) {
         <ol aria-label="Частые разделы">
           {quality.sections.map((row) => (
             <li key={row.code}>
-              <Link to={`/tickets?section=${encodeURIComponent(row.code)}`}>{row.name}</Link>:{' '}
-              {row.count}
+              <Link to={`/tickets?section=${encodeURIComponent(row.code)}&created=30`}>
+                {row.name}
+              </Link>
+              : {row.count}
             </li>
           ))}
         </ol>
       )}
-      {quality.noSection > 0 && <p className={styles.sub}>Без раздела: {quality.noSection}</p>}
+      {quality.noSection > 0 && (
+        <p className={styles.sub}>
+          <Link to="/tickets?section=none&created=30">Без раздела</Link>: {quality.noSection}
+        </p>
+      )}
     </section>
   );
 }
