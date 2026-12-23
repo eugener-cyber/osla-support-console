@@ -32,5 +32,6 @@ class Command(BaseCommand):
                 "Пакет не загружен: база знаний берётся из справочного центра (KB_SOURCE=help)"
             ) from None
         self.stdout.write(
-            f"Добавлено {result.added}, обновлено {result.updated}, всего статей {result.total}"
+            f"Добавлено {result.added}, обновлено {result.updated}, всего статей {result.total}, "
+            f"снимков {result.images}"
         )

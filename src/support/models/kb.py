@@ -59,3 +59,21 @@ class KbArticle(models.Model):
             ),
         ]
         indexes = [models.Index(fields=["source", "removed_at"], name="kbarticle_visible")]
+
+
+class KbImage(models.Model):
+    """Снимок экрана из пакета статей (#263). Хранится в базе: объём — единицы мегабайт.
+
+    Имя — путь в пакете, ``img/<имя>``. Снимки, которых нет в новом пакете, не удаляются.
+    """
+
+    name = models.CharField("Имя в пакете", max_length=100, primary_key=True)
+    content = models.BinaryField("Содержимое")
+    content_type = models.CharField("Тип", max_length=20)
+    size = models.PositiveIntegerField("Размер, байт")
+    sha256 = models.CharField("SHA-256 содержимого", max_length=64)
+    imported_at = models.DateTimeField("Загружен")
+
+    class Meta:
+        verbose_name = "Снимок базы знаний"
+        verbose_name_plural = "Снимки базы знаний"

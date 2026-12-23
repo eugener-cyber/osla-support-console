@@ -65,7 +65,7 @@ from support.api.incidents import (
     IncidentUpdatesView,
     IncidentView,
 )
-from support.api.kb import KbArticleView, KbListView
+from support.api.kb import KbArticleView, KbImageView, KbListView
 from support.api.modules import ModuleListView, ModuleView
 from support.api.portfolio import CompanyCardView, CompanyOptionsView, PortfolioView
 from support.api.problems import ProblemNotifyView, ProblemsView, ProblemView
@@ -127,6 +127,7 @@ urlpatterns = [
     path("portfolio/", PortfolioView.as_view(), name="portfolio"),
     path("companies/", CompanyOptionsView.as_view(), name="company-options"),
     path("kb/", KbListView.as_view(), name="kb-list"),
+    path("kb/images/<str:name>", KbImageView.as_view(), name="kb-image"),
     path("kb/<str:article_id>/", KbArticleView.as_view(), name="kb-article"),
     path("modules/", ModuleListView.as_view(), name="modules"),
     path("deals/", DealListView.as_view(), name="deals"),

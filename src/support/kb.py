@@ -1,7 +1,8 @@
 """Пакет статей базы знаний: разбор zip и загрузка (ADR-0017).
 
-Пакет — zip с файлами ``OSLA-KB-NNN.md`` в корне. Файл — заголовок между строками ``---``
-из строк ``ключ: значение`` (значение — JSON, ``id`` — как есть) и тело в узком Markdown.
+Пакет — zip с файлами ``OSLA-KB-NNN.md`` в корне и снимками ``img/<имя>`` (#263). Файл —
+заголовок между строками ``---`` из строк ``ключ: значение`` (значение — JSON, ``id`` — как
+есть) и тело в узком Markdown.
 Сначала разбирается весь пакет, потом одна транзакция: ошибка в любом файле — ничего не
 загружается.
 """
@@ -22,7 +23,16 @@ from django.conf import settings
 from django.db import models, transaction
 
 from support.audit import SYSTEM, acting_as, record
-from support.models import AuditAction, KbArticle, KbSource
+from support.kb_images import (
+    IMAGE_MAX,
+    IMAGE_NAME,
+    IMAGES_MAX,
+    ImageError,
+    PackImage,
+    image_refs,
+    read_image,
+)
+from support.models import AuditAction, KbArticle, KbImage, KbSource
 
 ARCHIVE_MAX: Final = 20 * 1024 * 1024
 FILES_MAX: Final = 1000
@@ -79,6 +89,15 @@ class ImportResult:
     added: int
     updated: int
     total: int
+    images: int = 0
+
+
+@dataclass(frozen=True)
+class Pack:
+    """Разобранный пакет: статьи и снимки, на которые они ссылаются."""
+
+    articles: list[dict[str, Any]]
+    images: list[PackImage]
 
 
 def normalize(text: str) -> str:
@@ -146,8 +165,8 @@ def _json(name: str, raw: dict[str, str], key: str) -> Any:
         raise KbError(name, f"{key}: значение не JSON") from None
 
 
-def read_pack(data: bytes) -> list[dict[str, Any]]:
-    """Все статьи пакета или ``KbError``. Объёмы считаются по прочитанным байтам."""
+def read_pack(data: bytes) -> Pack:
+    """Статьи и снимки пакета или ``KbError``. Объёмы считаются по прочитанным байтам."""
     if len(data) > ARCHIVE_MAX:
         raise KbError("архив", f"больше {ARCHIVE_MAX // (1024 * 1024)} МБ")
     try:
@@ -161,10 +180,16 @@ def read_pack(data: bytes) -> list[dict[str, Any]]:
     numbers: dict[int, str] = {}
     total = 0
     articles = []
+    images: dict[str, PackImage] = {}
     for info in infos:
         name = info.filename
-        if NAME.fullmatch(name) is None:
-            raise KbError(name, "лишняя запись: только файлы OSLA-KB-NNN.md в корне")
+        if name == "img/" and info.file_size == 0:
+            continue  # запись-каталог, которую добавляют архиваторы
+        is_image = IMAGE_NAME.fullmatch(name) is not None
+        if not is_image and NAME.fullmatch(name) is None:
+            raise KbError(
+                name, "лишняя запись: только файлы OSLA-KB-NNN.md в корне и снимки img/<имя>"
+            )
         if name in seen:
             raise KbError(name, "повтор имени в архиве")
         seen.add(name)
@@ -172,16 +197,25 @@ def read_pack(data: bytes) -> list[dict[str, Any]]:
             raise KbError(name, "ссылка вместо файла")
         if info.flag_bits & 0x1:
             raise KbError(name, "зашифрованная запись")
+        limit = IMAGE_MAX if is_image else FILE_MAX
         try:
             with archive.open(info) as stream:
-                content = stream.read(FILE_MAX + 1)
+                content = stream.read(limit + 1)
         except (zipfile.BadZipFile, zlib.error, EOFError):
             raise KbError(name, "запись повреждена") from None
-        if len(content) > FILE_MAX:
-            raise KbError(name, f"файл больше {FILE_MAX // 1024} КБ")
+        if len(content) > limit:
+            raise KbError(name, f"файл больше {limit // 1024} КБ")
         total += len(content)
         if total > UNPACKED_MAX:
             raise KbError("архив", f"распакованный больше {UNPACKED_MAX // (1024 * 1024)} МБ")
+        if is_image:
+            if len(images) >= IMAGES_MAX:
+                raise KbError("архив", f"больше {IMAGES_MAX} снимков")
+            try:
+                images[name] = read_image(name, content)
+            except ImageError as error:
+                raise KbError(name, str(error)) from None
+            continue
         try:
             text = content.decode("utf-8")
         except UnicodeDecodeError:
@@ -195,7 +229,21 @@ def read_pack(data: bytes) -> list[dict[str, Any]]:
         articles.append(article)
     if not articles:
         raise KbError("архив", "нет статей")
-    return articles
+    _check_refs(articles, images)
+    return Pack(articles=articles, images=list(images.values()))
+
+
+def _check_refs(articles: list[dict[str, Any]], images: dict[str, PackImage]) -> None:
+    """Пакет полный: каждый упомянутый снимок в нём есть, и каждый снимок упомянут."""
+    used: set[str] = set()
+    for article in articles:
+        for ref in image_refs(article["body"]):
+            if ref not in images:
+                raise KbError(f"{article['id']}.md", f"нет снимка {ref} в пакете")
+            used.add(ref)
+    for name in images:
+        if name not in used:
+            raise KbError(name, "снимок не упомянут ни в одной статье")
 
 
 def import_pack(data: bytes, now: datetime) -> ImportResult:
@@ -205,7 +253,8 @@ def import_pack(data: bytes, now: datetime) -> ImportResult:
     """
     if settings.KB_SOURCE == KbSource.HELP:
         raise PackagesDisabled
-    articles = read_pack(data)
+    pack = read_pack(data)
+    articles = pack.articles
     added = updated = 0
     with transaction.atomic(), acting_as(SYSTEM):
         # Номер уже занят статьёй с другим id (OSLA-KB-001 против OSLA-KB-0001) — ошибка пакета
@@ -224,9 +273,21 @@ def import_pack(data: bytes, now: datetime) -> ImportResult:
             )
             added += created
             updated += not created
+        for image in pack.images:
+            KbImage.objects.update_or_create(
+                name=image.name,
+                defaults={
+                    "content": image.content,
+                    "content_type": image.content_type,
+                    "size": len(image.content),
+                    "sha256": image.sha256,
+                    "imported_at": now,
+                },
+            )
         total = KbArticle.objects.count()
+        images = len(pack.images)
         record(
             AuditAction.KB_IMPORTED,
-            details={"added": added, "updated": updated, "total": total},
+            details={"added": added, "updated": updated, "total": total, "images": images},
         )
-    return ImportResult(added=added, updated=updated, total=total)
+    return ImportResult(added=added, updated=updated, total=total, images=images)
