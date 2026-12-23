@@ -96,7 +96,7 @@ def test_failed_page_hides_nothing_and_writes_no_journal(
     help_.on_request = lambda r: (
         httpx.Response(503) if r.url.params.get("offset") == "1" else None
     )
-    with pytest.raises(CommandError, match="не скрыты"):
+    with pytest.raises(CommandError, match="прервана"):
         sync()
     assert KbArticle.objects.get(id=orphan).removed_at is None
     assert KbArticle.objects.filter(removed_at__isnull=True).count() == 2  # первая успела
@@ -118,7 +118,7 @@ def test_malformed_list_is_contract_error(help_: FakeHelp, page: dict[str, Any])
     help_.on_request = lambda r: (
         httpx.Response(200, json=page) if r.url.path.endswith("/guide/") else None
     )
-    with pytest.raises(CommandError, match="не скрыты"):
+    with pytest.raises(CommandError, match="прервана"):
         sync()
     assert KbArticle.objects.get(id=orphan).removed_at is None
 
@@ -157,3 +157,21 @@ def test_without_help_host_sync_refuses(help_: FakeHelp) -> None:
     with override_settings(ASU_S_HELP_HOST=""), pytest.raises(CommandError, match="не задан"):
         sync()
     assert help_.requests == []
+
+
+def test_failed_guide_is_named_in_the_error(help_: FakeHelp) -> None:
+    guide_id = help_.add(guide(title=""))
+    with pytest.raises(CommandError, match=f"статья {guide_id}: guide.title"):
+        sync()
+    help_.guides[guide_id]["title"] = "Есть"
+    help_.fail = 503
+    with pytest.raises(CommandError, match="503"):
+        sync()
+
+
+def test_failed_guide_during_missing_step_is_named(help_: FakeHelp) -> None:
+    orphan = stored(help_)
+    del help_.guides[orphan]
+    help_.on_request = lambda r: None if r.url.path.endswith("/guide/") else httpx.Response(503)
+    with pytest.raises(CommandError, match=f"статья {orphan}"):
+        sync()
