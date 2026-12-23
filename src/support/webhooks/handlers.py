@@ -17,6 +17,8 @@ from django.utils import timezone
 
 from support.core.gateway import CoreGateway
 from support.core.sync import CoreModel, refresh, refresh_company
+from support.help.gateway import HelpGateway
+from support.help.sync import refresh_guide, require_configured
 from support.models import ProcessedEvent
 from support.product_events.store import PRODUCT_TYPES, store_event
 from support.services.events import EntityChanged, EventType, EventValidationError, parse_event
@@ -29,6 +31,10 @@ CORE_TIMEOUT_SECONDS = 10
 
 def _gateway() -> CoreGateway:
     return CoreGateway(timeout=CORE_TIMEOUT_SECONDS)
+
+
+def _help_gateway() -> HelpGateway:
+    return HelpGateway(timeout=CORE_TIMEOUT_SECONDS)
 
 
 @register_webhook_event_handler(EventType.ENTITY_CHANGED.value)
@@ -98,3 +104,41 @@ class ProductEventHandler(AbstractWebhookEventHandler):  # type: ignore[misc]
         except EventValidationError as error:
             logger.warning("Событие %s отклонено: %s", self.type_name, error)
             raise
+
+
+HELP_GUIDE_CHANGED = "HELP_GUIDE_CHANGED"
+_HELP_KEYS = frozenset({"event_id", "guide_id"})
+
+
+def _uuid(data: dict[str, Any], name: str) -> UUID:
+    value = data[name]
+    if not isinstance(value, str):
+        raise WebhookPayloadError(f"data.{name}: ожидался UUID")
+    try:
+        return UUID(value)
+    except ValueError:
+        raise WebhookPayloadError(f"data.{name}: ожидался UUID") from None
+
+
+@register_webhook_event_handler(HELP_GUIDE_CHANGED)
+class HelpGuideChangedHandler(AbstractWebhookEventHandler):  # type: ignore[misc]
+    """Статья справочного центра изменилась (#255): перечитать её из HELP.
+
+    Тело — ровно ``{event_id, guide_id}``: ``guide_id`` идёт в путь запроса с токеном ASU,
+    поэтому лишнее или не-UUID — ошибка до запроса. Повтор ``event_id`` пропускается. Без адреса
+    HELP — ошибка без записи ``ProcessedEvent``: событие ждёт ``webhook_retry``.
+    """
+
+    data: dict[str, Any]
+
+    def handle(self) -> None:
+        if not isinstance(self.data, dict) or set(self.data) != _HELP_KEYS:
+            raise WebhookPayloadError("data: ожидались ровно event_id и guide_id")
+        event_id, guide_id = _uuid(self.data, "event_id"), _uuid(self.data, "guide_id")
+        require_configured()
+        with transaction.atomic():
+            _, first = ProcessedEvent.objects.get_or_create(
+                event_id=event_id, defaults={"type": HELP_GUIDE_CHANGED}
+            )
+            if first:
+                refresh_guide(guide_id, gateway=_help_gateway())
