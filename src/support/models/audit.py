@@ -63,6 +63,8 @@ class AuditAction(models.TextChoices):
     SECTION_CHANGED = "section_changed", "Справочник разделов продукта"
     PROBLEM_CHANGED = "problem_changed", "Проблема продукта"
     PROBLEM_VIEWED = "problem_viewed", "Просмотр проблемы продукта"
+    INCIDENT_CHANGED = "incident_changed", "Инцидент SEV"
+    INCIDENT_VIEWED = "incident_viewed", "Просмотр инцидента SEV"
 
 
 class AuditBypassError(RuntimeError):

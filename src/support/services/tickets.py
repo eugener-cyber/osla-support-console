@@ -274,3 +274,40 @@ def check_problem_transition(current: ProblemStatus, target: ProblemStatus) -> N
 def problem_note(number: int) -> str:
     """Заметка «кого ждём» при привязке обращения к проблеме."""
     return f"Проблема P-{number}"
+
+
+class IncidentStatus(StrEnum):
+    """Статус инцидента SEV (#249, ADR-0021). ``resolved`` и ``cancelled`` — итоговые."""
+
+    INVESTIGATING = "investigating"
+    IDENTIFIED = "identified"
+    MONITORING = "monitoring"
+    RESOLVED = "resolved"
+    CANCELLED = "cancelled"
+
+
+# Итоговые статусы ставят только «Закрыть» (из ``monitoring``) и «Отменить»; правкой — нет.
+INCIDENT_ENDED: Final = frozenset({IncidentStatus.RESOLVED, IncidentStatus.CANCELLED})
+
+# Положительный список переходов правкой; ``monitoring → identified`` — сбой вернулся.
+INCIDENT_TARGETS: Final[dict[IncidentStatus, frozenset[IncidentStatus]]] = {
+    IncidentStatus.INVESTIGATING: frozenset({IncidentStatus.IDENTIFIED, IncidentStatus.MONITORING}),
+    IncidentStatus.IDENTIFIED: frozenset({IncidentStatus.MONITORING}),
+    IncidentStatus.MONITORING: frozenset({IncidentStatus.IDENTIFIED}),
+    IncidentStatus.RESOLVED: frozenset(),
+    IncidentStatus.CANCELLED: frozenset(),
+}
+
+# Классы SEV: 1 — массовая недоступность или потеря данных, 4 — локальный некритичный дефект.
+SEVERITIES: Final = (1, 2, 3, 4)
+
+
+def check_incident_transition(current: IncidentStatus, target: IncidentStatus) -> None:
+    """Проверить переход инцидента правкой по положительному списку."""
+    if target not in INCIDENT_TARGETS[current]:
+        raise TicketRuleError(f"Нельзя перевести инцидент из «{current}» в «{target}»")
+
+
+def incident_note(number: int) -> str:
+    """Заметка «кого ждём» при привязке обращения к инциденту."""
+    return f"Инцидент INC-{number}"

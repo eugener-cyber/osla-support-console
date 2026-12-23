@@ -23,6 +23,7 @@ from support.models import (
     ClientCompany,
     ClientUser,
     CompanyAssignment,
+    Incident,
     Problem,
     ProductSection,
     StaffMember,
@@ -40,6 +41,7 @@ from support.services.business_time import (
 )
 from support.services.tickets import (
     FINAL_STATUSES,
+    INCIDENT_ENDED,
     LINKABLE_STATUSES,
     ProblemStatus,
     TicketRuleError,
@@ -50,6 +52,7 @@ from support.services.tickets import (
     check_rating,
     due_after_type_change,
     first_response_due,
+    incident_note,
     operator_reply_status,
     problem_note,
     user_reply_outcome,
@@ -299,6 +302,8 @@ def link_problem(ticket_id: UUID, problem_id: UUID, staff: StaffMember) -> bool:
             return False
         if ticket.problem_id is not None:
             raise TicketRuleError("Обращение уже относится к другой проблеме: сначала отвяжите")
+        if ticket.incident_id is not None:
+            raise TicketRuleError("Обращение привязано к инциденту: сначала отвяжите")
         if problem.status == ProblemStatus.CLOSED:
             raise TicketRuleError("Проблема закрыта: привязать нельзя")
         current = TicketStatus(ticket.status)
@@ -338,6 +343,62 @@ def unlink_problem(ticket_id: UUID, staff: StaffMember) -> int | None:
         ticket.problem = None
         ticket.save(update_fields=["problem", "status", "updated_at"])
         return problem.number
+
+
+def link_incident(ticket_id: UUID, incident_id: UUID, staff: StaffMember) -> bool:
+    """Привязать обращение к инциденту SEV (#249); ``False`` — уже привязано к нему же.
+
+    Обращение переходит в «Ждём специалиста» с заметкой «Инцидент INC-N». Обращение с
+    проблемой не привязывается: либо инцидент, либо проблема (ADR-0021).
+    """
+    with transaction.atomic():
+        ticket = _locked(ticket_id)
+        incident = Incident.objects.select_for_update().get(id=incident_id)
+        if ticket.incident_id == incident.id:
+            return False
+        if ticket.incident_id is not None:
+            raise TicketRuleError("Обращение уже относится к другому инциденту: сначала отвяжите")
+        if ticket.problem_id is not None:
+            raise TicketRuleError("Обращение привязано к проблеме: сначала отвяжите")
+        if incident.status in INCIDENT_ENDED:
+            raise TicketRuleError("Инцидент завершён: привязать нельзя")
+        current = TicketStatus(ticket.status)
+        if current not in LINKABLE_STATUSES:
+            raise TicketRuleError("Решённое или закрытое обращение к инциденту не привязывается")
+        _event(ticket, TicketEvent.Kind.INCIDENT, "", f"INC-{incident.number}", staff)
+        target = TicketStatus.WAITING_STAFF
+        _event(
+            ticket, TicketEvent.Kind.STATUS, current.value, target.value, staff,
+            incident_note(incident.number),
+        )  # fmt: skip
+        ticket.incident = incident
+        ticket.status = target.value
+        ticket.save(update_fields=["incident", "status", "updated_at"])
+        return True
+
+
+def unlink_incident(ticket_id: UUID, staff: StaffMember) -> int | None:
+    """Отвязать обращение от инцидента; вернуть номер инцидента под блокировкой обращения или
+    ``None``, если обращение ни к чему не привязано.
+
+    От завершённого инцидента тоже можно: потом обращение привязывают к проблеме. В работу
+    обращение возвращается, только если всё ещё ждёт специалиста.
+    """
+    with transaction.atomic():
+        ticket = _locked(ticket_id)
+        incident = ticket.incident
+        if incident is None:
+            return None
+        _event(ticket, TicketEvent.Kind.INCIDENT, f"INC-{incident.number}", "", staff)
+        if ticket.status == TicketStatus.WAITING_STAFF:
+            _event(
+                ticket, TicketEvent.Kind.STATUS, ticket.status, TicketStatus.IN_PROGRESS.value,
+                staff,
+            )  # fmt: skip
+            ticket.status = TicketStatus.IN_PROGRESS.value
+        ticket.incident = None
+        ticket.save(update_fields=["incident", "status", "updated_at"])
+        return incident.number
 
 
 @dataclass(frozen=True, slots=True)
