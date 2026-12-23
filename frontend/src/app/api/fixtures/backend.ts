@@ -114,6 +114,17 @@ export {
   updateProblem,
 } from './problems';
 export {
+  cancelIncident,
+  createIncident,
+  getActiveIncidents,
+  getIncident,
+  getIncidents,
+  postIncidentUpdate,
+  resolveIncident,
+  setTicketIncident,
+  updateIncident,
+} from './incidents';
+export {
   closeEscalation,
   extendEscalation,
   getCompanyEscalations,
