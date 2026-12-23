@@ -24,11 +24,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support import problems, tickets
+from support.api.delivery import journal_delivery
 from support.api.permissions import IsProblemStaff
 from support.api.tickets import MAX_TEXT, SectionRefSerializer
 from support.audit import acting_as, record
 from support.models import AuditAction, Problem, Ticket
-from support.notifications.tasks import Kind, notify_after_commit
 from support.scope import filter_by_scope, scope_for
 from support.services.tickets import ProblemStatus, TicketRuleError, TicketStatus
 
@@ -283,29 +283,7 @@ class ProblemNotifyView(APIView):
                 notice = tickets.notify_problem(
                     problem_id, request.user, body.validated_data["text"]  # type: ignore[arg-type]
                 )
-                companies = dict(
-                    Ticket.objects.filter(
-                        id__in=[m.ticket_id for m in notice.messages]
-                    ).values_list("id", "company_id")
-                )
-                for message in notice.messages:
-                    notify_after_commit(Kind.REPLY, message.id)
-                    # Как при штатном ответе и смене статуса: журнал компании видит рассылку.
-                    company_id = companies[message.ticket_id]
-                    record(
-                        AuditAction.TICKET_REPLIED,
-                        company_id=company_id,
-                        object_type="support.ticket",
-                        object_id=str(message.ticket_id),
-                        details={"message": str(message.id)},
-                    )
-                    record(
-                        AuditAction.TICKET_CHANGED,
-                        company_id=company_id,
-                        object_type="support.ticket",
-                        object_id=str(message.ticket_id),
-                        details={"status": "resolved", "closeReason": tickets.FIXED_REASON},
-                    )
+                journal_delivery(notice.messages, resolved=True)
                 # Сводная запись проблемы: числа, без текста ответа и компаний.
                 record(
                     AuditAction.PROBLEM_CHANGED,

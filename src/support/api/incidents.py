@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from asu_s_sdk.utils.rest_framework.auth.authentication import AsuJWTAuthentication
 from django.db import transaction
 from django.db.models import Count, QuerySet
 from django.shortcuts import get_object_or_404
@@ -25,9 +26,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support import incidents
-from support.api.permissions import IsIncidentManager, IsProblemStaff
+from support.api.delivery import journal_delivery
+from support.api.permissions import IsClientMember, IsIncidentManager, IsProblemStaff
 from support.api.problems import HINT, LinkedTicketSerializer
-from support.api.tickets import ProblemRefSerializer, SectionRefSerializer
+from support.api.tickets import MAX_TEXT, ProblemRefSerializer, SectionRefSerializer
 from support.audit import acting_as, record
 from support.models import AuditAction, Incident, Ticket
 from support.scope import filter_by_scope, scope_for
@@ -127,6 +129,35 @@ class ActiveIncidentSerializer(serializers.Serializer[Incident]):
     number = serializers.IntegerField()
     severity = serializers.IntegerField()
     title = serializers.CharField()
+
+
+class IncidentMessageSerializer(serializers.Serializer[Any]):
+    message = serializers.CharField(
+        max_length=MAX_TEXT,
+        help_text="Ответ, который получат все открытые привязанные обращения; уходит и в ленту",
+    )
+
+
+class ResolveSerializer(IncidentMessageSerializer):
+    verified = serializers.BooleanField(help_text="Восстановление проверено — обязательно true")
+
+    def validate_verified(self, value: bool) -> bool:
+        if not value:
+            raise ValidationError("Закрыть можно, только проверив восстановление")
+        return value
+
+
+class ClientIncidentSerializer(serializers.Serializer[Incident]):
+    """Плашка в продукте: только то, что видят пользователи всех компаний."""
+
+    number = serializers.IntegerField()
+    severity = serializers.IntegerField()
+    section = SectionRefSerializer(
+        allow_null=True, help_text="Код из справочника консоли; пусто — общий сбой"
+    )
+    notice = serializers.CharField()
+    startedAt = serializers.DateTimeField(source="created_at")
+    updatedAt = serializers.DateTimeField(source="updated_at")
 
 
 class CancelSerializer(serializers.Serializer[Any]):
@@ -310,3 +341,89 @@ class IncidentCancelView(APIView):
         except TicketRuleError as error:
             raise _rule(error) from None
         return show(request, incident_id, viewed=False)
+
+
+def _deliver(request: Request, incident_id: UUID, resolve: bool) -> Response:
+    get_object_or_404(Incident, id=incident_id)
+    body = (ResolveSerializer if resolve else IncidentMessageSerializer)(data=request.data)
+    body.is_valid(raise_exception=True)
+    action = incidents.resolve_incident if resolve else incidents.post_update
+    try:
+        with transaction.atomic(), acting_as(request.user):
+            notice = action(
+                incident_id, request.user, body.validated_data["message"]  # type: ignore[arg-type]
+            )
+            journal_delivery(notice.messages, resolved=resolve)
+            # Сводная запись инцидента: числа, без текста и компаний.
+            record(
+                AuditAction.INCIDENT_CHANGED,
+                object_type="support.incident",
+                object_id=str(incident_id),
+                details={
+                    "op": "resolved" if resolve else "update",
+                    "sent": len(notice.messages),
+                    "skipped": notice.skipped,
+                },
+            )
+    except TicketRuleError as error:
+        raise _rule(error) from None
+    return show(request, incident_id, viewed=False)
+
+
+class IncidentUpdatesView(APIView):
+    """POST /api/v1/incidents/{id}/updates/ — ход работ во все открытые обращения.
+
+    Руководитель и L3; L3 пишет и в обращения компаний вне своей видимости, а видит их только
+    числами (решение владельца 23.12.2026, ADR-0021).
+    """
+
+    permission_classes = [IsIncidentManager]
+    parser_classes = [JSONParser]
+
+    @extend_schema(
+        operation_id="incidents_updates",
+        summary="Сообщить о ходе работ: ответ во все открытые привязанные обращения",
+        tags=["incidents"],
+        request=IncidentMessageSerializer,
+        responses=IncidentSerializer,
+    )
+    def post(self, request: Request, incident_id: UUID) -> Response:
+        return _deliver(request, incident_id, resolve=False)
+
+
+class IncidentResolveView(APIView):
+    """POST /api/v1/incidents/{id}/resolve/ — итог и закрытие: обращения переходят в «Решено»."""
+
+    permission_classes = [IsIncidentManager]
+    parser_classes = [JSONParser]
+
+    @extend_schema(
+        operation_id="incidents_resolve",
+        summary="Закрыть инцидент: итог во все открытые обращения и «Решено»",
+        tags=["incidents"],
+        request=ResolveSerializer,
+        responses=IncidentSerializer,
+    )
+    def post(self, request: Request, incident_id: UUID) -> Response:
+        return _deliver(request, incident_id, resolve=True)
+
+
+class ClientActiveIncidentsView(APIView):
+    """GET /api/v1/client/incidents/active/ — плашка «есть сбой, мы исправляем» в продукте.
+
+    Видна пользователям всех компаний; внутренние тексты, лента и обращения в ответ не входят.
+    В журнал не пишет: данных клиентов в ответе нет, а опрашивают все пользователи.
+    """
+
+    authentication_classes = [AsuJWTAuthentication]
+    permission_classes = [IsClientMember]
+
+    @extend_schema(
+        operation_id="client_incidents_active",
+        summary="Активные инциденты для плашки в продукте",
+        tags=["client"],
+        responses=ClientIncidentSerializer(many=True),
+    )
+    def get(self, request: Request) -> Response:
+        rows = _active().select_related("section").order_by("severity", "-number")
+        return Response(ClientIncidentSerializer(rows, many=True).data)  # type: ignore[arg-type]

@@ -92,6 +92,8 @@ def test_handed_over_share_of_created_in_period() -> None:
     plain = ticket(day(3))
     older = ticket(BEFORE, "waiting_staff", status(day(1), "new", "waiting_staff"))
     assert run(waited, linked, plain, older)["handedOver"] == {"count": 2, "total": 3}
+    incident = ticket(day(4), "waiting_staff", Change(day(4, 11), "incident", "", "INC-1"))
+    assert run(waited, linked, plain, incident)["handedOver"] == {"count": 3, "total": 4}
 
 
 def test_reopened_share_of_resolved_in_period() -> None:
