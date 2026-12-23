@@ -1,3 +1,4 @@
+import type { IncidentRef } from '../incident/model';
 import type { Tone } from '../../shared/ui/StatusChip';
 import type { FeedEvent } from '../feed/model';
 
@@ -109,11 +110,11 @@ export interface ProductSection {
 
 /**
  * Событие истории обращения (#224): коды «было/стало»; сотрудник null — клиент или система.
- * У проблемы (#226) значение — номер «P-N».
+ * У проблемы (#226) значение — номер «P-N», у инцидента SEV (#249) — «INC-N».
  */
 export interface TicketEvent {
   at: string;
-  kind: 'status' | 'type' | 'section' | 'problem';
+  kind: 'status' | 'type' | 'section' | 'problem' | 'incident';
   before: string;
   after: string;
   staffName: string | null;
@@ -131,6 +132,8 @@ export interface Ticket extends Omit<TicketQueueItem, 'assigneeId' | 'assigneeNa
   history: TicketEvent[];
   /** Проблема продукта, к которой относится обращение (#226). */
   problem: { id: string; number: number; title: string } | null;
+  /** Инцидент SEV (#249): обращение привязано либо к проблеме, либо к инциденту. */
+  incident: IncidentRef | null;
 }
 
 /** Быстрые отборы очереди (#180): исполнитель я; срок первого ответа прошёл; пришли ночью. */

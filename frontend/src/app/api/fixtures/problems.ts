@@ -40,11 +40,12 @@ function allowed(): void {
 
 const isLead = () => operatorLevel() === 'lead';
 
-/** Сотрудник имитации по роли — тот же, что в `getMe`: у инженера свой id, автором он не будет. */
+/** Сотрудник имитации по роли — тот же, что в `getMe`: у инженера свой id, автором он не будет.
+ * Общий с инцидентами (#249). */
 const STAFF: Record<string, { id: string; name: string }> = {
   L3: { id: 'st3', name: 'Инженер Пётр' },
 };
-const me = () => STAFF[operatorLevel()] ?? { id: CURRENT_OPERATOR_ID, name: STAFF_NAME };
+export const me = () => STAFF[operatorLevel()] ?? { id: CURRENT_OPERATOR_ID, name: STAFF_NAME };
 
 function linked(id: string): Ticket[] {
   return TICKETS.filter((ticket) => ticket.problem?.id === id);
@@ -278,6 +279,9 @@ export function setTicketProblem({
   }
   if (ticket.problem !== null) {
     throw new ValidationError('Обращение уже относится к другой проблеме: сначала отвяжите');
+  }
+  if (ticket.incident !== null) {
+    throw new ValidationError('Обращение привязано к инциденту: сначала отвяжите');
   }
   if (problem.status === 'closed') {
     throw new ValidationError('Проблема закрыта: привязать нельзя');

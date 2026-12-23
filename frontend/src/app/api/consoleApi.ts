@@ -1,4 +1,12 @@
 import type { Escalation, NewEscalation } from '../../entities/escalation/model';
+import type {
+  ActiveIncident,
+  Incident,
+  IncidentChange,
+  IncidentDraft,
+  IncidentListItem,
+  IncidentQuery,
+} from '../../entities/incident/model';
 import type { KbArticle, KbListItem, KbQuery } from '../../entities/kb/model';
 import type {
   NotifyResult,
@@ -216,6 +224,7 @@ export const consoleApi = createApi({
     'DealTasks',
     'Escalations',
     'Problems',
+    'Incidents',
   ],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
@@ -460,6 +469,87 @@ export const consoleApi = createApi({
         ({ id, text }) => ({ url: `problems/${id}/notify/`, method: 'POST', body: { text } }),
       ),
       invalidatesTags: ['Problems', 'TicketQueue', 'Ticket'],
+    }),
+    setTicketIncident: build.mutation<Ticket, { id: string; incident: string | null }>({
+      queryFn: endpoint(
+        (backend, change) => backend.setTicketIncident(change),
+        ({ id, incident }) => ({
+          url: `tickets/${id}/incident/`,
+          method: 'PUT',
+          body: { incident },
+        }),
+      ),
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: 'Ticket', id },
+        'TicketQueue',
+        'Incidents',
+      ],
+    }),
+    getIncidents: build.query<IncidentListItem[], IncidentQuery>({
+      queryFn: endpoint(
+        (backend, query) => backend.getIncidents(query),
+        (query) => ({ url: 'incidents/', params: withoutUndefined(query) }),
+      ),
+      providesTags: ['Incidents'],
+    }),
+    getIncident: build.query<Incident, string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getIncident(id),
+        (id) => `incidents/${id}/`,
+      ),
+      providesTags: ['Incidents'],
+    }),
+    /** Баннер у сотрудников (#249): опрашивается раз в минуту, в журнал не пишет. */
+    getActiveIncidents: build.query<ActiveIncident[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getActiveIncidents(),
+        () => 'incidents/active/',
+      ),
+      providesTags: ['Incidents'],
+    }),
+    createIncident: build.mutation<Incident, IncidentDraft>({
+      queryFn: endpoint(
+        (backend, draft) => backend.createIncident(draft),
+        (draft) => ({ url: 'incidents/', method: 'POST', body: draft }),
+      ),
+      invalidatesTags: ['Incidents'],
+    }),
+    updateIncident: build.mutation<Incident, IncidentChange>({
+      queryFn: endpoint(
+        (backend, change) => backend.updateIncident(change),
+        ({ id, ...change }) => ({
+          url: `incidents/${id}/`,
+          method: 'PATCH',
+          body: withoutUndefined(change),
+        }),
+      ),
+      // Статус и шаблон инцидента видны в карточке обращения.
+      invalidatesTags: ['Incidents', 'Ticket'],
+    }),
+    postIncidentUpdate: build.mutation<Incident, { id: string; message: string }>({
+      queryFn: endpoint(
+        (backend, arg) => backend.postIncidentUpdate(arg),
+        ({ id, message }) => ({
+          url: `incidents/${id}/updates/`,
+          method: 'POST',
+          body: { message },
+        }),
+      ),
+      invalidatesTags: ['Incidents', 'TicketQueue', 'Ticket'],
+    }),
+    resolveIncident: build.mutation<Incident, { id: string; message: string; verified: boolean }>({
+      queryFn: endpoint(
+        (backend, arg) => backend.resolveIncident(arg),
+        ({ id, ...body }) => ({ url: `incidents/${id}/resolve/`, method: 'POST', body }),
+      ),
+      invalidatesTags: ['Incidents', 'TicketQueue', 'Ticket'],
+    }),
+    cancelIncident: build.mutation<Incident, { id: string; reason: string }>({
+      queryFn: endpoint(
+        (backend, arg) => backend.cancelIncident(arg),
+        ({ id, reason }) => ({ url: `incidents/${id}/cancel/`, method: 'POST', body: { reason } }),
+      ),
+      invalidatesTags: ['Incidents', 'Ticket'],
     }),
     getSections: build.query<ProductSection[], undefined>({
       queryFn: endpoint(
@@ -998,6 +1088,15 @@ export const {
   useCreateProblemMutation,
   useUpdateProblemMutation,
   useNotifyProblemMutation,
+  useSetTicketIncidentMutation,
+  useGetIncidentsQuery,
+  useGetIncidentQuery,
+  useGetActiveIncidentsQuery,
+  useCreateIncidentMutation,
+  useUpdateIncidentMutation,
+  usePostIncidentUpdateMutation,
+  useResolveIncidentMutation,
+  useCancelIncidentMutation,
   useCreateSectionMutation,
   useUpdateSectionMutation,
   useCreateStaffMutation,

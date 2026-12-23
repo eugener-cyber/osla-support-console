@@ -57,6 +57,7 @@ const INITIAL: readonly Ticket[] = [
     section: null,
     history: [],
     problem: null,
+    incident: null,
   },
   {
     id: 't3',
@@ -94,6 +95,7 @@ const INITIAL: readonly Ticket[] = [
     section: null,
     history: [],
     problem: null,
+    incident: null,
   },
   {
     id: 't4',
@@ -124,6 +126,7 @@ const INITIAL: readonly Ticket[] = [
     section: null,
     history: [],
     problem: null,
+    incident: null,
   },
   {
     id: 't2',
@@ -158,6 +161,7 @@ const INITIAL: readonly Ticket[] = [
     section: { code: 'disk', name: 'Диск' },
     history: [],
     problem: null,
+    incident: null,
   },
   {
     id: 'tx',
@@ -180,6 +184,7 @@ const INITIAL: readonly Ticket[] = [
     section: null,
     history: [],
     problem: null,
+    incident: null,
   },
 ];
 
