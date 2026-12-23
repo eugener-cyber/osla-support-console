@@ -160,7 +160,7 @@ class KbImageView(APIView):
             raise Http404
         etag = f'"{image.sha256}"'
         matches = parse_etags(request.headers.get("If-None-Match", ""))
-        if etag in matches:
+        if etag in matches or "*" in matches:
             response = HttpResponse(status=304)
         else:
             response = HttpResponse(bytes(image.content), content_type=image.content_type)

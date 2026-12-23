@@ -243,6 +243,11 @@ def test_etag_304_and_change_after_import() -> None:
 
 
 @pytest.mark.usefixtures("loaded")
+def test_star_if_none_match_is_304() -> None:
+    assert client_for(member()).get(URL, HTTP_IF_NONE_MATCH="*").status_code == 304
+
+
+@pytest.mark.usefixtures("loaded")
 def test_304_does_not_read_content() -> None:
     api = client_for(member())
     etag = api.get(URL)["ETag"]
