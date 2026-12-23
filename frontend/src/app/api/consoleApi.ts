@@ -461,7 +461,8 @@ export const consoleApi = createApi({
           body: withoutUndefined(change),
         }),
       ),
-      invalidatesTags: ['Problems'],
+      // Заголовок проблемы виден в карточке инцидента (#249).
+      invalidatesTags: ['Problems', 'Incidents'],
     }),
     notifyProblem: build.mutation<NotifyResult, { id: string; text: string }>({
       queryFn: endpoint(

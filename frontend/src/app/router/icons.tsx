@@ -5,6 +5,8 @@ const PATHS: Record<SectionKey | 'feedback', string[]> = {
   tickets: ['M6 3h9l4 4v14H6z', 'M9 11h7M9 15h7'],
   // Проблема продукта: треугольник предупреждения (#226).
   problems: ['M12 3l10 18H2z', 'M12 10v5M12 17.5v.5'],
+  // Инцидент SEV: молния (#249).
+  incidents: ['M13 2L4 14h7l-1 8 9-12h-7z'],
   portfolio: [
     'M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
     'M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',

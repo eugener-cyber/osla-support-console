@@ -47,6 +47,28 @@
   }
 }
 
+// Баннер инцидента (#249): светлая заливка и тёмный текст — контраст AA (ревью #253);
+// SEV-1 и SEV-2 — красные, остальные — оранжевые.
+.incident {
+  overflow: hidden;
+  max-width: 480px;
+  padding: 5px 12px;
+  border: 1px solid var(--osla-semantic-fill-warning-500);
+  border-radius: 8px;
+  background: var(--osla-semantic-status-warning-ultralight);
+  color: var(--osla-semantic-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &[data-urgent='true'] {
+    border-color: var(--osla-semantic-fill-danger-500);
+    background: var(--osla-semantic-status-danger-ultralight);
+  }
+}
+
 .spacer {
   flex: 1;
 }

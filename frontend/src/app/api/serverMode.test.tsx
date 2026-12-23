@@ -471,6 +471,71 @@ describe('консоль на настоящем API', () => {
     ]);
   });
 
+  it('инциденты уходят на маршруты support/api/incidents.py (#249)', async () => {
+    serve({});
+    const { store } = renderAt('/login');
+    const api = consoleApi.endpoints;
+    await store.dispatch(api.getIncidents.initiate({ active: true }));
+    await store.dispatch(api.getActiveIncidents.initiate(undefined));
+    await store.dispatch(
+      api.createIncident.initiate({
+        severity: 1,
+        title: 'Сбой',
+        notice: 'Чиним',
+        description: '',
+        template: '',
+        section: null,
+        problem: null,
+      }),
+    );
+    await store.dispatch(api.updateIncident.initiate({ id: 'i', status: 'monitoring' }));
+    await store.dispatch(api.postIncidentUpdate.initiate({ id: 'i', message: 'Ход' }));
+    await store.dispatch(
+      api.resolveIncident.initiate({ id: 'i', message: 'Итог', verified: true }),
+    );
+    await store.dispatch(api.cancelIncident.initiate({ id: 'i', reason: 'Ошибка' }));
+    await store.dispatch(api.setTicketIncident.initiate({ id: 't', incident: 'i' }));
+    // GET повторяются: изменения сбрасывают тег Incidents, и открытые запросы читаются заново.
+    expect(calls.slice(0, 2).map((call) => call.url)).toEqual([
+      '/api/v1/incidents/?active=true',
+      '/api/v1/incidents/active/',
+    ]);
+    const changes = calls.filter((call) => call.method !== 'GET');
+    expect(changes.map((call) => [call.method, call.url, call.body])).toEqual([
+      [
+        'POST',
+        '/api/v1/incidents/',
+        {
+          severity: 1,
+          title: 'Сбой',
+          notice: 'Чиним',
+          description: '',
+          template: '',
+          section: null,
+          problem: null,
+        },
+      ],
+      ['PATCH', '/api/v1/incidents/i/', { status: 'monitoring' }],
+      ['POST', '/api/v1/incidents/i/updates/', { message: 'Ход' }],
+      ['POST', '/api/v1/incidents/i/resolve/', { message: 'Итог', verified: true }],
+      ['POST', '/api/v1/incidents/i/cancel/', { reason: 'Ошибка' }],
+      ['PUT', '/api/v1/tickets/t/incident/', { incident: 'i' }],
+    ]);
+  });
+
+  it('баннер инцидента в шапке — с сервера, со ссылкой на карточку (#249)', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/incidents/active/': {
+        body: [{ id: 'i1', number: 7, severity: 2, title: 'Диск недоступен' }],
+      },
+    });
+    renderAt('/kb');
+    const banner = await screen.findByRole('link', { name: /Идёт инцидент/ });
+    expect(banner).toHaveTextContent('Идёт инцидент INC-7 · SEV-2 · Диск недоступен');
+    expect(banner).toHaveAttribute('href', '/incidents/i1');
+  });
+
   it('401 ведёт на страницу входа', async () => {
     serve({ 'GET /api/v1/me/': { status: 401, body: { detail: 'Нет сессии' } } });
     renderAt('/tickets');
@@ -482,14 +547,18 @@ describe('консоль на настоящем API', () => {
   });
 
   it.each([
-    ['operator', ['Портфель', 'Обращения', 'Проблемы', 'Заявки', 'Дашборд', 'База знаний']],
-    ['engineer', ['Портфель', 'Обращения', 'Проблемы', 'База знаний']],
+    [
+      'operator',
+      ['Портфель', 'Обращения', 'Проблемы', 'Инциденты', 'Заявки', 'Дашборд', 'База знаний'],
+    ],
+    ['engineer', ['Портфель', 'Обращения', 'Проблемы', 'Инциденты', 'База знаний']],
     [
       'lead',
       [
         'Портфель',
         'Обращения',
         'Проблемы',
+        'Инциденты',
         'Заявки',
         'Дашборд',
         'Администрирование',
