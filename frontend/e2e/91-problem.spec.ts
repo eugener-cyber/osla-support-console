@@ -52,7 +52,7 @@ test('проблема объединяет обращения двух комп
   await panel.getByRole('button', { name: 'Завести проблему' }).click();
   const problemLink = panel.getByRole('link', { name: new RegExp(`P-\\d+ · ${PROBLEM}`) });
   await expect(problemLink).toBeVisible();
-  await expect(lead.getByLabel('Статус', { exact: true })).toHaveValue('waiting_staff');
+  await expect(lead.getByRole('combobox', { name: /^Статус/ })).toHaveValue('waiting_staff');
 
   // Второе обращение, другая компания: привязка найденной проблемы.
   await lead.getByRole('link', { name: 'Обращения', exact: true }).click();
@@ -67,7 +67,7 @@ test('проблема объединяет обращения двух комп
     .getByRole('button', { name: 'Привязать' })
     .click();
   await expect(second.getByRole('link', { name: new RegExp(PROBLEM) })).toBeVisible();
-  await expect(lead.getByLabel('Статус', { exact: true })).toHaveValue('waiting_staff');
+  await expect(lead.getByRole('combobox', { name: /^Статус/ })).toHaveValue('waiting_staff');
 
   // Карточка проблемы: оба обращения, исправлена → ответ всем затронутым с подтверждением.
   await second.getByRole('link', { name: new RegExp(PROBLEM) }).click();

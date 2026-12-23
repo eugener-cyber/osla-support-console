@@ -6,6 +6,7 @@ import { clientTicket, clientView } from './support/tickets';
 // Сценарий 11 (#261): инцидент SEV. Руководитель объявляет инцидент с шаблоном ответа; оператор
 // видит баннер, привязывает обращение своей компании и отвечает шаблоном; руководитель пишет о
 // ходе работ, переводит в «Восстановлено, проверяем» и закрывает; баннер у оператора исчезает.
+// Нужен стенд после сброса: баннер показывает только самый тяжёлый активный инцидент.
 
 const STAMP = String(Date.now());
 const TITLE = `Сквозной: сбой загрузки файлов ${STAMP}`;
@@ -49,7 +50,7 @@ test('инцидент: баннер, привязка обращения, ша�
     .getByRole('button', { name: 'Привязать' })
     .click();
   await expect(panel.getByRole('link', { name: new RegExp(TITLE) })).toBeVisible();
-  await expect(olga.getByLabel('Статус', { exact: true })).toHaveValue('waiting_staff');
+  await expect(olga.getByRole('combobox', { name: /^Статус/ })).toHaveValue('waiting_staff');
   await panel.getByRole('button', { name: 'Вставить шаблон в ответ' }).click();
   await expect(olga.getByLabel('Ответ пользователю')).toHaveValue(TEMPLATE);
   await olga.getByRole('button', { name: 'Отправить ответ' }).click();
