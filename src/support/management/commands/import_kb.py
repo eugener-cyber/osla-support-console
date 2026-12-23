@@ -8,7 +8,7 @@ from typing import Any
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.utils import timezone
 
-from support.kb import ARCHIVE_MAX, KbError, import_pack
+from support.kb import ARCHIVE_MAX, KbError, PackagesDisabled, import_pack
 
 
 class Command(BaseCommand):
@@ -27,6 +27,10 @@ class Command(BaseCommand):
             result = import_pack(archive.read_bytes(), timezone.now())
         except KbError as error:
             raise CommandError(f"Пакет не загружен: {error}") from None
+        except PackagesDisabled:
+            raise CommandError(
+                "Пакет не загружен: база знаний берётся из справочного центра (KB_SOURCE=help)"
+            ) from None
         self.stdout.write(
             f"Добавлено {result.added}, обновлено {result.updated}, всего статей {result.total}"
         )

@@ -122,6 +122,18 @@ ASU_S_CATALOG_HOST = _require("ASU_S_CATALOG_HOST")
 # Внутренний API NOTIFICATIONS (WP8e): уведомления и письма пользователям.
 ASU_S_NOTIFICATIONS_HOST = _require("ASU_S_NOTIFICATIONS_HOST")
 
+# Источник базы знаний (#255, ADR-0017): package — zip-пакеты, help — справочный центр ASU.
+KB_SOURCE = os.environ.get("KB_SOURCE", "package").strip()
+if KB_SOURCE not in {"package", "help"}:
+    raise ImproperlyConfigured("KB_SOURCE: ожидается package или help")
+# Внутренний API HELP. При package может быть пустым: тогда события HELP получают ошибку и
+# обрабатываются командой webhook_retry, когда адрес задан.
+ASU_S_HELP_HOST = (
+    _require("ASU_S_HELP_HOST")
+    if KB_SOURCE == "help"
+    else os.environ.get("ASU_S_HELP_HOST", "").strip()
+)
+
 # Вход сотрудников через Яндекс ID и сверка с Яндекс 360 (ADR-0002). Хосты меняются только
 # на стенде, где их подменяет заглушка.
 YANDEX_CLIENT_ID = _require("YANDEX_CLIENT_ID")

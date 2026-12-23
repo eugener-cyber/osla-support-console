@@ -146,7 +146,8 @@ def test_operator_gets_suggestions_by_subject_and_first_message() -> None:
     assert response.status_code == 200
     assert response.json() == [
         {"id": "OSLA-KB-001", "title": "Как загрузить файл", "type": "Инструкция",
-         "module": "Производство", "path": "Раздел › Пункт", "flagged": True},
+         "module": "Производство", "path": "Раздел › Пункт", "category": "", "tags": [],
+         "flagged": True},
     ]  # fmt: skip
     assert AuditEntry.objects.count() == before
 

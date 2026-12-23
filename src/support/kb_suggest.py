@@ -11,7 +11,7 @@ import re
 from collections.abc import Iterable
 from typing import Final
 
-from support.kb import normalize
+from support.kb import normalize, visible_articles
 from support.models import KbArticle
 
 TEXT_MAX: Final = 2000
@@ -28,7 +28,15 @@ STOP: Final = frozenset(
         "также", "если", "чтобы", "только", "ошибка", "проблема", "вопрос",
     }
 )  # fmt: skip
-_WEIGHTS: Final = (("title", 3), ("keywords", 2), ("questions", 2), ("path", 1))
+# Теги и категория — поля справочного центра (#255); у пакета они пустые.
+_WEIGHTS: Final = (
+    ("title", 3),
+    ("keywords", 2),
+    ("questions", 2),
+    ("tags", 2),
+    ("path", 1),
+    ("category", 1),
+)
 
 
 def stem(word: str) -> str:
@@ -64,10 +72,10 @@ def score(article: KbArticle, wanted: set[str]) -> int:
 
 
 def suggest(text: str, limit: int = LIMIT) -> list[KbArticle]:
-    """До ``limit`` статей с весом больше 0: по весу, при равном — по номеру."""
+    """До ``limit`` видимых статей с весом больше 0: по весу, при равном — в порядке источника."""
     wanted = stems(text)
     if not wanted:
         return []
-    scored = [(score(a, wanted), a) for a in KbArticle.objects.order_by("number")]
+    scored = [(score(a, wanted), a) for a in visible_articles()]
     ranked = sorted((pair for pair in scored if pair[0] > 0), key=lambda pair: -pair[0])
     return [article for _, article in ranked[:limit]]
