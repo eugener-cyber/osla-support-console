@@ -16,8 +16,18 @@ import {
 } from '../../entities/ticket/model';
 import styles from './TicketPage.module.scss';
 
-export function ReplyForm({ ticketId }: { ticketId: string }) {
-  const [text, setText] = useState('');
+/**
+ * Ответ пользователю. Текст хранит карточка: блок инцидента вставляет в него шаблон (#249).
+ */
+export function ReplyForm({
+  ticketId,
+  text,
+  setText,
+}: {
+  ticketId: string;
+  text: string;
+  setText: (text: string) => void;
+}) {
   const [reply, { isLoading, isError }] = useReplyTicketMutation();
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {

@@ -40,7 +40,9 @@ export function TicketProblem({ ticket }: { ticket: Ticket }) {
   }, [query]);
   const { data: found = [], isFetching } = useGetProblemsQuery(
     { search: term, open: true },
-    { skip: !allowed || ticket.problem !== null || !open || term === '' },
+    {
+      skip: !allowed || ticket.problem !== null || ticket.incident !== null || !open || term === '',
+    },
   );
 
   if (!allowed) {
@@ -67,6 +69,11 @@ export function TicketProblem({ ticket }: { ticket: Ticket }) {
           >
             Отвязать
           </button>
+        </p>
+      ) : ticket.incident !== null ? (
+        <p className={styles.sub}>
+          Обращение привязано к инциденту INC-{ticket.incident.number}: обращение относится либо к
+          проблеме, либо к инциденту. Чтобы привязать к проблеме, сначала отвяжите от инцидента.
         </p>
       ) : !open ? (
         <p className={styles.sub}>Решённое или закрытое обращение к проблеме не привязывается.</p>
