@@ -1,3 +1,42 @@
+// Ширина текста статьи — одна переменная (#268). На широкой статье шаг — сетка «текст | снимки».
+// Раскладка зависит от ширины статьи (контейнер), а не окна: в узкой панели обращения — одна колонка.
+.body {
+  --kb-text: 820px;
+
+  container-type: inline-size;
+
+  > :not(.step) {
+    max-width: var(--kb-text);
+  }
+}
+
+.stepText,
+.stepImages {
+  // Одна колонка: снимок шага не шире текста, как одиночный (ревью #269, п. 1).
+  max-width: var(--kb-text);
+}
+
+.stepImages .figure:first-child {
+  margin-top: 0;
+}
+
+@container (width >= 1000px) {
+  .step {
+    display: grid;
+    grid-template-columns: minmax(0, var(--kb-text)) minmax(280px, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .stepImages {
+    max-width: none;
+  }
+
+  .stepText > :first-child {
+    margin-top: 0;
+  }
+}
+
 .figure {
   margin: 12px 0;
 
