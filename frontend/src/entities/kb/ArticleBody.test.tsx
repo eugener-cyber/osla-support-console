@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
-import { ArticleBody, IMAGE_LINE, parseBlocks } from './ArticleBody';
+import { ArticleBody, IMAGE_LINE, groupBlocks, parseBlocks } from './ArticleBody';
 
 function renderBody(text: string, skipTitle?: string) {
   const { container } = render(<ArticleBody text={text} skipTitle={skipTitle} />);
@@ -159,5 +159,80 @@ describe('снимки в статье (#263)', () => {
     expect(first).toMatchObject({ kind: 'ol', start: 1 });
     const [ordered] = parseBlocks('7. седьмой');
     expect(ordered).toMatchObject({ kind: 'ol', start: 7 });
+  });
+});
+
+describe('снимок справа от шага (#268)', () => {
+  const shot = (name: string) => `![${name}](img/${name}.png)`;
+  const steps = (body: Element) => [...body.querySelectorAll('.step')];
+  const need = <T,>(value: T | null | undefined): T => {
+    if (value == null) throw new Error('нет элемента');
+    return value;
+  };
+  const tags = (element: Element) => [...element.children].map((child) => child.tagName);
+
+  it('абзац и снимок — один шаг: сначала текст, потом снимок', () => {
+    const body = renderBody(['Нажмите **Войти**', shot('a')].join('\n'));
+    const [step] = steps(body);
+    expect(step).toBeDefined();
+    expect(tags(need(step))).toEqual(['DIV', 'DIV']);
+    const [text, images] = [...need(step).children];
+    expect(text).toHaveClass('stepText');
+    expect(need(text).querySelector('p')).toHaveTextContent('Нажмите Войти');
+    expect(images).toHaveClass('stepImages');
+    expect(need(images).querySelectorAll('figure')).toHaveLength(1);
+  });
+
+  it('цитата и снимок — шаг', () => {
+    const [step] = steps(renderBody(['> Подсказка', shot('a')].join('\n')));
+    expect(need(step).querySelector('.stepText blockquote')).toHaveTextContent('Подсказка');
+    expect(need(step).querySelector('.stepImages figure')).not.toBeNull();
+  });
+
+  it('пустая строка между абзацем и снимком не мешает', () => {
+    const body = renderBody(['Текст шага', '', shot('a')].join('\n'));
+    expect(steps(body)).toHaveLength(1);
+  });
+
+  it('два снимка после списка из двух пунктов — справа от всего списка', () => {
+    const body = renderBody(['- первый', '- второй', shot('a'), shot('b')].join('\n'));
+    const [step] = steps(body);
+    expect(steps(body)).toHaveLength(1);
+    expect(need(step).querySelectorAll('.stepText li')).toHaveLength(2);
+    expect(need(step).querySelectorAll('.stepImages figure')).toHaveLength(2);
+  });
+
+  it('шаги по снимкам: второй список продолжает счёт', () => {
+    const body = renderBody(['1. Откройте', shot('a'), '2. Сохраните', shot('b')].join('\n'));
+    const found = steps(body);
+    expect(found).toHaveLength(2);
+    expect(need(found[0]).querySelector('ol')).not.toHaveAttribute('start');
+    expect(need(found[1]).querySelector('ol')).toHaveAttribute('start', '2');
+  });
+
+  it('снимок первой строкой и после заголовка — отдельно, вне шага', () => {
+    const body = renderBody([shot('a'), '## Раздел', shot('b')].join('\n'));
+    expect(steps(body)).toHaveLength(0);
+    expect(tags(need(body.firstElementChild))).toEqual(['FIGURE', 'H2', 'FIGURE']);
+  });
+
+  it('снимок после удалённой копии заголовка — отдельно', () => {
+    const body = renderBody(['# Заголовок', shot('a')].join('\n'), 'Заголовок');
+    expect(steps(body)).toHaveLength(0);
+    expect(tags(need(body.firstElementChild))).toEqual(['FIGURE']);
+  });
+
+  it('снимок после одиночного снимка без текста — тоже отдельно', () => {
+    const items = groupBlocks(parseBlocks(['## Раздел', shot('a'), shot('b')].join('\n')));
+    expect(items.map((item) => item.kind)).toEqual(['block', 'block', 'block']);
+  });
+
+  it('статья без снимков — те же элементы, что и раньше, без шагов', () => {
+    const body = renderBody(['## Шаги', '1. Откройте', '- пункт', '> цитата', 'абзац'].join('\n'));
+    const root = need(body.firstElementChild);
+    expect(root).toHaveClass('body');
+    expect(tags(body)).toEqual(['DIV']);
+    expect(tags(root)).toEqual(['H2', 'OL', 'UL', 'BLOCKQUOTE', 'P']);
+    expect(steps(body)).toHaveLength(0);
   });
 });

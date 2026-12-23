@@ -14,6 +14,14 @@ type Block =
   | { kind: 'ol'; items: string[]; start: number }
   | { kind: 'image'; name: string; caption: string };
 
+type ImageBlock = Extract<Block, { kind: 'image' }>;
+/** Текст шага: абзац, цитата или список (заголовки к снимкам не привязываются — см. groupBlocks). */
+type TextBlock = Exclude<Block, ImageBlock>;
+
+/** Элемент раскладки: отдельный блок или шаг — текстовый блок со снимками, идущими сразу за ним. */
+export type Item =
+  { kind: 'block'; block: Block } | { kind: 'step'; text: TextBlock; images: ImageBlock[] };
+
 const ORDERED = /^\d+\.\s+/;
 const ORDERED_START = /^(\d{1,4})\.\s/;
 /** Тот же шаблон, что `support/kb_images.py:IMAGE_LINE`; сверяется со всей строкой. Флаг `u`:
@@ -85,6 +93,35 @@ export function parseBlocks(text: string): Block[] {
   return blocks.filter((block) => !('lines' in block) || block.lines.length > 0);
 }
 
+/**
+ * Снимки сразу после абзаца, цитаты или списка привязываются к нему (#268): на широкой статье
+ * они стоят справа от этого текста. Снимок после списка из нескольких пунктов — справа от всего
+ * списка. Снимок в начале, после заголовка или после снимка без текста остаётся отдельным.
+ */
+export function groupBlocks(blocks: Block[]): Item[] {
+  const items: Item[] = [];
+  for (const block of blocks) {
+    const last = items.at(-1);
+    if (block.kind === 'image') {
+      if (last?.kind === 'step') {
+        last.images.push(block);
+        continue;
+      }
+      if (
+        last?.kind === 'block' &&
+        last.block.kind !== 'h1' &&
+        last.block.kind !== 'h2' &&
+        last.block.kind !== 'image'
+      ) {
+        items[items.length - 1] = { kind: 'step', text: last.block, images: [block] };
+        continue;
+      }
+    }
+    items.push({ kind: 'block', block });
+  }
+  return items;
+}
+
 /** `**жирный**`; незакрытые звёздочки остаются текстом. */
 export function inline(text: string): ReactNode[] {
   const parts = text.split('**');
@@ -133,6 +170,43 @@ function ArticleImage({ name, caption }: { name: string; caption: string }) {
   );
 }
 
+function renderBlock(block: Block, index: number): ReactNode {
+  switch (block.kind) {
+    case 'h1':
+    case 'h2':
+      return <h2 key={index}>{lines(block.lines)}</h2>;
+    case 'quote':
+      return <blockquote key={index}>{lines(block.lines)}</blockquote>;
+    case 'image':
+      // Ключ с именем: при переходе к другой статье снимок на том же месте начинает с чистого листа.
+      return (
+        <ArticleImage
+          key={`${String(index)}:${block.name}`}
+          name={block.name}
+          caption={block.caption}
+        />
+      );
+    case 'ul':
+      return (
+        <ul key={index}>
+          {block.items.map((item, at) => (
+            <li key={at}>{inline(item)}</li>
+          ))}
+        </ul>
+      );
+    case 'ol':
+      return (
+        <ol key={index} start={block.start === 1 ? undefined : block.start}>
+          {block.items.map((item, at) => (
+            <li key={at}>{inline(item)}</li>
+          ))}
+        </ol>
+      );
+    default:
+      return <p key={index}>{lines(block.lines)}</p>;
+  }
+}
+
 export function ArticleBody({ text, skipTitle }: { text: string; skipTitle?: string }) {
   const blocks = parseBlocks(text).filter(
     // Заголовок статьи уже в шапке страницы — его копию в начале тела не повторяем.
@@ -140,43 +214,21 @@ export function ArticleBody({ text, skipTitle }: { text: string; skipTitle?: str
       !(index === 0 && block.kind === 'h1' && block.lines.join(' ').trim() === skipTitle),
   );
   return (
-    <>
-      {blocks.map((block, index) => {
-        switch (block.kind) {
-          case 'h1':
-          case 'h2':
-            return <h2 key={index}>{lines(block.lines)}</h2>;
-          case 'quote':
-            return <blockquote key={index}>{lines(block.lines)}</blockquote>;
-          case 'image':
-            // Ключ с именем: при переходе к другой статье снимок на том же месте начинает с чистого листа.
-            return (
-              <ArticleImage
-                key={`${String(index)}:${block.name}`}
-                name={block.name}
-                caption={block.caption}
-              />
-            );
-          case 'ul':
-            return (
-              <ul key={index}>
-                {block.items.map((item, at) => (
-                  <li key={at}>{inline(item)}</li>
-                ))}
-              </ul>
-            );
-          case 'ol':
-            return (
-              <ol key={index} start={block.start === 1 ? undefined : block.start}>
-                {block.items.map((item, at) => (
-                  <li key={at}>{inline(item)}</li>
-                ))}
-              </ol>
-            );
-          default:
-            return <p key={index}>{lines(block.lines)}</p>;
-        }
-      })}
-    </>
+    // container-type: inline-size берёт ширину у родителя: родители статьи должны оставаться
+    // блочными, иначе статья схлопнется до нуля (ревью плана #268, п. 8).
+    <div className={styles.body}>
+      {groupBlocks(blocks).map((item, index) =>
+        item.kind === 'block' ? (
+          renderBlock(item.block, index)
+        ) : (
+          <div key={index} className={styles.step}>
+            <div className={styles.stepText}>{renderBlock(item.text, 0)}</div>
+            <div className={styles.stepImages}>
+              {item.images.map((image, at) => renderBlock(image, at))}
+            </div>
+          </div>
+        ),
+      )}
+    </div>
   );
 }
