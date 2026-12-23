@@ -77,7 +77,11 @@ describe('тело статьи (#188)', () => {
 });
 
 // Общий набор с src/tests/integration/test_kb_images.py.
-const IMAGE_LINES_OK = ['![](img/a.png)', '![Окно](img/x_05-b.jpeg)'];
+const IMAGE_LINES_OK = [
+  '![](img/a.png)',
+  '![Окно](img/x_05-b.jpeg)',
+  `![${'😀'.repeat(300)}](img/a.png)`,
+];
 const IMAGE_LINES_TEXT = [
   '![](https://e/a.png)',
   '![](img/../a.png)',
@@ -86,6 +90,7 @@ const IMAGE_LINES_TEXT = [
   ' ![](img/a.png)',
   '![](img/a.png) текст',
   '![](img/a.gif)',
+  `![${'😀'.repeat(301)}](img/a.png)`,
 ];
 
 describe('снимки в статье (#263)', () => {

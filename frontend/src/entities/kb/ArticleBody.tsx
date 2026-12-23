@@ -16,9 +16,10 @@ type Block =
 
 const ORDERED = /^\d+\.\s+/;
 const ORDERED_START = /^(\d{1,4})\.\s/;
-/** Тот же шаблон, что `support/kb_images.py:IMAGE_LINE`; сверяется со всей строкой. */
+/** Тот же шаблон, что `support/kb_images.py:IMAGE_LINE`; сверяется со всей строкой. Флаг `u`:
+ * длина подписи — в символах, как на сервере, а не в единицах UTF-16. */
 export const IMAGE_LINE =
-  /^!\[([^\]\n]{0,300})\]\(img\/([a-z0-9][a-z0-9_-]{0,79}\.(?:png|jpe?g))\)$/;
+  /^!\[([^\]\n]{0,300})\]\(img\/([a-z0-9][a-z0-9_-]{0,79}\.(?:png|jpe?g))\)$/u;
 
 function blockOf(line: string): Exclude<Block['kind'], 'image'> {
   if (line.startsWith('# ')) return 'h1';

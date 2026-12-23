@@ -22,10 +22,10 @@ from tests.integration.test_portfolio_substitution import member
 pytestmark = pytest.mark.django_db
 
 # Общий набор с ArticleBody.test.tsx: строки, которые считаются снимком, и которые нет.
-IMAGE_LINES_OK = ["![](img/a.png)", "![Окно](img/x_05-b.jpeg)"]
+IMAGE_LINES_OK = ["![](img/a.png)", "![Окно](img/x_05-b.jpeg)", f"![{'😀' * 300}](img/a.png)"]
 IMAGE_LINES_TEXT = [
     "![](https://e/a.png)", "![](img/../a.png)", "![](img/A.png)", "![](img/sub/a.png)",
-    " ![](img/a.png)", "![](img/a.png) текст", "![](img/a.gif)",
+    " ![](img/a.png)", "![](img/a.png) текст", "![](img/a.gif)", f"![{'😀' * 301}](img/a.png)",
 ]  # fmt: skip
 
 
