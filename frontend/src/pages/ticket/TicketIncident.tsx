@@ -62,7 +62,14 @@ export function TicketIncident({
               Отвязать
             </button>
           </p>
-          {INCIDENT_ENDED.has(incident.status) ? null : incident.template === '' ? (
+          {INCIDENT_ENDED.has(incident.status) ? (
+            open && (
+              <p className={styles.sub}>
+                Инцидент завершён, а обращение снова открыто. Отвяжите его, чтобы работать с ним
+                отдельно или привязать к проблеме.
+              </p>
+            )
+          ) : incident.template === '' ? (
             <p className={styles.sub}>Шаблона ответа у инцидента пока нет.</p>
           ) : (
             <>

@@ -118,7 +118,12 @@ function AuthorFeed({ companyId, userId }: { companyId: string; userId: string }
 export function TicketPage() {
   const { ticketId = '' } = useParams();
   const { currentData: ticket, error, isFetching } = useGetTicketQuery(ticketId);
-  const [reply, setReply] = useState('');
+  // Черновик ответа — своего обращения: при переходе к другому обращению поле пустое.
+  const [draft, setDraft] = useState({ ticketId, text: '' });
+  const reply = draft.ticketId === ticketId ? draft.text : '';
+  const setReply = (text: string) => {
+    setDraft({ ticketId, text });
+  };
 
   if (isFetching && !ticket) {
     return <p role="status">Загрузка…</p>;

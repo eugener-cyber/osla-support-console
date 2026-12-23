@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -112,5 +112,37 @@ describe('инцидент в карточке обращения (#249)', () =>
     renderAt('/tickets/t2');
     const block = await screen.findByRole('region', { name: 'Инцидент' });
     expect(within(block).getByText(/Решённое или закрытое обращение/)).toBeInTheDocument();
+  });
+
+  it('переоткрытое обращение у завершённого инцидента — пояснение и «Отвязать»', async () => {
+    const incident = declare();
+    const { setTicketIncident, resolveIncident } = await import('../../app/api/fixtures/incidents');
+    setTicketIncident({ id: 't1', incident: incident.id });
+    updateIncident({ id: incident.id, status: 'monitoring' });
+    resolveIncident({ id: incident.id, message: 'Итог', verified: true });
+    const { TICKETS } = await import('../../app/api/fixtures/tickets');
+    const ticket = TICKETS.find((row) => row.id === 't1');
+    if (ticket) {
+      ticket.status = 'in_progress';
+    }
+    renderAt('/tickets/t1');
+    const block = await screen.findByRole('region', { name: 'Инцидент' });
+    expect(
+      await within(block).findByText(/Инцидент завершён, а обращение снова открыто/),
+    ).toBeInTheDocument();
+    expect(within(block).getByRole('button', { name: 'Отвязать' })).toBeInTheDocument();
+    expect(within(block).queryByRole('button', { name: 'Вставить шаблон в ответ' })).toBeNull();
+  });
+
+  it('черновик ответа не переходит на другое обращение', async () => {
+    const user = userEvent.setup();
+    setOperatorLevel('L2');
+    const router = createMemoryRouter(routes, { initialEntries: ['/tickets/t1'] });
+    render(<App store={createStore()} router={router} />);
+    await user.type(await screen.findByRole('textbox', { name: 'Ответ пользователю' }), 'Черновик');
+    await router.navigate('/tickets/t3');
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: 'Ответ пользователю' })).toHaveValue('');
+    });
   });
 });
