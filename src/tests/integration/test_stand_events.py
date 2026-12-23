@@ -10,14 +10,18 @@ import pytest
 from asu_s_sdk.django.webhooks.enums import WebhookEventStatus
 from asu_s_sdk.django.webhooks.models import WebhookEvent
 from asu_s_sdk.django.webhooks.tasks import handle_asu_webhook_task
+from django.conf import settings
 from django.utils import timezone
 from pytest_mock import MockerFixture
 from rest_framework.test import APIClient
 
 from stand import recount_stages, send_events
 from stand.client_token import NotStand
+from stand.fake_asu import data
+from stand.fake_asu.app import FakeAsu
 from stand.fake_asu.data import uid
-from support.models import CompanyStage, ProductEvent
+from support.help.gateway import HelpGateway
+from support.models import CompanyStage, KbArticle, ProductEvent
 from support.services.events import parse_event
 from support.services.funnel import Stage
 from tests.integration.webhook_client import token
@@ -126,3 +130,29 @@ def test_recount_waits_for_pending_webhooks_but_not_forever(
     assert pauses == [recount_stages.PAUSE] * 4
     assert recount_stages.recount(wait=lambda: False) == 0
     assert "задача через 10 минут" in capsys.readouterr().err
+
+
+def test_help_events_refresh_stand_guides(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    # События HELP идут через настоящий приём, статьи читаются из заглушки (#255).
+    mocker.patch("asu_s_sdk.django.webhooks.api.v1.views.event.handle_asu_webhook_task")
+    fake = FakeAsu(settings.SECRET_KEY)
+    mocker.patch(
+        "support.webhooks.handlers._help_gateway",
+        side_effect=lambda: HelpGateway(transport=httpx.WSGITransport(app=fake)),
+    )
+    monkeypatch.setenv("ENVIRONMENT", "stand")
+    bodies = send_events.help_events()
+    client = httpx.Client(transport=httpx.MockTransport(Intake()), base_url="http://console")
+    for _ in range(2):
+        send_events.send(bodies, client, token())
+    for event in WebhookEvent.objects.all():
+        handle_asu_webhook_task(str(event.id))
+
+    assert not WebhookEvent.objects.exclude(status=WebhookEventStatus.COMPLETE).exists()
+    published = {g["id"] for g in data.GUIDES if g["status"] == "ACTIVE"}
+    assert set(KbArticle.objects.values_list("id", flat=True)) == published
+    assert [b["data"]["event_id"] for b in send_events.help_events()] == [
+        b["data"]["event_id"] for b in bodies
+    ]

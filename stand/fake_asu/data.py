@@ -184,3 +184,46 @@ EXCEPTIONS: Final = [
     # У календаря организации свои исключения: на стенде они не должны попасть в копию.
     _exception("monolit-2026", date(2026, 12, 21), 0, "Корпоратив"),
 ]
+
+
+# --- HELP: выдуманные статьи справочного центра (#255) ------------------------------------
+# Только придуманные тексты: настоящие статьи ASU в публичный репозиторий не попадают (ADR-0017).
+
+
+def _guide(
+    key: str,
+    title: str,
+    category: tuple[str, int] | None,
+    tags: list[str],
+    content: str,
+    *,
+    status: str = "ACTIVE",
+    related: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    return {
+        "id": str(uid(f"guide:{key}")), "title": title, "content": content, "status": status,
+        "category": None if category is None else {
+            "id": str(uid(f"guide-category:{category[0]}")), "name": category[0],
+            "order": category[1], "translations": [],
+        },
+        "tags": [{"id": str(uid(f"guide-tag:{t}")), "name": t} for t in tags],
+        "related_guides": [{"id": str(uid(f"guide:{r}")), "title": r} for r in related],
+        "translations": [], "attachments": [], "ui_regex": None, "created_at": CREATED,
+    }  # fmt: skip
+
+
+GUIDES: Final = [
+    _guide("invite", "Как пригласить сотрудника в компанию", ("Компания и сотрудники", 1),
+           ["приглашение", "сотрудники"],
+           "# Приглашение\n\n1. Откройте «Сотрудники»\n2. Нажмите «Пригласить»\n"
+           "3. Укажите почту и роль", related=("roles",)),
+    _guide("roles", "Роли и права сотрудников", ("Компания и сотрудники", 1), ["права"],
+           "Роль задаёт, какие разделы видит сотрудник.\n\n- **Администратор** — всё\n"
+           "- **Участник** — свои задачи", related=("invite",)),
+    _guide("upload", "Не загружается файл на диск", ("Диск", 2), ["диск", "загрузка"],
+           "Проверьте размер файла: до 2 ГБ.\n\nЕсли ошибка повторяется, напишите в поддержку "
+           "и приложите время попытки."),
+    _guide("plain", "Статья без категории", None, [], "Короткая статья без категории и тегов."),
+    _guide("draft", "Черновик: новый раздел отчётов", ("Отчёты", 3), ["отчёты"],
+           "Ещё не опубликовано.", status="DRAFT"),
+]  # fmt: skip

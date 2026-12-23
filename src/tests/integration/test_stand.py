@@ -21,12 +21,16 @@ from stand.fake_asu.app import FakeAsu
 from support.catalog.gateway import CatalogGateway
 from support.catalog.sync import sync_calendar
 from support.core.gateway import CoreGateway, CoreUnavailable
+from support.help import gateway as help_gateway
+from support.help.gateway import HelpGateway
 from support.models import (
     CalendarDayCopy,
     CalendarYear,
     ClientCompany,
     ClientUser,
     CompanyMembership,
+    KbArticle,
+    KbSource,
     Ticket,
 )
 from support.notifications import tasks
@@ -287,3 +291,25 @@ def test_client_token_without_a_role(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert claims["user_id"] == str(user("orlov")) and "role" not in claims
     assert claims["company_id"] == str(company("sever"))
+
+
+# --- HELP ----------------------------------------------------------------------------------
+
+
+def test_help_sync_copies_published_stub_guides(fake: FakeAsu, mocker: MockerFixture) -> None:
+    mocker.patch.object(help_gateway, "PAGE_SIZE", 2)  # три страницы списка
+    mocker.patch(
+        "support.management.commands.help_sync.HelpGateway",
+        side_effect=lambda: HelpGateway(transport=transport(fake)),
+    )
+    call_command("help_sync", stdout=io.StringIO())
+    stored = {a.id: a for a in KbArticle.objects.filter(source=KbSource.HELP)}
+    assert set(stored) == {g["id"] for g in data.GUIDES if g["status"] == "ACTIVE"}
+    invite = stored[str(data.uid("guide:invite"))]
+    assert invite.category == "Компания и сотрудники"
+    assert invite.related == [str(data.uid("guide:roles"))]
+    assert stored[str(data.uid("guide:plain"))].category == ""
+
+
+def test_stub_guide_unknown_id_is_none(fake: FakeAsu) -> None:
+    assert HelpGateway(transport=transport(fake)).guide(data.uid("guide:нет")) is None

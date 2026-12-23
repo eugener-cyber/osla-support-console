@@ -7,7 +7,9 @@
 - ASU-S-CATALOG internal-v1 1.6.6: ``planning/production_calendar/``,
   ``planning/calendar_exception/`` (limit/offset, ``ids``, ``calendar_ids``, ``year_min``,
   ``year_max``, ``is_active``, ``country_code``);
-- ASU-S-NOTIFICATION 2.3.15: ``notifications/`` и ``emails/`` — 201 или 422.
+- ASU-S-NOTIFICATION 2.3.15: ``notifications/`` и ``emails/`` — 201 или 422;
+- ASU-S-HELP: внутреннего API в снимке нет. ``guides/guide/`` и ``guides/guide/{id}/`` —
+  контракт H-1 и H-2, который консоль просит у ASU (docs/help-sync.md).
 
 Как и в ASU, служебный токен ``Authorization: Token <fernet(ключ)>`` расшифровывается общим
 ключом и сравнивается с ним; иначе 401. Отправленное копится в памяти (``/_stand/outbox/``) и
@@ -37,6 +39,7 @@ StartResponse = Callable[[str, list[tuple[str, str]]], Any]
 CORE: Final = "/api/internal/v1/core/"
 CATALOG: Final = "/api/internal/v1/planning/"
 NOTIFY: Final = "/api/internal/v1/"
+HELP: Final = "/api/internal/v1/guides/"
 DEFAULT_LIMIT: Final = 100
 STATUS: Final = {200: "200 OK", 201: "201 Created", 302: "302 Found", 400: "400 Bad Request",
                  403: "403 Forbidden",
@@ -115,6 +118,12 @@ class FakeAsu:
              lambda: self._page(environ, query, self._calendars(query))),
             ("GET", CATALOG + r"calendar_exception/",
              lambda: self._page(environ, query, self._exceptions(query))),
+            ("GET", HELP + r"guide/",
+             lambda: self._page(environ, query, [
+                 {"id": g["id"], "title": g["title"], "status": g["status"],
+                  "created_at": g["created_at"]} for g in data.GUIDES])),
+            ("GET", HELP + r"guide/(?P<id>[^/]+)/",
+             lambda id: self._one(next((g for g in data.GUIDES if g["id"] == id), None))),
             ("POST", NOTIFY + r"notifications/", lambda: self._notify(environ, "in_app")),
             ("POST", NOTIFY + r"emails/", lambda: self._notify(environ, "email")),
         ]  # fmt: skip
