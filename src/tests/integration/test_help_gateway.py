@@ -126,3 +126,9 @@ def test_missing_status_is_contract_error_not_active() -> None:
 
 def test_body_limit_counts_utf8_bytes() -> None:
     assert parse(content="я" * (BODY_MAX // 2)).content  # ровно 64 КиБ в байтах
+
+
+def test_empty_content_is_allowed() -> None:
+    # В отличие от пакета, пустой текст статьи HELP не ошибка: HELP ведёт тексты сам,
+    # а отказ оставил бы в консоли прежнюю версию (docs/help-sync.md, часть 4).
+    assert parse(content="").content == ""
