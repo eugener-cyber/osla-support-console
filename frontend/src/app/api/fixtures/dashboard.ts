@@ -122,6 +122,7 @@ export const SERVICE_QUALITY: Quality = {
     { code: 'tasks', name: 'Задачник', count: 1 },
   ],
   noSection: 2,
+  timeToFirstValue: { medianMinutes: 1650, companies: 3 },
 };
 
 export const OWN_QUALITY: Quality = {
@@ -133,4 +134,5 @@ export const OWN_QUALITY: Quality = {
   backlogAtStart: null,
   sections: [{ code: 'disk', name: 'Диск', count: 1 }],
   noSection: 0,
+  timeToFirstValue: { medianMinutes: null, companies: 0 },
 };

@@ -29,6 +29,14 @@ function minutes(value: number | null): string {
 
 const NO_HISTORY = 'нет истории за период';
 
+/** Длительность по часам: от суток — в днях и часах. */
+function span(value: number): string {
+  const days = Math.floor(value / 1440);
+  return days === 0
+    ? minutes(value)
+    : `${String(days)} д ${String(Math.floor((value % 1440) / 60))} ч`;
+}
+
 /** «x из y (z %)»; без истории или при y = 0 — «—». */
 function share(value: Share | null): string {
   if (value === null || value.total === 0) {
@@ -44,6 +52,7 @@ function share(value: Share | null): string {
  */
 function QualitySection({ quality }: { quality: Quality }) {
   const hint = quality.handedOver === null ? NO_HISTORY : undefined;
+  const ttfv = quality.timeToFirstValue;
   const tiles: [string, string, string?][] = [
     [
       'Время до решения, медиана',
@@ -58,6 +67,11 @@ function QualitySection({ quality }: { quality: Quality }) {
       quality.backlogAtStart === null
         ? NO_HISTORY
         : `на начало периода: ${String(quality.backlogAtStart)}`,
+    ],
+    [
+      'Время до первой ценности, медиана',
+      ttfv.medianMinutes === null ? '—' : span(ttfv.medianMinutes),
+      ttfv.companies === 0 ? 'компаний за период нет' : `компаний: ${String(ttfv.companies)}`,
     ],
   ];
   return (

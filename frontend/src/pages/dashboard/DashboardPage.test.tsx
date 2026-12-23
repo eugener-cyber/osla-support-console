@@ -136,6 +136,8 @@ describe('качество за 30 дней (#227)', () => {
     expect(value('Повторные открытия')).toHaveTextContent('1 из 7 (14 %)');
     expect(value('Очередь: открыто сейчас')).toHaveTextContent('3');
     expect(within(quality).getByText('на начало периода: 5')).toBeInTheDocument();
+    expect(value('Время до первой ценности, медиана')).toHaveTextContent('1 д 3 ч');
+    expect(within(quality).getByText('компаний: 3')).toBeInTheDocument();
     const top = within(quality).getByRole('list', { name: 'Частые разделы' });
     expect(
       within(top)
@@ -156,5 +158,7 @@ describe('качество за 30 дней (#227)', () => {
     expect(value('Повторные открытия')).toHaveTextContent('—');
     expect(value('Время до решения, медиана')).toHaveTextContent('—');
     expect(within(quality).getAllByText('нет истории за период')).toHaveLength(4);
+    expect(value('Время до первой ценности, медиана')).toHaveTextContent('—');
+    expect(within(quality).getByText('компаний за период нет')).toBeInTheDocument();
   });
 });

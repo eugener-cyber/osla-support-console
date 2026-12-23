@@ -459,3 +459,22 @@ def test_quality_without_calendar_skips_resolution_time(mocker: Any) -> None:
     body = dashboard.build(lead, NOW)["quality"]
     assert body["resolutionMedianMinutes"] is None
     assert body["reopened"] == {"count": 0, "total": 1}
+
+
+def test_time_to_first_value_by_visible_companies_without_ticket_history() -> None:
+    """TTFV считается и без истории обращений; оператор видит только свои компании (#243)."""
+    lead, anna = staff(StaffRole.LEAD, "Руководитель"), staff(StaffRole.OPERATOR, "Анна")
+    own = company("Своя", created=utc(10, 10))
+    other = company("Чужая", created=utc(12, 10))
+    early = company("Давняя", created=LONG_AGO)
+    assign(own, anna)
+    stage(own, Stage.FIRST_VALUE, utc(10, 12))
+    stage(other, Stage.FIRST_VALUE, utc(13, 10))
+    stage(early, Stage.FIRST_VALUE, LONG_AGO + timedelta(hours=1))  # до периода
+
+    service = dashboard.build(lead, NOW)["quality"]
+    assert service["historySince"] is None
+    assert service["timeToFirstValue"] == {"medianMinutes": (120 + 24 * 60) // 2, "companies": 2}
+    assert dashboard.build(anna, NOW)["quality"]["timeToFirstValue"] == {
+        "medianMinutes": 120, "companies": 1,
+    }  # fmt: skip

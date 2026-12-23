@@ -253,6 +253,7 @@ const DASHBOARD = {
     backlogAtStart: null,
     sections: [],
     noSection: 0,
+    timeToFirstValue: { medianMinutes: null, companies: 0 },
   },
 };
 
