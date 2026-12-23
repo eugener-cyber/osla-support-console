@@ -21,7 +21,7 @@ test('обращение клиента доходит до АМ, и клиен�
   await expect(page.getByRole('region', { name: 'Переписка' })).toContainText(REPLY);
 
   await page.getByLabel('Статус').selectOption({ label: 'Ждёт пользователя' });
-  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect(page.getByLabel('Статус')).toHaveValue('waiting_user');
 
   const seen = await clientView('smirnova', 'monolit', created.id);
