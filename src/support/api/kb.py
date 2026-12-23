@@ -8,15 +8,21 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.http import Http404
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from django.http import Http404, HttpResponse
+from django.utils.http import parse_etags
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import serializers
+from rest_framework.negotiation import BaseContentNegotiation
+from rest_framework.parsers import BaseParser
+from rest_framework.renderers import BaseRenderer
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support.kb import QUERY_MAX, article_id_valid, normalize, visible_articles
-from support.models import KbArticle
+from support.kb_images import IMAGE_NAME
+from support.models import KbArticle, KbImage
 
 
 class KbListItemSerializer(serializers.Serializer[KbArticle]):
@@ -99,3 +105,60 @@ class KbArticleView(APIView):
         if article is None:
             raise Http404
         return Response(KbArticleSerializer(article).data)
+
+
+class AnyAccept(BaseContentNegotiation):
+    """Снимок отдаётся при любом ``Accept``; ошибки — первым рендерером (JSON)."""
+
+    def select_parser(self, request: Request, parsers: Any) -> BaseParser | None:
+        return parsers[0] if parsers else None
+
+    def select_renderer(
+        self, request: Request, renderers: Any, format_suffix: str | None = None
+    ) -> tuple[BaseRenderer, str]:
+        return renderers[0], renderers[0].media_type
+
+
+IMAGE_HEADERS = {
+    "Cache-Control": "private, no-cache",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Disposition": "inline",
+    "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
+}
+
+
+class KbImageView(APIView):
+    """GET /api/v1/kb/images/<имя> — снимок экрана из пакета (#263).
+
+    ``ETag`` — SHA-256 содержимого: после новой загрузки пакета браузер получит новый снимок.
+    304 тоже проходит вход и права.
+    """
+
+    content_negotiation_class = AnyAccept
+
+    @extend_schema(
+        operation_id="kb_image",
+        summary="Снимок экрана для статьи базы знаний",
+        tags=["kb"],
+        responses={
+            (200, "image/png"): OpenApiTypes.BINARY,
+            (200, "image/jpeg"): OpenApiTypes.BINARY,
+            304: OpenApiResponse(description="Снимок не изменился (If-None-Match)"),
+            404: OpenApiResponse(description="Нет снимка или имя не по шаблону"),
+        },
+    )
+    def get(self, request: Request, name: str) -> HttpResponse:
+        path = f"img/{name}"
+        # Имя не по шаблону — 404 без запроса к базе.
+        image = KbImage.objects.filter(name=path).first() if IMAGE_NAME.fullmatch(path) else None
+        if image is None:
+            raise Http404
+        etag = f'"{image.sha256}"'
+        if etag in parse_etags(request.headers.get("If-None-Match", "")):
+            response = HttpResponse(status=304)
+        else:
+            response = HttpResponse(bytes(image.content), content_type=image.content_type)
+        response["ETag"] = etag
+        for header, value in IMAGE_HEADERS.items():
+            response[header] = value
+        return response
