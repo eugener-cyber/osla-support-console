@@ -16,7 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from support.audit import SYSTEM, acting_as, record
-from support.help.gateway import HelpGateway, HelpGuide
+from support.help.gateway import HelpContractError, HelpGateway, HelpGuide, HelpUnavailable
 from support.kb import normalize
 from support.locks import advisory_lock
 from support.models import AuditAction, KbArticle, KbSource
@@ -91,6 +91,14 @@ def refresh_guide(guide_id: UUID, *, gateway: HelpGateway) -> Result:
         return Result.REMOVED if hidden or exists else Result.ABSENT
 
 
+def _refresh_named(guide_id: UUID, gateway: HelpGateway) -> Result:
+    """``refresh_guide`` для сверки: в ошибке — id статьи, на которой сверка прервалась."""
+    try:
+        return refresh_guide(guide_id, gateway=gateway)
+    except (HelpContractError, HelpUnavailable) as error:
+        raise type(error)(f"статья {guide_id}: {error}") from error
+
+
 def sync_all(gateway: HelpGateway) -> Counter[Result]:
     """Сверка копии со списком HELP (ADR-0007): каждая статья списка перечитывается через H-1.
 
@@ -110,9 +118,9 @@ def sync_all(gateway: HelpGateway) -> Counter[Result]:
         if status != "ACTIVE" and not kept.filter(id=str(guide_id)).exists():
             done[Result.ABSENT] += 1  # черновик, которого в видимой копии нет: читать незачем
             continue
-        done[refresh_guide(guide_id, gateway=gateway)] += 1
+        done[_refresh_named(guide_id, gateway)] += 1
     for missing in kept.exclude(id__in=seen).values_list("id", flat=True):
-        done[refresh_guide(UUID(missing), gateway=gateway)] += 1
+        done[_refresh_named(UUID(missing), gateway)] += 1
     visible = KbArticle.objects.filter(source=KbSource.HELP, removed_at__isnull=True).count()
     with acting_as(SYSTEM):
         record(

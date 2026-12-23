@@ -25,7 +25,7 @@ class Command(BaseCommand):
             raise CommandError(str(error)) from error
         except (ServiceUnavailable, ContractError) as error:
             raise CommandError(
-                f"Сверка прервана, статьи вне списка HELP не скрыты: {error}"
+                f"Сверка прервана, журнал не записан; часть статей могла обновиться: {error}"
             ) from error
         self.stdout.write(
             f"Статьи HELP: сохранено {done[Result.SAVED]}, скрыто {done[Result.REMOVED]}, "
