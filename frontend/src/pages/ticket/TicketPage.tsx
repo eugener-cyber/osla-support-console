@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import {
@@ -20,6 +21,7 @@ import { FeedSessions } from '../../widgets/feed-sessions/FeedSessions';
 import { NotFoundPage } from '../not-found/NotFoundPage';
 import { KbSuggestions } from './KbSuggestions';
 import { ReplyForm, StatusForm } from './TicketActions';
+import { TicketIncident } from './TicketIncident';
 import { TicketProblem } from './TicketProblem';
 import { History, SectionForm } from './TicketSection';
 import styles from './TicketPage.module.scss';
@@ -116,6 +118,12 @@ function AuthorFeed({ companyId, userId }: { companyId: string; userId: string }
 export function TicketPage() {
   const { ticketId = '' } = useParams();
   const { currentData: ticket, error, isFetching } = useGetTicketQuery(ticketId);
+  // Черновик ответа — своего обращения: при переходе к другому обращению поле пустое.
+  const [draft, setDraft] = useState({ ticketId, text: '' });
+  const reply = draft.ticketId === ticketId ? draft.text : '';
+  const setReply = (text: string) => {
+    setDraft({ ticketId, text });
+  };
 
   if (isFetching && !ticket) {
     return <p role="status">Загрузка…</p>;
@@ -146,9 +154,15 @@ export function TicketPage() {
       <div className={styles.layout}>
         <div>
           <Conversation ticket={ticket} />
-          <ReplyForm ticketId={ticket.id} />
+          <ReplyForm ticketId={ticket.id} text={reply} setText={setReply} />
           <StatusForm key={`${ticket.status}-${ticket.type}`} ticket={ticket} />
           <SectionForm key={ticket.section?.code ?? ''} ticket={ticket} />
+          <TicketIncident
+            ticket={ticket}
+            onInsert={(template) => {
+              setReply(reply.trim() === '' ? template : `${reply.trimEnd()}\n\n${template}`);
+            }}
+          />
           <TicketProblem ticket={ticket} />
           <Context ticket={ticket} />
           <History ticket={ticket} />

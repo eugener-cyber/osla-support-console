@@ -56,3 +56,10 @@
   text-align: left;
   cursor: pointer;
 }
+
+// Шаблон ответа инцидента (#249): переносы строк как в тексте.
+.template {
+  padding: 8px 12px;
+  border-left: 3px solid var(--osla-semantic-border-primary);
+  white-space: pre-wrap;
+}
