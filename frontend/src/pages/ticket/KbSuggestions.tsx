@@ -7,7 +7,7 @@ import {
   useGetKbSuggestionsQuery,
 } from '../../app/api/consoleApi';
 import { ArticleBody } from '../../entities/kb/ArticleBody';
-import type { KbListItem } from '../../entities/kb/model';
+import { kbCaption, type KbListItem } from '../../entities/kb/model';
 import styles from './TicketPage.module.scss';
 
 const SEARCH_LIMIT = 10;
@@ -43,8 +43,9 @@ function Article({ item }: { item: KbListItem }) {
         {item.title}
       </button>
       <div className={styles.sub}>
-        {item.id} · {item.path}
-        {item.flagged && ' · на доработке'}
+        {[kbCaption({ ...item, type: '' }), item.flagged && 'на доработке']
+          .filter(Boolean)
+          .join(' · ')}
       </div>
       {open && <ArticleText id={item.id} title={item.title} />}
     </li>

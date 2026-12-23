@@ -26,6 +26,7 @@ describe('база знаний (#188)', () => {
       'Как добавить запись в журнал работ',
       'Обзор раздела «Сметы»',
       'Как загрузить файл на Диск',
+      'Как пригласить сотрудника',
     ]);
     expect(screen.getByText('на доработке')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Поиск'), 'СМЁТЫ');
@@ -84,8 +85,53 @@ describe('база знаний (#188)', () => {
     expect(router.state.location.pathname).toBe('/kb/OSLA-KB-002');
   });
 
-  it.each(['OSLA-KB-777', 'не-номер'])('%s — статья не найдена', async (id) => {
-    renderAt(`/kb/${id}`);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Статья не найдена.');
+  it('статья справочного центра: категория и теги, без UUID и пустых полей пакета (#255)', async () => {
+    renderAt('/kb');
+    const table = await screen.findByRole('table', { name: 'Статьи' });
+    const row = within(table)
+      .getByRole('link', { name: 'Как пригласить сотрудника' })
+      .closest('tr');
+    expect(row).not.toBeNull();
+    expect(row).toHaveTextContent('Компания и сотрудники');
+    expect(row).toHaveTextContent('приглашение, сотрудники');
+    expect(row).not.toHaveTextContent('3f1c2b9e');
+    await userEvent.type(screen.getByLabelText('Поиск'), 'приглашение');
+    await waitFor(() => {
+      expect(titles()).toEqual(['Как пригласить сотрудника']);
+    });
   });
+
+  it('карточка статьи справочного центра открывается по UUID', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/kb/3f1c2b9e-6a4d-4c8e-9b7a-2d5e8f0a1c34');
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
+      'Как пригласить сотрудника',
+    );
+    const caption = screen.getByText('Компания и сотрудники');
+    expect(caption.textContent).toBe('Компания и сотрудники');
+    expect(screen.getByText('Теги: приглашение, сотрудники')).toBeInTheDocument();
+    const related = screen.getByRole('region', { name: 'Похожие статьи' });
+    await user.click(within(related).getByRole('link', { name: 'Как загрузить файл на Диск' }));
+    expect(router.state.location.pathname).toBe('/kb/OSLA-KB-003');
+  });
+
+  it('модули без пустого значения статей справочного центра', async () => {
+    renderAt('/kb');
+    const select = await screen.findByLabelText('Модуль');
+    await waitFor(() => {
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual(['Все', 'Производство', 'Управление']);
+    });
+  });
+
+  it.each(['OSLA-KB-777', 'не-номер', '3F1C2B9E-6A4D-4C8E-9B7A-2D5E8F0A1C34'])(
+    '%s — статья не найдена',
+    async (id) => {
+      renderAt(`/kb/${id}`);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Статья не найдена.');
+    },
+  );
 });

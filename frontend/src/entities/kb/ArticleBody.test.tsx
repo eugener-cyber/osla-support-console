@@ -63,6 +63,14 @@ describe('тело статьи (#188)', () => {
     expect(body).toHaveTextContent('[ссылка](javascript:alert(1))');
   });
 
+  it('таблицы и блоки кода справочного центра остаются текстом (#255)', () => {
+    const body = renderBody('| a | b |\n|---|---|\n| 1 | 2 |\n\n```\nconst x = 1;\n```');
+    expect(body.querySelector('table, pre, code')).toBeNull();
+    expect(body).toHaveTextContent('| a | b |');
+    expect(body).toHaveTextContent('const x = 1;');
+    expect(body).toHaveTextContent('```');
+  });
+
   it('пустые строки не дают пустых абзацев', () => {
     expect(parseBlocks('\n\nтекст\n\n\n')).toEqual([{ kind: 'p', lines: ['текст'] }]);
   });
