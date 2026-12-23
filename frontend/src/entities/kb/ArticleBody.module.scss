@@ -10,7 +10,9 @@
   }
 }
 
-.stepText {
+.stepText,
+.stepImages {
+  // Одна колонка: снимок шага не шире текста, как одиночный (ревью #269, п. 1).
   max-width: var(--kb-text);
 }
 
@@ -24,6 +26,10 @@
     grid-template-columns: minmax(0, var(--kb-text)) minmax(280px, 1fr);
     gap: 24px;
     align-items: start;
+  }
+
+  .stepImages {
+    max-width: none;
   }
 
   .stepText > :first-child {
