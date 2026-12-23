@@ -96,7 +96,9 @@ def test_failed_page_hides_nothing_and_writes_no_journal(
     help_.on_request = lambda r: (
         httpx.Response(503) if r.url.params.get("offset") == "1" else None
     )
-    with pytest.raises(CommandError, match="прервана"):
+    with pytest.raises(
+        CommandError, match="^Сверка прервана, журнал не записан; часть статей могла обновиться: "
+    ):
         sync()
     assert KbArticle.objects.get(id=orphan).removed_at is None
     assert KbArticle.objects.filter(removed_at__isnull=True).count() == 2  # первая успела
