@@ -1,16 +1,26 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
+
+import styles from './ArticleBody.module.scss';
 
 /**
  * Тело статьи из узкого Markdown (ADR-0017): `#`/`##`, цитата `>`, `**жирный**`, списки `-` и
- * `1.`, абзацы, перенос строки двумя пробелами. Только элементы React из строк: без HTML, без
- * адресов и стилей из текста. Неизвестное показывается как текст.
+ * `1.`, абзацы, перенос строки двумя пробелами, снимок `![подпись](img/<имя>)` отдельной строкой
+ * (#263). Только элементы React из строк: без HTML, без стилей из текста; адрес снимка строится
+ * из имени, совпавшего с шаблоном, а не берётся из текста. Неизвестное показывается как текст.
  */
 type Block =
-  { kind: 'h1' | 'h2' | 'p' | 'quote'; lines: string[] } | { kind: 'ul' | 'ol'; items: string[] };
+  | { kind: 'h1' | 'h2' | 'p' | 'quote'; lines: string[] }
+  | { kind: 'ul'; items: string[] }
+  | { kind: 'ol'; items: string[]; start: number }
+  | { kind: 'image'; name: string; caption: string };
 
 const ORDERED = /^\d+\.\s+/;
+const ORDERED_START = /^(\d{1,4})\.\s/;
+/** Тот же шаблон, что `support/kb_images.py:IMAGE_LINE`; сверяется со всей строкой. */
+export const IMAGE_LINE =
+  /^!\[([^\]\n]{0,300})\]\(img\/([a-z0-9][a-z0-9_-]{0,79}\.(?:png|jpe?g))\)$/;
 
-function blockOf(line: string): Block['kind'] {
+function blockOf(line: string): Exclude<Block['kind'], 'image'> {
   if (line.startsWith('# ')) return 'h1';
   if (line.startsWith('## ')) return 'h2';
   if (line.startsWith('>')) return 'quote';
@@ -19,7 +29,7 @@ function blockOf(line: string): Block['kind'] {
   return 'p';
 }
 
-function content(kind: Block['kind'], line: string): string {
+function content(kind: Exclude<Block['kind'], 'image'>, line: string): string {
   switch (kind) {
     case 'h1':
       return line.slice(2);
@@ -38,19 +48,32 @@ function content(kind: Block['kind'], line: string): string {
 
 export function parseBlocks(text: string): Block[] {
   const blocks: Block[] = [];
-  for (const raw of text.split('\n')) {
+  for (const raw of text.replace(/\r\n/g, '\n').split('\n')) {
     if (raw.trim() === '') {
       blocks.push({ kind: 'p', lines: [] });
+      continue;
+    }
+    const image = IMAGE_LINE.exec(raw);
+    if (image) {
+      // Снимок — отдельный блок: разрывает абзац, цитату и список.
+      blocks.push({ kind: 'image', name: image[2] ?? '', caption: image[1] ?? '' });
       continue;
     }
     const kind = blockOf(raw);
     const value = content(kind, raw);
     const last = blocks.at(-1);
-    if (kind === 'ul' || kind === 'ol') {
-      if (last?.kind === kind) {
+    if (kind === 'ul') {
+      if (last?.kind === 'ul') {
         last.items.push(value);
       } else {
         blocks.push({ kind, items: [value] });
+      }
+    } else if (kind === 'ol') {
+      if (last?.kind === 'ol') {
+        last.items.push(value);
+      } else {
+        // Список после снимка продолжает счёт шагов: номер — из его первого пункта.
+        blocks.push({ kind, items: [value], start: Number(ORDERED_START.exec(raw)?.[1] ?? 1) });
       }
     } else if ((kind === 'p' || kind === 'quote') && last?.kind === kind && last.lines.length > 0) {
       last.lines.push(value);
@@ -84,6 +107,31 @@ function lines(values: string[]): ReactNode[] {
   ));
 }
 
+function ArticleImage({ name, caption }: { name: string; caption: string }) {
+  const [failed, setFailed] = useState(false);
+  const url = `/api/v1/kb/images/${name}`;
+  return (
+    <figure className={styles.figure}>
+      {failed ? (
+        <p className={styles.missing}>Снимок недоступен</p>
+      ) : (
+        <a href={url} target="_blank" rel="noopener noreferrer">
+          <img
+            className={styles.image}
+            src={url}
+            alt={caption || 'Снимок экрана'}
+            loading="lazy"
+            onError={() => {
+              setFailed(true);
+            }}
+          />
+        </a>
+      )}
+      {caption && <figcaption>{caption}</figcaption>}
+    </figure>
+  );
+}
+
 export function ArticleBody({ text, skipTitle }: { text: string; skipTitle?: string }) {
   const blocks = parseBlocks(text).filter(
     // Заголовок статьи уже в шапке страницы — его копию в начале тела не повторяем.
@@ -99,17 +147,24 @@ export function ArticleBody({ text, skipTitle }: { text: string; skipTitle?: str
             return <h2 key={index}>{lines(block.lines)}</h2>;
           case 'quote':
             return <blockquote key={index}>{lines(block.lines)}</blockquote>;
+          case 'image':
+            return <ArticleImage key={index} name={block.name} caption={block.caption} />;
           case 'ul':
-          case 'ol': {
-            const List = block.kind;
             return (
-              <List key={index}>
+              <ul key={index}>
                 {block.items.map((item, at) => (
                   <li key={at}>{inline(item)}</li>
                 ))}
-              </List>
+              </ul>
             );
-          }
+          case 'ol':
+            return (
+              <ol key={index} start={block.start === 1 ? undefined : block.start}>
+                {block.items.map((item, at) => (
+                  <li key={at}>{inline(item)}</li>
+                ))}
+              </ol>
+            );
           default:
             return <p key={index}>{lines(block.lines)}</p>;
         }
