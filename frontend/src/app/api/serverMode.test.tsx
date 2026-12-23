@@ -982,7 +982,9 @@ describe('консоль на настоящем API', () => {
     });
     renderAt(`/tickets/${TICKET.id}`);
     const block = await screen.findByRole('region', { name: 'Проблема продукта' });
+    await userEvent.type(within(block).getByRole('searchbox', { name: 'Найти проблему' }), 'P-4');
     await userEvent.click(await within(block).findByRole('button', { name: 'Привязать' }));
+    expect(calls.map((c) => c.url)).toContain('/api/v1/problems/?search=P-4&open=true');
     await waitFor(() => {
       expect(calls.filter((c) => c.url === `/api/v1/tickets/${TICKET.id}/`)).toHaveLength(2);
     });

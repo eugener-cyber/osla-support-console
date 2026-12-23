@@ -6,6 +6,7 @@ import {
   type ProblemChange,
   type ProblemDraft,
   type ProblemListItem,
+  PROBLEM_SEARCH_LIMIT,
   type ProblemQuery,
   PROBLEM_TARGETS,
 } from '../../../entities/problem/model';
@@ -87,19 +88,31 @@ function card(problem: StoredProblem): Problem {
   };
 }
 
+/** Поиск как на сервере: заголовок без учёта регистра или номер в записи P-12, p12, 12. */
+function matches(problem: StoredProblem, text: string): boolean {
+  const number = /^p?-?\s*(\d{1,9})$/i.exec(text);
+  return (
+    problem.title.toLowerCase().includes(text.toLowerCase()) ||
+    (number !== null && problem.number === Number(number[1]))
+  );
+}
+
 export function getProblems(query: ProblemQuery): ProblemListItem[] {
   allowed();
-  return problems
+  const text = query.search?.trim() ?? '';
+  const rows = problems
     .filter(
       (problem) =>
         (query.status === undefined || problem.status === query.status) &&
         (query.section === undefined ||
           (query.section === 'none'
             ? problem.section === null
-            : problem.section?.code === query.section)),
+            : problem.section?.code === query.section)) &&
+        (query.open !== true || problem.status !== 'closed') &&
+        (text === '' || matches(problem, text)),
     )
-    .sort((a, b) => b.number - a.number)
-    .map(counted);
+    .sort((a, b) => b.number - a.number);
+  return (text === '' ? rows : rows.slice(0, PROBLEM_SEARCH_LIMIT)).map(counted);
 }
 
 export function getProblem(id: string): Problem | null {

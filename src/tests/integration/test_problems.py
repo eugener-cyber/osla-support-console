@@ -310,3 +310,29 @@ def test_link_from_waiting_staff_keeps_problem_number_in_history(
     entry = AuditEntry.objects.filter(action=AuditAction.TICKET_CHANGED).latest("seq")
     assert unlinked.json()["status"] == "in_progress"
     assert entry.details == {"problem": "", "number": problem["number"]}
+
+
+def test_search_by_title_and_number_with_limit(operator: StaffMember, lead: StaffMember) -> None:
+    """Поиск на сервере для блока в карточке обращения (#245)."""
+    client = api(operator)
+    first = create(client, title="Не грузится Диск").json()
+    for n in range(21):
+        create(client, title=f"Ошибка отчёта {n}")
+    closed = create(client, title="Старый ДИСК").json()
+    Problem.objects.filter(pk=closed["id"]).update(status=ProblemStatus.CLOSED)
+
+    def titles(**params: Any) -> list[str]:
+        response = client.get(PROBLEMS, params)
+        assert response.status_code == 200, response.content
+        return [row["title"] for row in response.json()]
+
+    assert titles(search="диск") == ["Старый ДИСК", "Не грузится Диск"]
+    assert titles(search="диск", open="true") == ["Не грузится Диск"]
+    number = first["number"]
+    for text in (f"P-{number}", f"p{number}", str(number), f" P-{number} "):
+        assert "Не грузится Диск" in titles(search=text)
+    many = titles(search="отчёта")
+    assert len(many) == 20 and many[0] == "Ошибка отчёта 20"  # новые сверху
+    assert titles(search="нет такого") == []
+    assert len(titles()) == len(titles(search="  ")) == 23  # пустой поиск — весь список
+    assert client.get(PROBLEMS, {"search": "x" * 101}).status_code == 400
