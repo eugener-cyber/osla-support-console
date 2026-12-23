@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -164,6 +164,8 @@ class TicketSerializer(QueueItemSerializer):
 
 
 QUEUE_VIEWS = ("mine", "overdue", "night", "specialist")
+# Отбор по дате создания: 30 — период дашборда (ADR-0013), 7 — неделя.
+QUEUE_CREATED_DAYS = ("7", "30")
 
 
 class QueueQuery(serializers.Serializer[Any]):
@@ -180,6 +182,11 @@ class QueueQuery(serializers.Serializer[Any]):
     )
     section = serializers.CharField(
         required=False, max_length=32, help_text="none — без раздела; иначе код раздела"
+    )
+    created = serializers.ChoiceField(
+        choices=list(QUEUE_CREATED_DAYS),
+        required=False,
+        help_text="Созданные за последние N дней, граница как у периода дашборда (#244)",
     )
 
     def validate_assignee(self, value: str) -> str | UUID:
@@ -292,6 +299,13 @@ class TicketQueueView(APIView):
             OpenApiParameter("company", OpenApiTypes.UUID),
             OpenApiParameter("assignee", str, description="none или UUID сотрудника"),
             OpenApiParameter("section", str, description="none или код раздела продукта"),
+            OpenApiParameter(
+                "created",
+                str,
+                enum=list(QUEUE_CREATED_DAYS),
+                description="Созданные за последние N дней. С ним решённые и закрытые "
+                "не скрываются: так очередь совпадает с частыми разделами дашборда",
+            ),
             OpenApiParameter("limit", int, description="По умолчанию 50, не больше 200"),
             OpenApiParameter("offset", int),
         ],
@@ -318,6 +332,8 @@ class TicketQueueView(APIView):
             items = items.filter(section__isnull=True)
         elif "section" in wanted:
             items = items.filter(section__code=wanted["section"])
+        if "created" in wanted:
+            items = items.filter(created_at__gt=now - timedelta(days=int(wanted["created"])))
         views = _views(now, request.user)
         open_items = items.exclude(status__in=FINAL_STATUSES)
         counts = open_items.aggregate(
@@ -325,7 +341,7 @@ class TicketQueueView(APIView):
         )
         if "status" in wanted:
             items = items.filter(status=wanted["status"])
-        else:
+        elif "created" not in wanted:
             items = hide_old_final(items, now)
         if "view" in wanted:
             items = items.filter(views[wanted["view"]])

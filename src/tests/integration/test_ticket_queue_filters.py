@@ -123,7 +123,11 @@ def test_unknown_or_invisible_uuid_gives_empty(
 
 
 @pytest.mark.parametrize(
-    "params", [{"view": "all"}, {"company": "abc"}, {"assignee": "someone"}, {"status": "x"}]
+    "params",
+    [
+        {"view": "all"}, {"company": "abc"}, {"assignee": "someone"}, {"status": "x"},
+        {"created": "14"}, {"created": "week"},
+    ],  # fmt: skip
 )
 def test_bad_values_rejected(operator: Any, params: dict[str, str]) -> None:
     assert client_for(operator).get(QUEUE, params).status_code == 400
@@ -202,3 +206,29 @@ def test_substitute_sees_absent_colleague_tickets_as_not_mine(
     lead = staff(StaffRole.LEAD)
     body = page(client_for(lead), view="mine")
     assert str(ticket.id) not in ids(body)
+
+
+def test_created_narrows_queue_and_counts_and_shows_old_final(
+    operator: Any, own: ClientCompany, make_ticket: Callable[..., Ticket], settings: Any
+) -> None:
+    """``created`` — созданные за N дней, решённые среди них не скрываются (#244)."""
+    settings.QUEUE_FINAL_DAYS = 7
+    now = timezone.now()
+
+    def aged(days: int, **over: Any) -> Ticket:
+        made = make_ticket(own, assignee=operator, **over)
+        Ticket.objects.filter(pk=made.pk).update(created_at=now - timedelta(days=days))
+        return made
+
+    fresh = aged(2)
+    old_open = aged(40)
+    resolved = aged(
+        20, status=S.RESOLVED, close_reason=CLOSE_REASONS[0], resolved_at=now - timedelta(days=15)
+    )
+    client = client_for(operator)
+
+    assert ids(page(client)) == {str(fresh.id), str(old_open.id)}  # решённое скрыто по сроку
+    month = page(client, created="30")
+    assert ids(month) == {str(fresh.id), str(resolved.id)}
+    assert month["counts"]["mine"] == 1
+    assert ids(page(client, created="7")) == {str(fresh.id)}

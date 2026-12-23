@@ -144,9 +144,11 @@ describe('качество за 30 дней (#227)', () => {
         .getAllByRole('listitem')
         .map((li) => li.textContent),
     ).toEqual(['Диск: 4', 'Вход и доступ: 2', 'Задачник: 1']);
-    expect(within(quality).getByText('Без раздела: 2')).toBeInTheDocument();
+    const none = within(quality).getByRole('link', { name: 'Без раздела' });
+    expect(none).toHaveAttribute('href', '/tickets?section=none&created=30');
+    expect(none.parentElement).toHaveTextContent('Без раздела: 2');
     await userEvent.click(within(top).getByRole('link', { name: 'Диск' }));
-    expect(router.state.location.search).toBe('?section=disk');
+    expect(router.state.location.search).toBe('?section=disk&created=30');
   });
 
   it('пока история не покрывает период — «—» с подсказкой, а не ноль', async () => {

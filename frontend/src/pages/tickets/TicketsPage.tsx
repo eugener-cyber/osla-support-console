@@ -11,10 +11,12 @@ import {
 import { StatusChip } from '../../shared/ui/StatusChip';
 import { NormTimer } from '../../entities/ticket/NormTimer';
 import {
+  QUEUE_CREATED,
   QUEUE_MAX_LIMIT,
   QUEUE_PAGE,
   QUEUE_VIEW_LABELS,
   QUEUE_VIEWS,
+  type QueueCreated,
   type QueueView,
   TICKET_STATUS_LABELS,
   TICKET_STATUS_TONES,
@@ -56,6 +58,10 @@ function AssigneeSelect({ value, onChange }: { value: string; onChange: (next: s
   );
 }
 
+function parseCreated(value: string | null): QueueCreated | undefined {
+  return QUEUE_CREATED.find((option) => option === value);
+}
+
 export function TicketsPage() {
   const [params, setParams] = useSearchParams();
   const status = parseStatus(params.get('status'));
@@ -63,6 +69,7 @@ export function TicketsPage() {
   const company = params.get('company') ?? undefined;
   const assignee = params.get('assignee') ?? undefined;
   const section = params.get('section') ?? undefined;
+  const created = parseCreated(params.get('created'));
   const { data: me } = useGetMeQuery(undefined);
   const { data: sections } = useGetSectionsQuery(undefined);
   const { data: companies } = useGetCompanyOptionsQuery(undefined);
@@ -81,6 +88,7 @@ export function TicketsPage() {
     company,
     assignee,
     section,
+    created,
     limit,
   });
   const data = page?.results;
@@ -171,6 +179,19 @@ export function TicketsPage() {
                 {row.name}
               </option>
             ))}
+          </select>
+        </label>
+        <label>
+          Создано{' '}
+          <select
+            value={created ?? ''}
+            onChange={(e) => {
+              setParam('created', e.target.value);
+            }}
+          >
+            <option value="">За всё время</option>
+            <option value="7">За 7 дней</option>
+            <option value="30">За 30 дней</option>
           </select>
         </label>
         {me?.role === 'lead' && (

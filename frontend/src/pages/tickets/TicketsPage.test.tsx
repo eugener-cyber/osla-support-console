@@ -125,6 +125,32 @@ describe('отборы очереди (#180)', () => {
     expect(screen.getAllByText('Оператор Анна').length).toBeGreaterThan(0);
   });
 
+  it('отбор «Создано» — в адресе и в запросе к серверу (#244)', async () => {
+    const queue = vi.spyOn(backend, 'getTicketQueue');
+    const router = renderAt('/tickets');
+    await screen.findByRole('table');
+    await userEvent.selectOptions(screen.getByLabelText('Создано'), 'За 7 дней');
+    expect(router.state.location.search).toBe('?created=7');
+    await waitFor(() => {
+      expect(queue).toHaveBeenLastCalledWith(expect.objectContaining({ created: '7' }));
+    });
+    await userEvent.selectOptions(screen.getByLabelText('Создано'), 'За всё время');
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('имитация: «Создано» сужает и очередь, и счётчики', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-17T12:00:00+03:00'));
+    try {
+      const all = backend.getTicketQueue({});
+      const week = backend.getTicketQueue({ created: '7' });
+      expect(week.count).toBeLessThan(all.count);
+      expect(week.results.every((row) => row.createdAt > '2026-12-10T12:00:00+03:00')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('«Исполнитель» — только у руководителя', async () => {
     renderAt('/tickets');
     await screen.findByRole('table');

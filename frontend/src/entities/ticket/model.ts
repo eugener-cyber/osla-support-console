@@ -144,6 +144,10 @@ export const QUEUE_VIEW_LABELS: Record<QueueView, string> = {
   specialist: 'Ждём специалиста',
 };
 
+/** Отбор очереди по дате создания: 30 — период дашборда. */
+export const QUEUE_CREATED = ['7', '30'] as const;
+export type QueueCreated = (typeof QUEUE_CREATED)[number];
+
 export interface TicketQueueQuery {
   status?: TicketStatus | undefined;
   view?: QueueView | undefined;
@@ -152,6 +156,8 @@ export interface TicketQueueQuery {
   assignee?: string | undefined;
   /** none — без раздела; иначе код раздела продукта. */
   section?: string | undefined;
+  /** Созданные за последние N дней (#244); решённые и закрытые среди них не скрываются. */
+  created?: QueueCreated | undefined;
   /** Сколько первых обращений очереди отдать: по умолчанию 50, не больше QUEUE_MAX_LIMIT. */
   limit?: number | undefined;
 }
