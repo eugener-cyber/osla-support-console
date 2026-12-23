@@ -9,7 +9,6 @@ Core. Поэтому порядок и повторы событий не важ
 from __future__ import annotations
 
 import logging
-import zlib
 from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
@@ -18,13 +17,10 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from support.core.gateway import CoreCompany, CoreGateway, CoreUser
+from support.locks import advisory_lock
 from support.models import ClientCompany, ClientUser, CompanyMembership
 
 log = logging.getLogger(__name__)
-
-# Пространство advisory-lock синхронизации (int4). Ключ журнала — одно bigint, по документации
-# PostgreSQL такие ключи с парой int4 не пересекаются.
-_LOCK_SPACE = 0x5355_4331  # "SUC1"
 
 
 class CoreModel(StrEnum):
@@ -47,12 +43,6 @@ class Outcome:
     result: str
 
 
-def _lock(kind: str, object_id: UUID) -> None:
-    key = zlib.crc32(f"{kind}:{object_id}".encode()) - 2**31  # в диапазон int4
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [_LOCK_SPACE, key])
-
-
 def _save_company(found: CoreCompany, inn: str | None) -> None:
     ClientCompany.objects.update_or_create(
         id=found.id,
@@ -72,7 +62,7 @@ def refresh_company(company_id: UUID, gateway: CoreGateway | None = None) -> Out
     """Перечитать компанию и её ИНН из Core. Нет в Core — пометить ``removed_at``."""
     gateway = gateway or CoreGateway()
     with transaction.atomic():
-        _lock("company", company_id)
+        advisory_lock("company", company_id)
         found = gateway.company(company_id)
         if found is None:
             changed = ClientCompany.objects.filter(id=company_id, removed_at=None).update(
@@ -127,7 +117,7 @@ def refresh_user(user_id: UUID, gateway: CoreGateway | None = None) -> Outcome:
     """
     gateway = gateway or CoreGateway()
     with transaction.atomic():
-        _lock("user", user_id)
+        advisory_lock("user", user_id)
         found = gateway.user(user_id)
         if found is None or not found.memberships:
             changed = _remove_user(user_id)
@@ -139,7 +129,7 @@ def refresh_user(user_id: UUID, gateway: CoreGateway | None = None) -> Outcome:
 def store_user(found: CoreUser) -> Outcome:
     """Записать пользователя, уже прочитанного полным проходом ``core_sync``."""
     with transaction.atomic():
-        _lock("user", found.id)
+        advisory_lock("user", found.id)
         if not found.memberships:
             return Outcome("User", found.id, "removed" if _remove_user(found.id) else "unchanged")
         _save_user(found)
@@ -150,7 +140,7 @@ def store_company(found: CoreCompany, gateway: CoreGateway | None = None) -> Out
     """Записать компанию, уже прочитанную списком ``core_sync``; ИНН дочитывается."""
     gateway = gateway or CoreGateway()
     with transaction.atomic():
-        _lock("company", found.id)
+        advisory_lock("company", found.id)
         inn = gateway.inn(found.main_organization_id) if found.main_organization_id else None
         _save_company(found, inn)
     return Outcome(CoreModel.COMPANY, found.id, "saved")
