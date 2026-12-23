@@ -34,3 +34,12 @@ export async function clientView(user: string, company: string, id: string): Pro
   await api.dispose();
   return ticket;
 }
+
+/** Чужое обращение глазами клиента: его нет — 404 (допускаем и 403), и данных в ответе нет. */
+export async function clientCannotSee(user: string, company: string, id: string): Promise<void> {
+  const api = await clientApi(user, company);
+  const response = await api.get(`tickets/${id}/`);
+  expect([403, 404]).toContain(response.status());
+  expect(await response.text()).not.toContain(id);
+  await api.dispose();
+}

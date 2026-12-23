@@ -17,7 +17,9 @@ for (const { account, path, role } of HOME) {
     await loginAs(page, account);
     await expect(page).toHaveURL(path);
     // Шапка: «Имя, роль». Имя само по себе может встретиться и в данных раздела (журнал аудитора).
-    await expect(page.getByText(`${account}, ${role}`, { exact: true })).toBeVisible();
+    // На окне уже 1500 px подпись спрятана (#178, #181), видна плашка роли.
+    await expect(page.getByText(`${account}, ${role}`, { exact: true })).toBeAttached();
+    await expect(page.getByRole('banner').getByText(`Роль: ${role}`)).toBeVisible();
   });
 }
 
