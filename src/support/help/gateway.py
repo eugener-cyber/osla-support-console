@@ -7,6 +7,7 @@ API. Ответ разбирается строго. Нет ``status`` или о
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Final
 from uuid import UUID
@@ -15,7 +16,9 @@ from asu_s_sdk.connectors.asu_s.abstract import AsuAbstractConnector
 
 from support.asu_gateway import AsuGateway, ContractError, Fields, ServiceUnavailable
 
-GUIDE: Final = "/api/internal/v1/guides/guide/{id}/"
+GUIDES: Final = "/api/internal/v1/guides/guide/"
+GUIDE: Final = GUIDES + "{id}/"
+PAGE_SIZE: Final = 200
 STATUSES: Final = frozenset({"DRAFT", "ACTIVE"})
 BODY_MAX: Final = 64 * 1024
 """Предел текста статьи в байтах UTF-8, как у файла пакета (ADR-0017)."""
@@ -122,6 +125,15 @@ def parse_guide(raw: object, requested: UUID) -> HelpGuide:
     )
 
 
+def parse_row(raw: object, index: int) -> tuple[UUID, str]:
+    """Строка списка H-2: ``id`` и ``status``; остальное берётся из H-1."""
+    f = _fields(raw, f"guides[{index}]")
+    status = f.text("status")
+    if status not in STATUSES:
+        raise HelpContractError(f"{f.where}.status: неизвестное значение {status!r}")
+    return f.uuid("id"), status
+
+
 class HelpGateway(AsuGateway):
     """Чтение статей HELP по внутреннему токену ASU."""
 
@@ -133,3 +145,20 @@ class HelpGateway(AsuGateway):
         """Статья целиком; ``None`` — HELP ответил 404 (статья удалена)."""
         raw = self._call(self._connector(HelpConnector), GUIDE.format(id=guide_id))
         return None if raw is None else parse_guide(raw, guide_id)
+
+    def guides(self) -> Iterator[tuple[UUID, str]]:
+        """Все статьи HELP постранично (H-2): ``(id, status)``. Сбой страницы — исключение."""
+        connector = self._connector(HelpConnector)
+        offset = 0
+        while True:
+            params = {"limit": PAGE_SIZE, "offset": offset, "ordering": "created_at"}
+            raw = self._call(connector, GUIDES, params)
+            if raw is None:
+                raise HelpContractError(f"{GUIDES}: список ответил 404")
+            page = _fields(raw, GUIDES)
+            results = page.items("results")
+            for index, item in enumerate(results):
+                yield parse_row(item, offset + index)
+            offset += len(results)
+            if not results or page.raw.get("next") is None:
+                return

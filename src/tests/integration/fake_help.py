@@ -55,11 +55,23 @@ class FakeHelp:
             return httpx.Response(self.fail, json={"detail": "ошибка"})
         prefix = "/api/internal/v1/guides/guide/"
         path = request.url.path
+        if path == prefix:
+            return self._list(request)
         if path.startswith(prefix) and path.endswith("/"):
             found = self.guides.get(path[len(prefix) : -1])
             if found is not None:
                 return httpx.Response(200, json=found)
         return httpx.Response(404, json={"detail": "Не найдено."})
+
+    def _list(self, request: httpx.Request) -> httpx.Response:
+        limit = int(request.url.params["limit"])
+        offset = int(request.url.params["offset"])
+        rows = [{"id": g["id"], "status": g["status"]} for g in self.guides.values()]
+        page = rows[offset : offset + limit]
+        more = offset + limit < len(rows)
+        return httpx.Response(
+            200, json={"count": len(rows), "next": "next" if more else None, "results": page}
+        )
 
     def gateway(self, *args: Any, **kwargs: Any) -> HelpGateway:
         return HelpGateway(transport=httpx.MockTransport(self._handle), **kwargs)
