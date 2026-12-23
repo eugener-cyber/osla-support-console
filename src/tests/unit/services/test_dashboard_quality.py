@@ -5,7 +5,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from support.services.dashboard import Period
-from support.services.dashboard_quality import Change, TicketHistory, quality
+from support.services.dashboard_quality import (
+    Change,
+    TicketHistory,
+    quality,
+    time_to_first_value,
+)
+from support.services.funnel import Stage
 
 NOW = datetime(2026, 12, 18, 12, tzinfo=UTC)
 PERIOD = Period.ending(NOW)
@@ -127,3 +133,34 @@ def test_top_sections_and_no_section_apart() -> None:
         ("b", 3), ("a", 2), ("c", 1), ("d", 1), ("e", 1)
     ]  # fmt: skip
     assert body["noSection"] == 1
+
+
+def ttfv(*pairs: tuple[datetime | None, datetime | None]) -> dict:  # type: ignore[type-arg]
+    dates = [
+        {stage: at for stage, at in ((Stage.SPACE_READY, ready), (Stage.FIRST_VALUE, value)) if at}
+        for ready, value in pairs
+    ]
+    return time_to_first_value(dates, PERIOD)
+
+
+def test_ttfv_median_odd_and_even() -> None:
+    hours = [(day(1), day(1, 12)), (day(2), day(3, 10)), (day(4), day(4, 11))]
+    assert ttfv(*hours) == {"medianMinutes": 120, "companies": 3}
+    assert ttfv(*hours[:2]) == {"medianMinutes": (120 + 24 * 60) // 2, "companies": 2}
+
+
+def test_ttfv_empty_cohort() -> None:
+    assert ttfv() == {"medianMinutes": None, "companies": 0}
+    assert ttfv((day(1), None)) == {"medianMinutes": None, "companies": 0}
+
+
+def test_ttfv_period_bounds_since_excluded_now_included() -> None:
+    assert ttfv((BEFORE, PERIOD.since))["companies"] == 0
+    assert ttfv((BEFORE, NOW)) == {
+        "medianMinutes": int((NOW - BEFORE).total_seconds() // 60),
+        "companies": 1,
+    }
+
+
+def test_ttfv_value_before_ready_is_skipped() -> None:
+    assert ttfv((day(3), day(2)), (day(1), day(1, 11)))["companies"] == 1

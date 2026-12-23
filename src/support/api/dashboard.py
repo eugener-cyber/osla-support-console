@@ -46,6 +46,19 @@ QualitySchema = inline_serializer(
             )
         ),
         "noSection": serializers.IntegerField(),
+        "timeToFirstValue": inline_serializer(
+            "DashboardTimeToFirstValue",
+            {
+                "medianMinutes": serializers.IntegerField(
+                    allow_null=True,
+                    help_text="Медиана минут по часам от «Пространство готово» до «Первая ценность»",
+                ),
+                "companies": serializers.IntegerField(
+                    help_text="Компании, дошедшие до «Первой ценности» в периоде"
+                ),
+            },
+            help_text="Не зависит от истории обращений (#243)",
+        ),
     },
     help_text="Показатели качества по истории обращений (#227, ADR-0013)",
 )

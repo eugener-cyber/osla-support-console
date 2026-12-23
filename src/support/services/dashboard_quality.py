@@ -11,17 +11,20 @@
 - **Повторные открытия** — из решённых в периоде: открытые снова после этого решения.
 - **Очередь** — открытые сейчас и на начало периода (восстановлено по истории).
 - **Частые разделы** — топ-5 по созданным в периоде, по текущему разделу; «Без раздела» отдельно.
+- **Время до первой ценности** (#243) — медиана минут по часам от «Пространство готово» до
+  «Первая ценность» у компаний, дошедших до неё в периоде. От истории обращений не зависит.
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
 from support.services.dashboard import Period, median
+from support.services.funnel import Stage
 from support.services.tickets import FINAL_STATUSES, TicketStatus
 
 _FINAL = frozenset(status.value for status in FINAL_STATUSES)
@@ -126,3 +129,17 @@ def quality(
         ),
     }
     return body
+
+
+def time_to_first_value(
+    dates: Iterable[Mapping[Stage, datetime]], period: Period
+) -> dict[str, Any]:
+    """Медиана минут от «Пространство готово» до «Первая ценность» по компаниям, дошедшим до
+    неё в периоде. Минуты по часам: это время клиента, а не норматив поддержки. Компания с
+    «Первой ценностью» раньше «Пространства готово» — ошибка данных, в когорту не входит."""
+    durations = []
+    for stages in dates:
+        ready, value = stages.get(Stage.SPACE_READY), stages.get(Stage.FIRST_VALUE)
+        if ready is not None and value is not None and value in period and value >= ready:
+            durations.append(int((value - ready).total_seconds() // 60))
+    return {"medianMinutes": median(durations), "companies": len(durations)}

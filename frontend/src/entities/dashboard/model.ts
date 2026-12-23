@@ -81,6 +81,9 @@ export interface Quality {
   /** Топ-5 разделов по обращениям периода; «Без раздела» — отдельно. */
   sections: { code: string; name: string; count: number }[];
   noSection: number;
+  /** Время до первой ценности (#243): медиана минут по часам от «Пространство готово» до
+   * «Первая ценность» у компаний, дошедших до неё за период. От истории обращений не зависит. */
+  timeToFirstValue: { medianMinutes: number | null; companies: number };
 }
 
 export interface Dashboard {

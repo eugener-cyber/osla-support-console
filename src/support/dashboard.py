@@ -57,7 +57,12 @@ from support.services.dashboard import (
     owner_at,
     reaction,
 )
-from support.services.dashboard_quality import Change, TicketHistory, quality
+from support.services.dashboard_quality import (
+    Change,
+    TicketHistory,
+    quality,
+    time_to_first_value,
+)
 from support.services.funnel import DEFAULT_THRESHOLDS, Signal, Stage, stuck_episodes
 from support.services.tickets import FINAL_STATUSES, TicketType
 from support.services.visibility import StaffRole
@@ -386,9 +391,8 @@ def build(member: StaffMember, now: datetime) -> dict[str, Any]:
         (t for t in open_tickets if t.is_overdue(now)),
         key=lambda t: (t.due_at or now, t.number),
     )
-    signals = {
-        pk: assess(dates, now).signal for pk, dates in stage_dates_for(visible.values()).items()
-    }
+    stages = stage_dates_for(visible.values())
+    signals = {pk: assess(dates, now).signal for pk, dates in stages.items()}
     stuck = sorted(
         (visible[pk] for pk, signal in signals.items() if signal is Signal.STUCK),
         key=lambda c: (c.name, c.pk),
@@ -449,6 +453,7 @@ def build(member: StaffMember, now: datetime) -> dict[str, Any]:
             "applicationsWithoutContact": waiting.count(),
         },
         "operators": _operator_rows(members, period),
-        "quality": _quality(visible, period),
+        "quality": _quality(visible, period)
+        | {"timeToFirstValue": time_to_first_value(stages.values(), period)},
         "attention": attention,
     }
