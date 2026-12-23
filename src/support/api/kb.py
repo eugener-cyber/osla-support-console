@@ -150,11 +150,17 @@ class KbImageView(APIView):
     def get(self, request: Request, name: str) -> HttpResponse:
         path = f"img/{name}"
         # Имя не по шаблону — 404 без запроса к базе.
-        image = KbImage.objects.filter(name=path).first() if IMAGE_NAME.fullmatch(path) else None
+        # Содержимое (до 2 МБ) не читается, пока не ясно, что нужен ответ 200.
+        image = (
+            KbImage.objects.filter(name=path).only("sha256", "content_type").first()
+            if IMAGE_NAME.fullmatch(path)
+            else None
+        )
         if image is None:
             raise Http404
         etag = f'"{image.sha256}"'
-        if etag in parse_etags(request.headers.get("If-None-Match", "")):
+        matches = parse_etags(request.headers.get("If-None-Match", ""))
+        if etag in matches:
             response = HttpResponse(status=304)
         else:
             response = HttpResponse(bytes(image.content), content_type=image.content_type)

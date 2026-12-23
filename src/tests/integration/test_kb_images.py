@@ -243,6 +243,16 @@ def test_etag_304_and_change_after_import() -> None:
 
 
 @pytest.mark.usefixtures("loaded")
+def test_304_does_not_read_content() -> None:
+    api = client_for(member())
+    etag = api.get(URL)["ETag"]
+    with CaptureQueriesContext(connection) as queries:
+        assert api.get(URL, HTTP_IF_NONE_MATCH=etag).status_code == 304
+    image_queries = [q["sql"] for q in queries if "support_kbimage" in q["sql"]]
+    assert len(image_queries) == 1 and '"content"' not in image_queries[0].split("FROM")[0]
+
+
+@pytest.mark.usefixtures("loaded")
 def test_needs_staff_even_for_304() -> None:
     etag = client_for(member()).get(URL)["ETag"]
     assert APIClient().get(URL).status_code in (401, 403)
