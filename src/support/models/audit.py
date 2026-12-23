@@ -53,6 +53,7 @@ class AuditAction(models.TextChoices):
     FEEDBACK_CHANGED = "feedback_changed", "Замечание о консоли"
     FEEDBACK_VIEWED = "feedback_viewed", "Просмотр снимка замечания"
     KB_IMPORTED = "kb_imported", "Загрузка статей базы знаний"
+    KB_SYNCED = "kb_synced", "Сверка базы знаний со справочным центром"
     MODULE_TOGGLED = "module_toggled", "Включение или выключение модуля консоли"
     DEALS_VIEWED = "deals_viewed", "Просмотр списка сделок"
     DEAL_VIEWED = "deal_viewed", "Просмотр сделки"

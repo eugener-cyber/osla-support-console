@@ -243,3 +243,23 @@ def test_staff_networks_need_a_trusted_proxy(monkeypatch: pytest.MonkeyPatch) ->
     assert load(monkeypatch, NUM_PROXIES="0")["STAFF_NETWORKS"] == ()
     with pytest.raises(ImproperlyConfigured, match="NUM_PROXIES ≥ 1"):
         load(monkeypatch, STAFF_NETWORKS="10.20.0.0/16", NUM_PROXIES="0")
+
+
+def test_kb_source_defaults_to_packages_and_help_host_is_optional(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = load(monkeypatch, KB_SOURCE=None, ASU_S_HELP_HOST=None)
+    assert settings["KB_SOURCE"] == "package" and settings["ASU_S_HELP_HOST"] == ""
+
+
+def test_help_source_needs_help_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ImproperlyConfigured, match="ASU_S_HELP_HOST"):
+        load(monkeypatch, KB_SOURCE="help", ASU_S_HELP_HOST=" ")
+    settings = load(monkeypatch, KB_SOURCE=" help ", ASU_S_HELP_HOST="http://help.local")
+    assert settings["KB_SOURCE"] == "help" and settings["ASU_S_HELP_HOST"] == "http://help.local"
+
+
+@pytest.mark.parametrize("value", ["HELP", "zip", "", "package,help"])
+def test_unknown_kb_source_stops_startup(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    with pytest.raises(ImproperlyConfigured, match="KB_SOURCE"):
+        load(monkeypatch, KB_SOURCE=value)

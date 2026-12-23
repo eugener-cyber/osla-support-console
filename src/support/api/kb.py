@@ -15,7 +15,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from support.kb import ID, QUERY_MAX, normalize
+from support.kb import QUERY_MAX, article_id_valid, normalize, visible_articles
 from support.models import KbArticle
 
 
@@ -25,6 +25,8 @@ class KbListItemSerializer(serializers.Serializer[KbArticle]):
     type = serializers.CharField()
     module = serializers.CharField()
     path = serializers.CharField()
+    category = serializers.CharField(help_text="Категория справочного центра; у пакета пусто")
+    tags = serializers.ListField(child=serializers.CharField(), help_text="Теги справочного центра")
     flagged = serializers.SerializerMethodField()
 
     def get_flagged(self, article: KbArticle) -> bool:
@@ -45,16 +47,17 @@ class KbArticleSerializer(KbListItemSerializer):
     related = serializers.SerializerMethodField()
 
     def get_related(self, article: KbArticle) -> list[dict[str, str]]:
-        # Только существующие и не сама статья, в порядке пакета.
+        # Только видимые и не сама статья, в порядке источника: связь на ещё не пришедшую или
+        # скрытую статью хранится и появится, когда статья станет видна (#255).
         wanted = [item for item in article.related if item != article.id]
-        titles = dict(KbArticle.objects.filter(id__in=wanted).values_list("id", "title"))
+        titles = dict(visible_articles().filter(id__in=wanted).values_list("id", "title"))
         return [
             {"id": item, "title": titles[item]} for item in dict.fromkeys(wanted) if item in titles
         ]
 
 
 class KbListView(APIView):
-    """GET /api/v1/kb/ — статьи без текста, по номеру; без страниц: пакет — сотни статей."""
+    """GET /api/v1/kb/ — видимые статьи без текста, в порядке источника; без страниц: сотни."""
 
     @extend_schema(
         operation_id="kb_list",
@@ -67,7 +70,7 @@ class KbListView(APIView):
         responses=KbListItemSerializer(many=True),
     )
     def get(self, request: Request) -> Response:
-        articles = KbArticle.objects.order_by("number")
+        articles = visible_articles()
         query = normalize(request.query_params.get("query", "").strip()[:QUERY_MAX])
         if query:
             articles = articles.filter(search_text__contains=query)
@@ -89,7 +92,9 @@ class KbArticleView(APIView):
     def get(self, request: Request, article_id: str) -> Response:
         # Номер не по шаблону — 404 без запроса к базе.
         article = (
-            KbArticle.objects.filter(id=article_id).first() if ID.fullmatch(article_id) else None
+            visible_articles().filter(id=article_id).first()
+            if article_id_valid(article_id)
+            else None
         )
         if article is None:
             raise Http404

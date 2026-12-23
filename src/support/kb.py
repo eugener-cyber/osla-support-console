@@ -18,10 +18,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
 
-from django.db import transaction
+from django.conf import settings
+from django.db import models, transaction
 
 from support.audit import SYSTEM, acting_as, record
-from support.models import AuditAction, KbArticle
+from support.models import AuditAction, KbArticle, KbSource
 
 ARCHIVE_MAX: Final = 20 * 1024 * 1024
 FILES_MAX: Final = 1000
@@ -36,6 +37,34 @@ TAG: Final = re.compile(r"<[A-Za-z!/?]")
 
 _TEXT: Final = {"title": 300, "type": 100, "module": 100, "path": 500}
 _LISTS: Final = ("roles", "keywords", "questions", "related", "review_flags")
+
+
+HELP_ID: Final = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+"""Номер статьи справочного центра: UUID HELP в нижнем регистре (#255)."""
+
+
+def visible_articles() -> models.QuerySet[KbArticle]:
+    """Статьи, которые видят сотрудники (#255): источник из ``KB_SOURCE``, не снятые с публикации.
+
+    Единственная точка выбора статей для списка, карточки, связей и подсказок: статья другого
+    источника или скрытая в консоли не показывается нигде.
+    """
+    source = KbSource(settings.KB_SOURCE)
+    articles = KbArticle.objects.filter(source=source, removed_at__isnull=True)
+    if source is KbSource.HELP:
+        # У справочного центра нет номеров: порядок его категорий, затем заголовок.
+        return articles.order_by("category_order", "category", "title", "id")
+    return articles.order_by("number")
+
+
+def article_id_valid(article_id: str) -> bool:
+    """Номер по шаблону источника из ``KB_SOURCE``: иначе 404 без запроса к базе."""
+    pattern = HELP_ID if settings.KB_SOURCE == KbSource.HELP else ID
+    return pattern.fullmatch(article_id) is not None
+
+
+class PackagesDisabled(Exception):
+    """Импорт пакетов выключен: база знаний берётся из справочного центра (#255)."""
 
 
 class KbError(Exception):
@@ -170,7 +199,12 @@ def read_pack(data: bytes) -> list[dict[str, Any]]:
 
 
 def import_pack(data: bytes, now: datetime) -> ImportResult:
-    """Разобрать пакет целиком, затем записать одной транзакцией вместе с записью журнала."""
+    """Разобрать пакет целиком, затем записать одной транзакцией вместе с записью журнала.
+
+    При ``KB_SOURCE=help`` отказывает до разбора: ничего не пишется ни в статьи, ни в журнал.
+    """
+    if settings.KB_SOURCE == KbSource.HELP:
+        raise PackagesDisabled
     articles = read_pack(data)
     added = updated = 0
     with transaction.atomic(), acting_as(SYSTEM):

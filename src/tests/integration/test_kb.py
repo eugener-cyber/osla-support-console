@@ -281,7 +281,8 @@ def test_list_sorted_by_number_search_and_module() -> None:
     row = api.get("/api/v1/kb/").json()[1]
     assert row == {
         "id": "OSLA-KB-002", "title": "Ёлочная смета", "type": "Инструкция",
-        "module": "Управление", "path": "Производство › Журнал", "flagged": True,
+        "module": "Управление", "path": "Производство › Журнал", "category": "", "tags": [],
+        "flagged": True,
     }  # fmt: skip
     assert ids(api.get("/api/v1/kb/", {"query": "  ЕЛОЧНАЯ "})) == ["OSLA-KB-002"]
     assert ids(api.get("/api/v1/kb/", {"query": "где МОЙ"})) == [
