@@ -7,7 +7,7 @@
 - **Время до решения** — медиана рабочих минут от создания до первого «→ Решено» у обращений,
   созданных после начала истории и впервые решённых в периоде.
 - **Передано специалистам** — из созданных в периоде: побывавшие в «Ждём специалиста» или
-  привязанные к проблеме.
+  привязанные к проблеме либо к инциденту.
 - **Повторные открытия** — из решённых в периоде: открытые снова после этого решения.
 - **Очередь** — открытые сейчас и на начало периода (восстановлено по истории).
 - **Частые разделы** — топ-5 по созданным в периоде, по текущему разделу; «Без раздела» отдельно.
@@ -31,6 +31,8 @@ _FINAL = frozenset(status.value for status in FINAL_STATUSES)
 _RESOLVED = TicketStatus.RESOLVED.value
 _WAITING_STAFF = TicketStatus.WAITING_STAFF.value
 TOP_SECTIONS = 5
+# Привязка к проблеме (#226) или к инциденту SEV (#249) — тоже «передано специалистам».
+_LINKS = frozenset({"problem", "incident"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +116,7 @@ def quality(
     handed = sum(
         any(
             (c.kind == "status" and c.after == _WAITING_STAFF)
-            or (c.kind == "problem" and c.after != "")
+            or (c.kind in _LINKS and c.after != "")
             for c in t.changes
         )
         for t in created

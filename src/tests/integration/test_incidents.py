@@ -320,3 +320,140 @@ def test_incident_reads_as_its_number(lead: StaffMember) -> None:
     declare(api(lead))
     row = Incident.objects.get()
     assert str(row) == f"INC-{row.number}"
+
+
+# --- Часть 2: ход работ, итог и плашка в продукте -------------------------------------------
+
+UPDATES = "updates/"
+RESOLVE = "resolve/"
+
+
+def act(client: APIClient, incident: dict[str, Any], tail: str, **body: Any) -> Any:
+    return client.post(f"{INCIDENTS}{incident['id']}/{tail}", body, format="json")
+
+
+def test_update_reaches_open_linked_tickets_without_status_change(
+    operator: StaffMember, lead: StaffMember, ticket: Ticket, mocker: Any
+) -> None:
+    sent = mocker.patch("support.api.delivery.notify_after_commit")
+    incident = declare(api(lead)).json()
+    link(api(operator), ticket, incident["id"])
+    blocked = company_ticket(operator, "СК Закрытая")
+    link(api(operator), blocked, incident["id"])
+    blocked.author.is_blocked = True
+    blocked.author.save()
+    done = company_ticket(operator, "СК Север")
+    link(api(operator), done, incident["id"])
+    tickets.change_status(done.id, TicketStatus.RESOLVED, "Дана инструкция", operator)
+
+    response = act(api(lead), incident, UPDATES, message="Нашли причину, восстанавливаем.")
+
+    assert response.status_code == 200, response.content
+    feed = response.json()["updates"]
+    assert [(u["kind"], u["sent"], u["skipped"]) for u in feed] == [("update", 1, 1)]
+    ticket.refresh_from_db()
+    assert ticket.status == TicketStatus.WAITING_STAFF  # статус хода работ не меняет
+    assert ticket.first_responded_at is not None  # засчитан первым ответом
+    assert ticket.messages.filter(sender="operator").get().text == "Нашли причину, восстанавливаем."
+    assert sent.call_count == 1
+    replied = AuditEntry.objects.filter(action=AuditAction.TICKET_REPLIED)
+    assert [e.company_id for e in replied] == [ticket.company_id]
+    summary = AuditEntry.objects.filter(action=AuditAction.INCIDENT_CHANGED).last()
+    assert summary is not None
+    assert summary.details == {"op": "update", "sent": 1, "skipped": 1}
+    assert "восстанавливаем" not in str([e.details for e in AuditEntry.objects.all()])
+    assert act(api(operator), incident, UPDATES, message="Тест").status_code == 403
+    assert act(api(lead), incident, UPDATES).status_code == 400
+
+
+def test_resolve_needs_monitoring_and_verification(
+    operator: StaffMember, lead: StaffMember, ticket: Ticket, mocker: Any
+) -> None:
+    mocker.patch("support.api.delivery.notify_after_commit")
+    incident = declare(api(lead)).json()
+    link(api(operator), ticket, incident["id"])
+    url = f"{INCIDENTS}{incident['id']}/"
+    done = {"message": "Сбой устранён, всё работает.", "verified": True}
+
+    early = act(api(lead), incident, RESOLVE, **done)
+    assert early.status_code == 400 and "проверки восстановления" in early.json()["detail"]
+    api(lead).patch(url, {"status": "monitoring"}, format="json")
+    unverified = act(api(lead), incident, RESOLVE, message="Готово", verified=False)
+    assert unverified.status_code == 400 and "verified" in unverified.json()
+
+    closed = act(api(lead), incident, RESOLVE, **done)
+
+    assert closed.status_code == 200, closed.content
+    body = closed.json()
+    assert body["status"] == "resolved" and body["endedAt"] is not None
+    assert [(u["kind"], u["sent"]) for u in body["updates"]] == [("resolution", 1)]
+    ticket.refresh_from_db()
+    assert ticket.status == TicketStatus.RESOLVED and ticket.close_reason == "Исправлено"
+    changed = AuditEntry.objects.filter(
+        action=AuditAction.TICKET_CHANGED, details__status="resolved"
+    )
+    assert [e.company_id for e in changed] == [ticket.company_id]
+    again = act(api(lead), incident, RESOLVE, **done)
+    assert again.status_code == 400 and "завершён" in again.json()["detail"]
+    assert act(api(lead), incident, UPDATES, message="Ещё").status_code == 400
+
+
+def test_engineer_without_escalations_resolves_and_sees_only_counts(
+    operator: StaffMember, lead: StaffMember, engineer: StaffMember, ticket: Ticket, mocker: Any
+) -> None:
+    """L3 пишет клиентам всех привязанных обращений, но видит их только числами (ADR-0021)."""
+    mocker.patch("support.api.delivery.notify_after_commit")
+    incident = declare(api(engineer)).json()
+    link(api(operator), ticket, incident["id"])
+    api(engineer).patch(f"{INCIDENTS}{incident['id']}/", {"status": "monitoring"}, format="json")
+
+    response = act(api(engineer), incident, RESOLVE, message="Исправили.", verified=True)
+
+    assert response.status_code == 200, response.content
+    body = response.json()
+    assert body["tickets"] == [] and body["hiddenTickets"] == 1 and body["hiddenCompanies"] == 1
+    assert "СК Монолит" not in response.content.decode()
+    ticket.refresh_from_db()
+    assert ticket.status == TicketStatus.RESOLVED
+
+
+def test_client_banner_shows_only_public_fields_of_active_incidents(lead: StaffMember) -> None:
+    from tests.integration.test_client_tickets_api import client_user, company, jwt_client
+
+    home = company()
+    client = jwt_client(client_user(home).id, home.id)
+    shown = declare(
+        api(lead), section="disk", description="Внутреннее: упал узел хранения",
+        template="Шаблон для операторов",
+    ).json()  # fmt: skip
+    gone = declare(api(lead), title="Ложный").json()
+    api(lead).post(f"{INCIDENTS}{gone['id']}/cancel/", {"reason": "Ошибка"}, format="json")
+    journal = AuditEntry.objects.count()
+
+    response = client.get("/api/v1/client/incidents/active/")
+
+    assert response.status_code == 200, response.content
+    [row] = response.json()
+    assert set(row) == {"number", "severity", "section", "notice", "startedAt", "updatedAt"}
+    assert row["number"] == shown["number"] and row["section"]["code"] == "disk"
+    assert row["notice"] == "Файлы Диска временно не открываются. Мы уже исправляем."
+    text = response.content.decode()
+    assert "Внутреннее" not in text and "Шаблон" not in text and "Не открываются" not in text
+    assert AuditEntry.objects.count() == journal
+    assert APIClient().get("/api/v1/client/incidents/active/").status_code in (401, 403)
+    assert api(lead).get("/api/v1/client/incidents/active/").status_code in (401, 403)
+
+
+def test_incident_journal_keeps_field_names_not_texts(lead: StaffMember) -> None:
+    incident = declare(api(lead), description="Узел хранения №3", template="Шаблон ответа").json()
+    api(lead).patch(
+        f"{INCIDENTS}{incident['id']}/",
+        {"notice": "Новый текст плашки", "template": "Другой шаблон"},
+        format="json",
+    )
+    changed = AuditEntry.objects.filter(action=AuditAction.INCIDENT_CHANGED).last()
+    assert changed is not None
+    assert changed.details == {"op": "updated", "fields": ["notice", "template"]}
+    journal = str([e.details for e in AuditEntry.objects.all()])
+    for text in ("Узел хранения", "Шаблон ответа", "Новый текст", "Другой шаблон", "Файлы Диска"):
+        assert text not in journal

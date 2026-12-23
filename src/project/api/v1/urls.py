@@ -58,8 +58,11 @@ from support.api.feedback import (
 )
 from support.api.incidents import (
     ActiveIncidentsView,
+    ClientActiveIncidentsView,
     IncidentCancelView,
+    IncidentResolveView,
     IncidentsView,
+    IncidentUpdatesView,
     IncidentView,
 )
 from support.api.kb import KbArticleView, KbListView
@@ -171,6 +174,16 @@ urlpatterns = [
     path("incidents/active/", ActiveIncidentsView.as_view(), name="incidents-active"),
     path("incidents/<uuid:incident_id>/", IncidentView.as_view(), name="incident"),
     path(
+        "incidents/<uuid:incident_id>/updates/",
+        IncidentUpdatesView.as_view(),
+        name="incident-updates",
+    ),
+    path(
+        "incidents/<uuid:incident_id>/resolve/",
+        IncidentResolveView.as_view(),
+        name="incident-resolve",
+    ),
+    path(
         "incidents/<uuid:incident_id>/cancel/",
         IncidentCancelView.as_view(),
         name="incident-cancel",
@@ -257,6 +270,11 @@ urlpatterns = [
         name="feedback-screenshot",
     ),
     path("client/tickets/", ClientTicketsView.as_view(), name="client-tickets"),
+    path(
+        "client/incidents/active/",
+        ClientActiveIncidentsView.as_view(),
+        name="client-incidents-active",
+    ),
     path("client/tickets/<uuid:ticket_id>/", ClientTicketView.as_view(), name="client-ticket"),
     path(
         "client/tickets/<uuid:ticket_id>/reply/",
