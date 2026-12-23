@@ -2,6 +2,9 @@
 // Раскладка зависит от ширины статьи (контейнер), а не окна: в узкой панели обращения — одна колонка.
 .body {
   --kb-text: 820px;
+  // Колонка снимков шага: 320–420 px, снимок 1600×1000 — 200–260 px высотой (#270).
+  --kb-side-min: 320px;
+  --kb-side: 420px;
 
   container-type: inline-size;
 
@@ -20,16 +23,23 @@
   margin-top: 0;
 }
 
-@container (width >= 1000px) {
+// Порог = --kb-text + gap + --kb-side-min (820 + 24 + 320); var() в условии @container не работает.
+@container (width >= 1164px) {
   .step {
     display: grid;
-    grid-template-columns: minmax(0, var(--kb-text)) minmax(280px, 1fr);
+    grid-template-columns: minmax(0, var(--kb-text)) minmax(var(--kb-side-min), var(--kb-side));
     gap: 24px;
     align-items: start;
   }
 
   .stepImages {
     max-width: none;
+
+    // Узкий высокий снимок (экран телефона) не растягивает шаг вниз.
+    .image {
+      width: auto;
+      max-height: 420px;
+    }
   }
 
   .stepText > :first-child {
