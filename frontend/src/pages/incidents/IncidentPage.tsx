@@ -440,8 +440,9 @@ export function IncidentPage() {
         <p className={styles.sub}>Сообщений пока не было.</p>
       ) : (
         <ul className={styles.feed} aria-label="Лента инцидента">
-          {incident.updates.map((update) => (
-            <li key={`${update.createdAt}|${update.kind}|${update.text}`}>
+          {incident.updates.map((update, index) => (
+            // Лента только дополняется (триггер на сервере): порядковый номер — устойчивый ключ.
+            <li key={index}>
               <strong>{FEED_LABELS[update.kind]}</strong>{' '}
               <span className={styles.sub}>
                 {update.authorName}, {dateTime.format(new Date(update.createdAt))}

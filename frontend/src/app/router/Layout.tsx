@@ -71,15 +71,18 @@ function IncidentBanner() {
     return null;
   }
   const more = data.length - 1;
+  // Область status объявляет новый инцидент скринридеру, ссылка внутри остаётся ссылкой.
   return (
-    <Link
-      to={`/incidents/${first.id}`}
-      className={styles.incident}
-      data-urgent={String(first.severity <= 2)}
-    >
-      Идёт инцидент INC-{first.number} · SEV-{first.severity} · {first.title}
-      {more > 0 && ` · и ещё ${String(more)}`}
-    </Link>
+    <span role="status">
+      <Link
+        to={`/incidents/${first.id}`}
+        className={styles.incident}
+        data-urgent={String(first.severity <= 2)}
+      >
+        Идёт инцидент INC-{first.number} · SEV-{first.severity} · {first.title}
+        {more > 0 && ` · и ещё ${String(more)}`}
+      </Link>
+    </span>
   );
 }
 
