@@ -211,3 +211,15 @@ class CanEscalate(IsActiveStaff):
             "lead",
             "operator",
         )
+
+
+class IsIncidentManager(IsActiveStaff):
+    """Объявить, править, закрыть и отменить инцидент SEV (#249): руководитель и инженер L3."""
+
+    message = "Инцидентами управляют руководитель и инженер L3"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and getattr(request.user, "role", None) in (
+            "lead",
+            "engineer",
+        )

@@ -56,6 +56,12 @@ from support.api.feedback import (
     FeedbackScreenshotView,
     FeedbackView,
 )
+from support.api.incidents import (
+    ActiveIncidentsView,
+    IncidentCancelView,
+    IncidentsView,
+    IncidentView,
+)
 from support.api.kb import KbArticleView, KbListView
 from support.api.modules import ModuleListView, ModuleView
 from support.api.portfolio import CompanyCardView, CompanyOptionsView, PortfolioView
@@ -72,6 +78,7 @@ from support.api.stages import CompanyStageView
 from support.api.tickets import (
     TicketAssigneesView,
     TicketDetailView,
+    TicketIncidentView,
     TicketKbSuggestionsView,
     TicketProblemView,
     TicketQueueView,
@@ -157,6 +164,17 @@ urlpatterns = [
     path("tickets/<uuid:ticket_id>/reply/", TicketReplyView.as_view(), name="ticket-reply"),
     path("tickets/<uuid:ticket_id>/section/", TicketSectionView.as_view(), name="ticket-section"),
     path("tickets/<uuid:ticket_id>/problem/", TicketProblemView.as_view(), name="ticket-problem"),
+    path(
+        "tickets/<uuid:ticket_id>/incident/", TicketIncidentView.as_view(), name="ticket-incident"
+    ),
+    path("incidents/", IncidentsView.as_view(), name="incidents"),
+    path("incidents/active/", ActiveIncidentsView.as_view(), name="incidents-active"),
+    path("incidents/<uuid:incident_id>/", IncidentView.as_view(), name="incident"),
+    path(
+        "incidents/<uuid:incident_id>/cancel/",
+        IncidentCancelView.as_view(),
+        name="incident-cancel",
+    ),
     path("problems/", ProblemsView.as_view(), name="problems"),
     path("problems/<uuid:problem_id>/", ProblemView.as_view(), name="problem"),
     path("problems/<uuid:problem_id>/notify/", ProblemNotifyView.as_view(), name="problem-notify"),

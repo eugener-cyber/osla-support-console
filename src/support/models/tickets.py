@@ -18,6 +18,9 @@ from support.models.core import ClientCompany, ClientUser
 from support.models.staff import JournaledModel, StaffMember
 from support.services.tickets import (
     CLOSE_REASONS,
+    INCIDENT_ENDED,
+    SEVERITIES,
+    IncidentStatus,
     ProblemStatus,
     TicketStatus,
     TicketType,
@@ -26,7 +29,9 @@ from support.services.tickets import (
 
 NUMBER_SEQUENCE = "support_ticket_number"
 PROBLEM_SEQUENCE = "support_problem_number"
+INCIDENT_SEQUENCE = "support_incident_number"
 _FINAL = [TicketStatus.RESOLVED.value, TicketStatus.CLOSED.value]
+_ENDED = sorted(s.value for s in INCIDENT_ENDED)
 
 
 class ProductSection(JournaledModel):
@@ -94,6 +99,106 @@ class Problem(JournaledModel):
         super().save(*args, **kwargs)
 
 
+class Incident(JournaledModel):
+    """Инцидент SEV-1–4 (#249, ADR-0021): сбой сервиса, затронувший нескольких клиентов.
+
+    Тексты видят сотрудники всех компаний, а ``notice`` — пользователи продукта на плашке,
+    поэтому в них нет названий компаний, имён и контактов. Не удаляется — закрывается или
+    отменяется. Связанные обращения — ``Ticket.incident``; лента — ``IncidentUpdate``.
+    """
+
+    audit_action = AuditAction.INCIDENT_CHANGED
+
+    number = models.BigIntegerField("Номер", unique=True, editable=False)
+    severity = models.PositiveSmallIntegerField(
+        "Класс SEV", choices=[(s, f"SEV-{s}") for s in SEVERITIES]
+    )
+    title = models.CharField("Заголовок", max_length=200)
+    description = models.TextField("Описание для сотрудников", max_length=5000, blank=True)
+    template = models.TextField("Шаблон ответа для операторов", max_length=10_000, blank=True)
+    notice = models.CharField("Текст плашки для пользователей продукта", max_length=500)
+    section = models.ForeignKey(
+        ProductSection, on_delete=models.PROTECT, null=True, blank=True, related_name="incidents",
+        verbose_name="Раздел продукта; пусто — общий сбой",
+    )  # fmt: skip
+    status = models.CharField(
+        "Статус",
+        max_length=16,
+        choices=[(s.value, s.value) for s in IncidentStatus],
+        default=IncidentStatus.INVESTIGATING.value,
+    )
+    problem = models.ForeignKey(
+        Problem, on_delete=models.PROTECT, null=True, blank=True, related_name="incidents",
+        verbose_name="Проблема продукта — причина",
+    )  # fmt: skip
+    declared_by = models.ForeignKey(
+        StaffMember, on_delete=models.PROTECT, related_name="+", verbose_name="Кто объявил"
+    )
+    ended_by = models.ForeignKey(
+        StaffMember, on_delete=models.PROTECT, null=True, blank=True, related_name="+",
+        verbose_name="Кто закрыл или отменил",
+    )  # fmt: skip
+    ended_at = models.DateTimeField("Закрыт или отменён", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Инцидент"
+        verbose_name_plural = "Инциденты"
+        ordering = ["-number"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(severity__in=SEVERITIES), name="incident_severity_1_4"
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=_ENDED, ended_at__isnull=False, ended_by__isnull=False)
+                | (~Q(status__in=_ENDED) & Q(ended_at__isnull=True, ended_by__isnull=True)),
+                name="incident_ended_iff_final",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"INC-{self.number}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if self.number is None:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT nextval(%s)", [INCIDENT_SEQUENCE])
+                self.number = cursor.fetchone()[0]
+        super().save(*args, **kwargs)
+
+
+class IncidentUpdate(BaseModel):
+    """Лента инцидента: ход работ, итог, отмена — только дописывается (триггер в БД).
+
+    ``sent`` и ``skipped`` — сколько обращений получили сообщение и сколько пропущено.
+    """
+
+    class Kind(models.TextChoices):
+        UPDATE = "update", "Ход работ"
+        RESOLUTION = "resolution", "Итог"
+        CANCEL = "cancel", "Отмена"
+
+    incident = models.ForeignKey(Incident, on_delete=models.PROTECT, related_name="updates")
+    author = models.ForeignKey(StaffMember, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField("Вид", max_length=16, choices=Kind.choices)
+    text = models.TextField("Текст", max_length=10_000)
+    sent = models.PositiveIntegerField("Отправлено", default=0)
+    skipped = models.PositiveIntegerField("Пропущено", default=0)
+
+    class Meta:
+        verbose_name = "Запись ленты инцидента"
+        verbose_name_plural = "Лента инцидентов"
+        ordering = ["created_at"]
+        constraints = [models.CheckConstraint(condition=~Q(text=""), name="incident_update_text")]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding:
+            raise AuditBypassError("Лента инцидента только дописывается")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> NoReturn:
+        raise AuditBypassError("Лента инцидента не удаляется")
+
+
 class Ticket(BaseModel):
     """Обращение пользователя компании-клиента."""
 
@@ -152,6 +257,15 @@ class Ticket(BaseModel):
         related_name="tickets",
         verbose_name="Проблема",
     )
+    # Инцидент SEV (#249): либо он, либо проблема — не оба (ограничение ниже).
+    incident = models.ForeignKey(
+        Incident,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="tickets",
+        verbose_name="Инцидент",
+    )
 
     class Meta:
         verbose_name = "Обращение"
@@ -172,6 +286,10 @@ class Ticket(BaseModel):
                 condition=Q(rating__isnull=True)
                 | Q(status__in=_FINAL, rating__gte=1, rating__lte=5),
                 name="ticket_rating_final_1_5",
+            ),
+            models.CheckConstraint(
+                condition=Q(problem__isnull=True) | Q(incident__isnull=True),
+                name="ticket_problem_or_incident",
             ),
         ]
 
@@ -231,6 +349,7 @@ class TicketEvent(BaseModel):
         TYPE = "type", "Тип"
         SECTION = "section", "Раздел продукта"
         PROBLEM = "problem", "Проблема"
+        INCIDENT = "incident", "Инцидент"
 
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="events")
     kind = models.CharField("Что изменилось", max_length=16, choices=Kind.choices)

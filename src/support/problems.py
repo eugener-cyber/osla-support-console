@@ -15,7 +15,10 @@ from support.models import Problem, ProductSection, StaffMember
 from support.services.tickets import ProblemStatus, TicketRuleError, check_problem_transition
 
 
-def _section(code: str | None, current: ProductSection | None = None) -> ProductSection | None:
+def section_by_code(
+    code: str | None, current: ProductSection | None = None
+) -> ProductSection | None:
+    """Раздел по коду: скрытый подходит, только если он уже стоит (``current``)."""
     if code is None:
         return None
     section = ProductSection.objects.filter(code=code).first()
@@ -36,7 +39,7 @@ def create_problem(
         problem = Problem(
             title=title,
             description=description,
-            section=_section(section),
+            section=section_by_code(section),
             dev_task=dev_task,
             author=staff,
         )
@@ -74,7 +77,7 @@ def change_problem(problem_id: UUID, staff: StaffMember, changes: dict[str, Any]
         if "devTask" in changes:
             problem.dev_task = changes["devTask"]
         if "section" in changes:
-            problem.section = _section(changes["section"], problem.section)
+            problem.section = section_by_code(changes["section"], problem.section)
         if _snapshot(problem) != before:
             problem.save()
         return problem

@@ -362,6 +362,14 @@ SPECTACULAR_SETTINGS = {
         "ApplicationChannelEnum": "support.api.applications.MANUAL_SOURCES",
         "TicketStatusEnum": ["new", "in_progress", "waiting_user", "resolved", "closed"],
         "ProblemStatusEnum": ["open", "in_development", "fixed", "closed"],
+        "IncidentStatusEnum": [
+            "investigating",
+            "identified",
+            "monitoring",
+            "resolved",
+            "cancelled",
+        ],
+        "IncidentEditableStatusEnum": ["investigating", "identified", "monitoring"],
         "StaffTicketStatusEnum": [
             "new",
             "in_progress",
