@@ -65,7 +65,14 @@ export interface ProblemQuery {
   status?: ProblemStatus | undefined;
   /** none — без раздела. */
   section?: string | undefined;
+  /** Часть заголовка или номер (P-12, p12, 12); сервер отдаёт не больше PROBLEM_SEARCH_LIMIT. */
+  search?: string | undefined;
+  /** true — без закрытых. */
+  open?: boolean | undefined;
 }
+
+/** Сколько строк сервер отдаёт на поиск (#245). */
+export const PROBLEM_SEARCH_LIMIT = 20;
 
 export interface ProblemDraft {
   title: string;

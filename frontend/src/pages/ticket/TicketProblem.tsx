@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
 import {
@@ -6,13 +6,15 @@ import {
   useGetProblemsQuery,
   useSetTicketProblemMutation,
 } from '../../app/api/consoleApi';
-import { PROBLEM_STATUS_LABELS } from '../../entities/problem/model';
+import { PROBLEM_SEARCH_LIMIT, PROBLEM_STATUS_LABELS } from '../../entities/problem/model';
 import { FINAL_STATUSES, type Ticket } from '../../entities/ticket/model';
 import { failure } from '../../shared/lib/failure';
 import { NewProblemForm } from '../problems/ProblemsPage';
 import styles from './TicketPage.module.scss';
 
 const PROBLEM_ROLES = new Set(['operator', 'engineer', 'lead']);
+/** Пауза после ввода перед запросом поиска, мс. */
+const SEARCH_DELAY = 300;
 
 /**
  * Проблема продукта у обращения (#226, ADR-0020). Привязка переводит обращение в «Ждём
@@ -26,24 +28,24 @@ export function TicketProblem({ ticket }: { ticket: Ticket }) {
   const [adding, setAdding] = useState(false);
   const [save, { isLoading, error }] = useSetTicketProblemMutation();
   const open = !FINAL_STATUSES.has(ticket.status);
-  const { data: problems = [] } = useGetProblemsQuery(
-    {},
-    { skip: !allowed || ticket.problem !== null || !open },
+  // Поиск на сервере (#245): пока поле пустое, запроса нет — весь список не грузится.
+  const [term, setTerm] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setTerm(query.trim());
+    }, SEARCH_DELAY);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [query]);
+  const { data: found = [], isFetching } = useGetProblemsQuery(
+    { search: term, open: true },
+    { skip: !allowed || ticket.problem !== null || !open || term === '' },
   );
 
   if (!allowed) {
     return null;
   }
-  const needle = query.trim().toLowerCase();
-  const found = problems
-    .filter((row) => row.status !== 'closed')
-    .filter(
-      (row) =>
-        needle === '' ||
-        row.title.toLowerCase().includes(needle) ||
-        `p-${String(row.number)}`.includes(needle),
-    )
-    .slice(0, 5);
   const link = (problem: string | null) => {
     void save({ id: ticket.id, problem });
   };
@@ -85,8 +87,12 @@ export function TicketProblem({ ticket }: { ticket: Ticket }) {
               }}
             />
           </label>
-          {found.length === 0 ? (
-            <p className={styles.sub}>Подходящих открытых проблем нет.</p>
+          {term === '' ? (
+            <p className={styles.sub}>Начните вводить название или номер проблемы.</p>
+          ) : found.length === 0 ? (
+            <p className={styles.sub}>
+              {isFetching ? 'Поиск…' : 'Подходящих открытых проблем нет.'}
+            </p>
           ) : (
             <ul aria-label="Найденные проблемы">
               {found.map((row) => (
@@ -103,6 +109,11 @@ export function TicketProblem({ ticket }: { ticket: Ticket }) {
                   </button>
                 </li>
               ))}
+              {found.length === PROBLEM_SEARCH_LIMIT && (
+                <li className={styles.sub}>
+                  Показаны первые {PROBLEM_SEARCH_LIMIT} — уточните запрос.
+                </li>
+              )}
             </ul>
           )}
           <button

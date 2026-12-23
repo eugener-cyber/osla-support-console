@@ -7,11 +7,12 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Q, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -87,9 +88,30 @@ class ProblemChangeSerializer(serializers.Serializer[Any]):
         return attrs
 
 
+# Поиск отдаёт не больше стольких строк, новые сверху (#245).
+SEARCH_LIMIT = 20
+_NUMBER = re.compile(r"^p?-?\s*(\d{1,9})$", re.IGNORECASE)
+
+
 class ProblemListQuery(serializers.Serializer[Any]):
     status = serializers.ChoiceField(choices=[s.value for s in ProblemStatus], required=False)
     section = serializers.CharField(max_length=32, required=False, help_text="none — без раздела")
+    search = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        help_text=f"Часть заголовка или номер (P-12, p12, 12); не больше {SEARCH_LIMIT} строк",
+    )
+    open = serializers.BooleanField(required=False, help_text="true — без закрытых")
+
+
+def _search(rows: QuerySet[Problem], text: str) -> QuerySet[Problem]:
+    """По заголовку без учёта регистра; номер в любой записи — точным совпадением."""
+    condition = Q(title__icontains=text)
+    number = _NUMBER.match(text)
+    if number:
+        condition |= Q(number=int(number.group(1)))
+    return rows.filter(condition).order_by("-number")[:SEARCH_LIMIT]
 
 
 def _counted() -> QuerySet[Problem]:
@@ -157,6 +179,11 @@ class ProblemsView(APIView):
             rows = rows.filter(section__isnull=True)
         elif section:
             rows = rows.filter(section__code=section)
+        if query.validated_data.get("open"):
+            rows = rows.exclude(status=ProblemStatus.CLOSED)
+        text = query.validated_data.get("search", "").strip()
+        if text:
+            rows = _search(rows, text)
         return Response(ProblemListItemSerializer(rows, many=True).data)  # type: ignore[arg-type]
 
     @extend_schema(
