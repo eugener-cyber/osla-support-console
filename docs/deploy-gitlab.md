@@ -26,6 +26,21 @@
 
 Секретов чарт не создаёт. Он подключает готовый Secret из `existingSecret`. Без `existingSecret`, `consoleHost`, `image.repository` и `image.tag` чарт не рендерится.
 
+## NetworkPolicy
+
+`networkPolicy.enabled: true` пускает в API только поды интерфейса. Вебхуки ASU ходят в `/api/internal/` напрямую в Service API, поэтому до включения их источники нужно перечислить в `networkPolicy.apiExtraFrom`, например:
+
+```yaml
+networkPolicy:
+  enabled: true
+  apiExtraFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: <namespace сервисов ASU>
+```
+
+Без этого включённая политика молча закроет вебхуки: события Core, HELP и NOTIFICATIONS перестанут доходить. Метки namespace ingress-контроллера (`ingressNamespaceLabels`) тоже подтверждает ASU.
+
 ## Переменные конвейера
 
 Владелец задаёт их сам в Settings → CI/CD → Variables, все Protected и Masked, где это возможно.
