@@ -13,7 +13,7 @@ from uuid import UUID
 
 from asu_s_sdk.utils.rest_framework.auth.authentication import AsuJWTAuthentication
 from django.db import transaction
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Q, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -168,8 +168,11 @@ def _counted() -> QuerySet[Incident]:
     return Incident.objects.select_related(
         "section", "declared_by", "problem"
     ).annotate(
-        ticket_count=Count("tickets", distinct=True),
-        company_count=Count("tickets__company", distinct=True),
+        # Объединённые дубли (#277) не считаются — как у проблем.
+        ticket_count=Count("tickets", filter=Q(tickets__merged_into__isnull=True), distinct=True),
+        company_count=Count(
+            "tickets__company", filter=Q(tickets__merged_into__isnull=True), distinct=True
+        ),
     )  # fmt: skip
 
 
@@ -186,7 +189,7 @@ def show(
 ) -> Response:
     """Карточка в ответе. После действия просмотр отдельно не пишется: действие уже в журнале."""
     incident = get_object_or_404(_counted(), id=incident_id)
-    linked = Ticket.objects.filter(incident=incident)
+    linked = Ticket.objects.filter(incident=incident, merged_into__isnull=True)
     rows = list(
         filter_by_scope(linked, scope_for(request.user, timezone.now()))
         .select_related("company")
