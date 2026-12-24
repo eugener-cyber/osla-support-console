@@ -14,6 +14,7 @@ import {
   TICKET_STATUS_LABELS,
   TICKET_STATUSES,
   type TicketStatus,
+  WAITING_NOTE_MAX,
 } from '../../entities/ticket/model';
 import { failure } from '../../shared/lib/failure';
 import { ticketsCount } from '../../shared/lib/format';
@@ -39,11 +40,14 @@ export function BulkBar({
   ids,
   canLink,
   onDone,
+  onRun,
   onClear,
 }: {
   ids: string[];
   canLink: { incident: boolean; problem: boolean };
   onDone: (result: BulkResult) => void;
+  /** Перед новым применением: страница убирает итог прошлого (#280). */
+  onRun: () => void;
   onClear: () => void;
 }) {
   const [action, setAction] = useState<Action>('status');
@@ -105,6 +109,7 @@ export function BulkBar({
   }
 
   async function run() {
+    onRun();
     const outcome = await apply(request());
     setConfirming(false);
     if (outcome.data) {
@@ -179,6 +184,7 @@ export function BulkBar({
                   Заметка, кого ждём, — одна для всех выбранных{' '}
                   <input
                     value={note}
+                    maxLength={WAITING_NOTE_MAX}
                     onChange={(e) => {
                       setNote(e.target.value);
                     }}
@@ -262,11 +268,14 @@ export function BulkBar({
   );
 }
 
-/** Итог группового действия: сколько сделано и почему отказали остальные. */
-export function BulkOutcome({ result }: { result: BulkResult }) {
+/**
+ * Итог группового действия: сколько сделано и почему отказали остальные. Выводится в постоянную
+ * живую область страницы (#280), поэтому своей роли не имеет.
+ */
+export function BulkOutcome({ result, onClose }: { result: BulkResult; onClose: () => void }) {
   const unchanged = result.done.filter((row) => row.unchanged).length;
   return (
-    <div role="status" className={styles.bulk}>
+    <div className={styles.bulk}>
       <p>
         Сделано: {result.done.length}
         {unchanged > 0 && ` (уже были привязаны: ${String(unchanged)})`}. Не удалось:{' '}
@@ -281,6 +290,9 @@ export function BulkOutcome({ result }: { result: BulkResult }) {
           ))}
         </ul>
       )}
+      <button type="button" onClick={onClose}>
+        Скрыть итог
+      </button>
     </div>
   );
 }
