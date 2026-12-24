@@ -119,6 +119,14 @@ def check_operator_transition(
     """
     if target not in _OPERATOR_TARGETS[current]:
         raise TicketRuleError(f"Нельзя перевести обращение из «{current}» в «{target}»")
+    check_status_fields(target, reason, note)
+
+
+def check_status_fields(target: TicketStatus, reason: str | None, note: str = "") -> None:
+    """Причина и заметка подходят к целевому статусу — без проверки текущего.
+
+    Групповая смена статуса (#267) проверяет так форму целиком, до перебора обращений.
+    """
     if target in FINAL_STATUSES:
         if reason not in CLOSE_REASONS:
             raise TicketRuleError("Укажите причину закрытия из списка")

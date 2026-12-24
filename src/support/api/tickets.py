@@ -7,10 +7,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -19,7 +19,7 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import serializers
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.parsers import JSONParser
 from rest_framework.request import Request
@@ -28,7 +28,7 @@ from rest_framework.views import APIView
 
 from support import tickets
 from support.api.kb import KbListItemSerializer
-from support.api.permissions import IsLead, IsProblemStaff
+from support.api.permissions import IsLead, IsProblemStaff, IsTicketStaff
 from support.audit import acting_as, record
 from support.catalog.calendar import StoredCalendar
 from support.kb_suggest import suggest
@@ -52,10 +52,11 @@ from support.services.tickets import (
     TicketRuleError,
     TicketStatus,
     TicketType,
+    check_status_fields,
     norm_progress,
     queue_key,
 )
-from support.services.visibility import StaffRole
+from support.services.visibility import StaffRole, can_see
 from support.work_hours import current_schedule
 
 MAX_TEXT = 10_000
@@ -640,6 +641,188 @@ class TicketIncidentView(APIView):
         except TicketRuleError as error:
             raise _rule(error) from None
         return _respond(ticket.id)
+
+
+BULK_ACTIONS = ("status", "incident", "problem")
+
+
+class TicketBulkSerializer(serializers.Serializer[Any]):
+    """Групповое действие (#267): одно действие над 1–100 обращениями."""
+
+    ids = serializers.ListField(
+        child=serializers.UUIDField(), min_length=1, max_length=tickets.BULK_LIMIT
+    )
+    action = serializers.ChoiceField(choices=list(BULK_ACTIONS))
+    status = serializers.ChoiceField(choices=[s.value for s in TicketStatus], required=False)
+    closeReason = serializers.ChoiceField(choices=list(CLOSE_REASONS), required=False)
+    waitingNote = serializers.CharField(
+        required=False,
+        max_length=WAITING_NOTE_MAX,
+        help_text="Кого или чего ждём — одна заметка для всех выбранных",
+    )
+    incident = serializers.UUIDField(required=False)
+    problem = serializers.UUIDField(required=False)
+
+    _FIELDS = {
+        "status": {"status", "closeReason", "waitingNote"},
+        "incident": {"incident"},
+        "problem": {"problem"},
+    }
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        ids = attrs["ids"]
+        if len(set(ids)) != len(ids):
+            raise ValidationError({"ids": "Обращения в списке повторяются"})
+        action = attrs["action"]
+        extra = attrs.keys() - {"ids", "action"} - self._FIELDS[action]
+        if extra:
+            raise ValidationError({f: "Не относится к этому действию" for f in sorted(extra)})
+        if action != "status" and action not in attrs:
+            raise ValidationError({action: "Обязательное поле"})
+        if action == "status":
+            if "status" not in attrs:
+                raise ValidationError({"status": "Обязательное поле"})
+            try:
+                check_status_fields(
+                    TicketStatus(attrs["status"]),
+                    attrs.get("closeReason"),
+                    attrs.get("waitingNote", ""),
+                )
+            except TicketRuleError as error:
+                raise ValidationError({"detail": str(error)}) from None
+        return attrs
+
+
+class BulkDoneSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField(source="ticket_id")
+    number = serializers.IntegerField()
+    unchanged = serializers.SerializerMethodField(
+        help_text="Уже было так: привязано к тому же инциденту или проблеме"
+    )
+
+    def get_unchanged(self, done: tickets.BulkDone) -> bool:
+        return not done.changed
+
+
+class BulkFailedSerializer(serializers.Serializer[Any]):
+    id = serializers.UUIDField(source="ticket_id")
+    number = serializers.IntegerField(
+        allow_null=True, help_text="null — обращение не найдено или не видно"
+    )
+    reason = serializers.CharField()
+
+
+class BulkResultSerializer(serializers.Serializer[Any]):
+    operation = serializers.UUIDField(help_text="id операции в журнале доступа")
+    done = BulkDoneSerializer(many=True)
+    failed = BulkFailedSerializer(many=True)
+
+
+class TicketBulkView(APIView):
+    """POST /api/v1/tickets/bulk/ — групповое действие над обращениями (#267, ADR-0023).
+
+    Частичный успех: каждое обращение проверяется теми же правилами, что одиночное действие.
+    Журнал пишется одним блоком после всех блокировок строк.
+    """
+
+    permission_classes = [IsTicketStaff]
+    parser_classes = [JSONParser]
+
+    @extend_schema(
+        operation_id="tickets_bulk",
+        summary="Групповое действие над обращениями",
+        description="Сменить статус или привязать к инциденту или проблеме до "
+        f"{tickets.BULK_LIMIT} обращений. Отказ по одному обращению не отменяет остальные.",
+        tags=["tickets"],
+        request=TicketBulkSerializer,
+        responses=BulkResultSerializer,
+    )
+    def post(self, request: Request) -> Response:
+        body = TicketBulkSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        action = data["action"]
+        if action != "status" and not IsProblemStaff().has_permission(request, self):
+            raise PermissionDenied(IsProblemStaff.message)
+        staff: StaffMember = request.user  # type: ignore[assignment]
+        scope = scope_for(staff, timezone.now())
+        operation = uuid4()
+        with transaction.atomic(), acting_as(staff):
+            apply, lock_target, details = self._plan(action, data, staff)
+            result = tickets.bulk_apply(
+                data["ids"], apply, lambda company_id: can_see(scope, company_id), lock_target
+            )
+            # Журнал — только здесь, после всех блокировок строк (ADR-0023).
+            for done in result.done:
+                if done.changed:
+                    record(
+                        AuditAction.TICKET_CHANGED,
+                        company_id=done.company_id,
+                        object_type="support.ticket",
+                        object_id=str(done.ticket_id),
+                        details={**details(), "bulk": str(operation)},
+                    )
+            record(
+                AuditAction.TICKET_BULK_CHANGED,
+                object_type="support.ticket_bulk",
+                object_id=str(operation),
+                details={
+                    "action": action,
+                    **details(),
+                    "selected": len(data["ids"]),
+                    "done": len(result.done),
+                    "failed": len(result.failed),
+                },
+            )
+        return Response(
+            BulkResultSerializer(
+                {"operation": operation, "done": result.done, "failed": result.failed}
+            ).data
+        )
+
+    @staticmethod
+    def _plan(
+        action: str, data: dict[str, Any], staff: StaffMember
+    ) -> tuple[Callable[[UUID], bool], Callable[[], object] | None, Callable[[], dict[str, Any]]]:
+        """Одиночное действие, блокировка цели и детали журнала — как у одиночных API."""
+        if action == "status":
+            target = TicketStatus(data["status"])
+            reason = data.get("closeReason")
+            note = data.get("waitingNote", "")
+
+            def change(ticket_id: UUID) -> bool:
+                tickets.change_status(ticket_id, target, reason, staff, note)
+                return True
+
+            # Заметку в журнал не пишем: в ней может оказаться клиент (#225).
+            fields = {k: v for k, v in data.items() if k in ("status", "closeReason")}
+            return change, None, lambda: fields
+        holder: dict[str, int] = {}
+        if action == "incident":
+            incident_id = data["incident"]
+
+            def lock_incident() -> object:
+                incident = get_object_or_404(Incident.objects.select_for_update(), id=incident_id)
+                holder["number"] = incident.number
+                return incident
+
+            return (
+                lambda ticket_id: tickets.link_incident(ticket_id, incident_id, staff),
+                lock_incident,
+                lambda: {"incident": f"INC-{holder['number']}", "number": holder["number"]},
+            )
+        problem_id = data["problem"]
+
+        def lock_problem() -> object:
+            problem = get_object_or_404(Problem.objects.select_for_update(), id=problem_id)
+            holder["number"] = problem.number
+            return problem
+
+        return (
+            lambda ticket_id: tickets.link_problem(ticket_id, problem_id, staff),
+            lock_problem,
+            lambda: {"problem": f"P-{holder['number']}", "number": holder["number"]},
+        )
 
 
 class AssigneeSerializer(serializers.Serializer[StaffMember]):
