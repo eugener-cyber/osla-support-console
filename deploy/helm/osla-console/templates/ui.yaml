@@ -1,0 +1,81 @@
+{{- $name := include "osla-console.name" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-ui
+  labels:
+    {{- include "osla-console.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ui
+spec:
+  replicas: {{ .Values.ui.replicas }}
+  selector:
+    matchLabels:
+      {{- include "osla-console.selector" (list . "ui") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "osla-console.selector" (list . "ui") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "osla-console.podSecurity" 101 | nindent 8 }}
+      containers:
+        - name: ui
+          image: {{ include "osla-console.image" (list . "ui") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: CONSOLE_API_HOST
+              value: {{ $name }}-api:8000
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /frontend-health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /frontend-health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 20
+          securityContext:
+            {{- include "osla-console.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.ui.resources | nindent 12 }}
+          # nginx пишет конфиг из шаблона в conf.d и кэш: без записываемых каталогов
+          # образ с read-only корнем не стартует (проверено docker run --read-only).
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: conf
+              mountPath: /etc/nginx/conf.d
+            - name: cache
+              mountPath: /var/cache/nginx
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: conf
+          emptyDir: {}
+        - name: cache
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-ui
+  labels:
+    {{- include "osla-console.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ui
+spec:
+  selector:
+    {{- include "osla-console.selector" (list . "ui") | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

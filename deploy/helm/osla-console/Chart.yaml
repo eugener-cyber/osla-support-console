@@ -1,0 +1,6 @@
+apiVersion: v2
+name: osla-console
+description: Консоль поддержки OSLA — API, worker, beat, миграции и интерфейс (docs/deploy-gitlab.md).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

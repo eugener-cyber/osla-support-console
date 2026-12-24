@@ -1,0 +1,23 @@
+{{- $name := include "osla-console.name" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-env
+  labels:
+    {{- include "osla-console.labels" . | nindent 4 }}
+data:
+  {{- include "osla-console.envData" . | trim | nindent 2 }}
+---
+# Копия для Job миграций: hook pre-install идёт раньше обычных ресурсов релиза.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-env-migrate
+  labels:
+    {{- include "osla-console.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  {{- include "osla-console.envData" . | trim | nindent 2 }}
