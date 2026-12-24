@@ -186,7 +186,10 @@ def test_create_in_working_hours(
     monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 12, 17, 12, tzinfo=MSK))
 
     response = api.post(
-        LIST, NEW | {"context": {"role": "Бог"}, "assignee": str(uuid4())}, format="json"
+        LIST,
+        # Консультация — очередь аккаунт-менеджера (#285): исполнитель по закреплению.
+        NEW | {"type": "consultation", "context": {"role": "Бог"}, "assignee": str(uuid4())},
+        format="json",
     )
 
     assert response.status_code == 201
