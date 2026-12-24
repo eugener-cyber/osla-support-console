@@ -49,7 +49,13 @@ export function changeTicketRouting(change: TicketRoutingChange): TicketRouting 
     throw new ValidationError('Очередь «Коммерческая» заработает вместе с ролью её исполнителей');
   }
   const queueOf = new Map(change.routes.map((route) => [route.type, route.queue]));
-  const next = TICKET_TYPES.map((type) => ({ type, queue: queueOf.get(type) ?? 'owner' }));
+  const next = TICKET_TYPES.map((type) => {
+    const queue = queueOf.get(type);
+    if (queue === undefined) {
+      throw new ValidationError('Укажите очередь для каждого типа обращения');
+    }
+    return { type, queue };
+  });
   if (next.some((route, i) => route.queue !== routing.routes[i]?.queue)) {
     routing = {
       routes: next,
