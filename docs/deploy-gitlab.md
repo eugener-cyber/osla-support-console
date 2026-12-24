@@ -87,7 +87,11 @@ env:
 
 ## Что ASU делает один раз
 
-1. Namespace стейджинга и сервисная учётка с правами на Deployment, Job, Service, Ingress, ConfigMap и NetworkPolicy в нём. Выдать владельцу `KUBECONFIG` этой учётки.
+1. Namespace стейджинга и сервисная учётка с ролью только в этом namespace (пример ниже). Выдать владельцу `KUBECONFIG` этой учётки. Роли нужны:
+   - Deployment, Job, Service, Ingress, ConfigMap и NetworkPolicy — ресурсы чарта;
+   - Secret — Helm хранит в нём историю релизов (`sh.helm.release.v1.*`): без create, get, list, update и delete не пройдут `helm upgrade --install`, `helm history` и `helm rollback`;
+   - Pod и ReplicaSet на чтение — для `--wait`;
+   - `pods/log` — разбор ошибок, `pods/exec` — первый администратор.
 2. База Postgres и пользователь для консоли; Redis (отдельная база или префикс).
 3. Secret с ключами `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `YANDEX_CLIENT_SECRET`, `YANDEX_360_TOKEN`, `SITE_INTAKE_TOKENS`.
 4. DNS-имя консоли и TLS: issuer cert-manager (по умолчанию `letsencrypt-http01`) и класс ingress (`nginx`).
@@ -95,6 +99,54 @@ env:
 6. Раннеры для проекта на git.osla.ru и реестр образов; Secret для pull из реестра в namespace.
 7. deploy token SDK с правом `read_package_registry`.
 8. Вебхуки ASU — на внутренний адрес `http://<release>-api.<namespace>:8000/api/internal/…`. Снаружи `/api/internal/` закрыт.
+
+Пример роли (`<namespace>` и имя учётки подставляет ASU):
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: osla-console-deploy
+  namespace: <namespace>
+rules:
+  - apiGroups: [""]
+    resources: [configmaps, secrets, services]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods, pods/log, events]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: osla-console-deploy
+  namespace: <namespace>
+subjects:
+  - kind: ServiceAccount
+    name: osla-console-deploy
+    namespace: <namespace>
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: osla-console-deploy
+```
+
+Право на все Secret namespace шире, чем нужно Helm: поэтому namespace отдельный, только для консоли.
 
 Вариант вместо `KUBECONFIG` — GitLab agent for Kubernetes в namespace стейджинга. Тогда в `deploy:stage` указывается контекст агента, остальное то же.
 
