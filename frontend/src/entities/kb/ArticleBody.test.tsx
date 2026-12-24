@@ -309,3 +309,28 @@ describe('вложенные списки и экранирование (#281)',
     expect(screen.getByText('<b>жир</b> [ссылка](https://example.com)').tagName).toBe('LI');
   });
 });
+
+describe('несколько снимков у шага (#283)', () => {
+  const shot = (name: string) => `![](img/${name}.png)`;
+  const images = (body: Element) => [...body.querySelectorAll('.step > div:last-child')];
+
+  it('data-many — только у шага с тремя и более снимками', () => {
+    const body = renderBody(
+      [
+        'Один:',
+        shot('a'),
+        '',
+        'Два:',
+        shot('b'),
+        shot('c'),
+        '',
+        'Три:',
+        shot('d'),
+        '',
+        shot('e'),
+        shot('f'),
+      ].join('\n'),
+    );
+    expect(images(body).map((el) => el.hasAttribute('data-many'))).toEqual([false, false, true]);
+  });
+});

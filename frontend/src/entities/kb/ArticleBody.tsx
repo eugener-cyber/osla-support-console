@@ -127,7 +127,8 @@ export function parseBlocks(text: string): Block[] {
 
 /**
  * Снимки сразу после абзаца, цитаты или списка привязываются к нему (#268): на широкой статье
- * они стоят справа от этого текста. Снимок после списка из нескольких пунктов — справа от всего
+ * они стоят справа от этого текста; от трёх снимков второй и следующие — уменьшенными по два
+ * в ряд (#283, атрибут `data-many`). Снимок после списка из нескольких пунктов — справа от всего
  * списка. Снимок в начале, после заголовка или после снимка без текста остаётся отдельным.
  */
 export function groupBlocks(blocks: Block[]): Item[] {
@@ -276,7 +277,7 @@ export function ArticleBody({ text, skipTitle }: { text: string; skipTitle?: str
         ) : (
           <div key={index} className={styles.step}>
             <div className={styles.stepText}>{renderBlock(item.text, 0)}</div>
-            <div className={styles.stepImages}>
+            <div className={styles.stepImages} data-many={item.images.length >= 3 || undefined}>
               {item.images.map((image, at) => renderBlock(image, at))}
             </div>
           </div>

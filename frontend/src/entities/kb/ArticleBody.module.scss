@@ -45,6 +45,36 @@
   .stepText > :first-child {
     margin-top: 0;
   }
+
+  // От трёх снимков у шага (#283): первый на всю колонку, остальные уменьшенными по два в ряд,
+  // нечётный последний — тоже на всю колонку. Только в две колонки: в одну снимки идут под текстом.
+  .stepImages[data-many] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: start;
+
+    .figure {
+      margin: 0;
+    }
+
+    .figure:first-child,
+    .figure:nth-child(even):last-child {
+      grid-column: 1 / -1;
+    }
+
+    .figure:not(:first-child) .image {
+      max-height: 240px;
+    }
+
+    .figure:not(:first-child) figcaption {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      font-size: 12px;
+    }
+  }
 }
 
 .figure {
