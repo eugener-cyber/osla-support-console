@@ -193,7 +193,9 @@ describe('дерево разделов (#295)', () => {
       expect(search(router).get('module')).toBeNull();
     });
     expect(search(router).getAll('open')).toEqual(['Управление']);
-    expect(section('Управление')).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => {
+      expect(section('Управление')).toHaveAttribute('aria-expanded', 'true');
+    });
   });
 
   it('?module= с поиском — видимая строка «Только раздел», «Искать везде» её убирает', async () => {

@@ -74,7 +74,12 @@ export function KbPage() {
   const found = useGetKbArticlesQuery({ query, module }, { skip: query === '' });
   const { data, error, isLoading, isFetching, isError } = query === '' ? tree : found;
   const sections = useMemo(() => buildKbTree(tree.data ?? []), [tree.data]);
-  const state: KbTreeOpen = { open: params.getAll('open'), openSub: params.getAll('opensub') };
+  // До замены адреса раздел из `?module=` уже раскрыт: без мелькания свёрнутого дерева.
+  const open = params.getAll('open');
+  const state: KbTreeOpen = {
+    open: module !== undefined && !open.includes(module) ? [...open, module] : open,
+    openSub: params.getAll('opensub'),
+  };
 
   function setOpen(next: KbTreeOpen) {
     setParams((prev) => withList(withList(prev, 'open', next.open), 'opensub', next.openSub), {
