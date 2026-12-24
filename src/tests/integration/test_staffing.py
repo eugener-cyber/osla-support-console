@@ -123,7 +123,7 @@ def test_substitution_rules() -> None:
 
 
 @pytest.mark.parametrize("role", [StaffRole.ENGINEER, StaffRole.COMMERCIAL])
-def test_engineers_substitute_each_other(role: StaffRole) -> None:
+def test_same_role_substitutes_each_other(role: StaffRole) -> None:
     lead, absent, substitute = staff(StaffRole.LEAD), staff(role), staff(role)
     now = timezone.now()
 
