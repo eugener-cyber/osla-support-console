@@ -110,11 +110,28 @@ def test_substitution_rules() -> None:
         ((a, a, now, now + DAY), "сам себя"),
         ((a, b, now + DAY, now), "позже начала"),
         ((a, b, now - DAY, now + DAY), "задним числом"),
-        ((a, staff(StaffRole.ENGINEER), now, now + DAY), "действующий аккаунт-менеджер"),
-    ]
+        ((a, staff(StaffRole.ENGINEER), now, now + DAY), "той же роли"),
+        ((staff(StaffRole.ENGINEER), a, now, now + DAY), "той же роли"),
+        ((lead, staff(StaffRole.LEAD), now, now + DAY), "аккаунт-менеджеры и инженеры"),
+        ((staff(StaffRole.ENGINEER), staff(StaffRole.ENGINEER, is_blocked=True), now, now + DAY),
+         "действующий сотрудник"),
+    ]  # fmt: skip
     for (absent, substitute, start, end), message in cases:
         with pytest.raises(StaffRuleError, match=message):
             ops.create_substitution(lead, absent.pk, substitute.pk, start, end)
+
+
+def test_engineers_substitute_each_other() -> None:
+    lead, absent, substitute = (
+        staff(StaffRole.LEAD),
+        staff(StaffRole.ENGINEER),
+        staff(StaffRole.ENGINEER),
+    )
+    now = timezone.now()
+
+    made = ops.create_substitution(lead, absent.pk, substitute.pk, now, now + DAY)
+
+    assert (made.absent, made.substitute) == (absent, substitute)
 
 
 def test_overlaps_are_refused_in_every_order() -> None:

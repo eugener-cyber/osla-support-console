@@ -207,7 +207,8 @@ class SubstitutionsView(APIView):
     @extend_schema(
         operation_id="substitutions_create",
         summary="Назначить замещение",
-        description="Оба — действующие АМ. Не задним числом. В пересекающийся период замещающий "
+        description="Оба — действующие сотрудники одной роли: аккаунт-менеджеры или инженеры. "
+        "Не задним числом. В пересекающийся период замещающий "
         "не может отсутствовать, а отсутствующий — замещать другого.",
         tags=["staffing"],
         request=NewSubstitutionSerializer,

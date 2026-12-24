@@ -227,9 +227,15 @@ class Substitution(JournaledModel):
         ]
 
     def clean(self) -> None:
+        # Аккаунт-менеджеры и инженеры замещают друг друга внутри своей роли (#285, ADR-0025).
         for field in ("absent", "substitute"):
-            if getattr(self, f"{field}_id") and getattr(self, field).role != StaffRole.OPERATOR:
-                raise ValidationError({field: "Замещение — только между аккаунт-менеджерами"})
+            if getattr(self, f"{field}_id") and getattr(self, field).role not in (
+                StaffRole.OPERATOR,
+                StaffRole.ENGINEER,
+            ):
+                raise ValidationError({field: "Замещают только аккаунт-менеджеры и инженеры"})
+        if self.absent_id and self.substitute_id and self.absent.role != self.substitute.role:
+            raise ValidationError({"substitute": "Замещающий должен быть той же роли"})
 
 
 class Escalation(JournaledModel):
