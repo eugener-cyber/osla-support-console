@@ -16,6 +16,7 @@ from django.db.models import F, Q
 from support.models.audit import AuditAction, AuditBypassError
 from support.models.core import ClientCompany, ClientUser
 from support.models.staff import JournaledModel, StaffMember
+from support.services.routing import TicketQueue
 from support.services.tickets import (
     CLOSE_REASONS,
     DUPLICATE_REASON,
@@ -221,6 +222,13 @@ class Ticket(BaseModel):
         blank=True,
         related_name="tickets",
         verbose_name="Исполнитель",
+    )
+    # Очередь назначения (#285, ADR-0025): тип может смениться, показатели считают по очереди.
+    queue = models.CharField(
+        "Очередь",
+        max_length=16,
+        choices=[(q.value, q.value) for q in TicketQueue],
+        default=TicketQueue.OWNER.value,
     )
     arrived_after_hours = models.BooleanField("Пришло вне рабочего времени", default=False)
     first_response_due_at = models.DateTimeField("Срок первого ответа", null=True, blank=True)
