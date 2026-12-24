@@ -33,6 +33,11 @@ class KbArticle(models.Model):
     path = models.CharField("Где в системе", max_length=500)
     category = models.CharField("Категория справочного центра", max_length=255, blank=True)
     category_order = models.PositiveSmallIntegerField("Порядок категории", default=0)
+    module_order = models.PositiveSmallIntegerField(
+        "Порядок модуля",
+        default=0,
+        help_text="Место модуля статьи пакета в списке: из sections.json пакета (#298); 0 — не задан",
+    )
     tags = models.JSONField("Теги справочного центра", default=list)
     roles = models.JSONField("Роли", default=list)
     keywords = models.JSONField("Ключевые слова", default=list)
