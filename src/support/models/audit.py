@@ -32,6 +32,7 @@ class AuditAction(models.TextChoices):
     TICKET_VIEWED = "ticket_viewed", "Просмотр обращения"
     TICKET_CHANGED = "ticket_changed", "Изменение обращения"
     TICKET_REPLIED = "ticket_replied", "Ответ на обращение"
+    TICKET_BULK_CHANGED = "ticket_bulk_changed", "Групповое изменение обращений"
     CONTACTS_VIEWED = "contacts_viewed", "Просмотр контактов компании"
     FEED_VIEWED = "feed_viewed", "Просмотр ленты пользователя"
     DASHBOARD_VIEWED = "dashboard_viewed", "Просмотр дашборда"
