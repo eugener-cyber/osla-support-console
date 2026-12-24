@@ -297,6 +297,17 @@ def test_final_ticket_gives_nothing(status: TicketStatus) -> None:
     assert access.scope == NOTHING and access.by_tickets == {}
 
 
+@pytest.mark.parametrize(
+    "status", [TicketStatus.NEW, TicketStatus.WAITING_USER, TicketStatus.WAITING_STAFF]
+)
+def test_waiting_ticket_still_gives_access(status: TicketStatus) -> None:
+    me = staff(StaffRole.ENGINEER)
+
+    assert visible_access(me, NOW, open_tickets=[ticket(A, me, status=status)]).scope == frozenset(
+        {A}
+    )
+
+
 def test_ticket_of_other_engineer_gives_nothing() -> None:
     me, other = staff(StaffRole.ENGINEER), staff(StaffRole.ENGINEER)
 
