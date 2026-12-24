@@ -7,15 +7,18 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from support.services.tickets import TicketStatus
 from support.services.visibility import (
     ALL_COMPANIES,
     NOTHING,
     Assignment,
     Escalation,
+    OpenTicket,
     Staff,
     StaffRole,
     Substitution,
     can_see,
+    visible_access,
     visible_companies,
 )
 
@@ -262,6 +265,95 @@ def test_operator_escalations_give_nothing() -> None:
         visible_companies(me, NOW, escalations=[Escalation(A, me.id, NOW - HOUR, NOW + HOUR, None)])
         == NOTHING
     )
+
+
+# --- доступ по обращению (#285) ------------------------------------------------------------
+
+
+def ticket(
+    company: UUID,
+    assignee: Staff,
+    number: int = 1,
+    status: TicketStatus = TicketStatus.IN_PROGRESS,
+) -> OpenTicket:
+    return OpenTicket(company, assignee.id, number, status)
+
+
+def test_engineer_sees_company_of_open_ticket_and_basis() -> None:
+    me = staff(StaffRole.ENGINEER)
+
+    access = visible_access(me, NOW, open_tickets=[ticket(A, me, 7), ticket(A, me, 3)])
+
+    assert access.scope == frozenset({A})
+    assert access.by_tickets == {A: (3, 7)}
+
+
+@pytest.mark.parametrize("status", [TicketStatus.RESOLVED, TicketStatus.CLOSED])
+def test_final_ticket_gives_nothing(status: TicketStatus) -> None:
+    me = staff(StaffRole.ENGINEER)
+
+    access = visible_access(me, NOW, open_tickets=[ticket(A, me, status=status)])
+
+    assert access.scope == NOTHING and access.by_tickets == {}
+
+
+@pytest.mark.parametrize(
+    "status", [TicketStatus.NEW, TicketStatus.WAITING_USER, TicketStatus.WAITING_STAFF]
+)
+def test_waiting_ticket_still_gives_access(status: TicketStatus) -> None:
+    me = staff(StaffRole.ENGINEER)
+
+    assert visible_access(me, NOW, open_tickets=[ticket(A, me, status=status)]).scope == frozenset(
+        {A}
+    )
+
+
+def test_ticket_of_other_engineer_gives_nothing() -> None:
+    me, other = staff(StaffRole.ENGINEER), staff(StaffRole.ENGINEER)
+
+    assert visible_access(me, NOW, open_tickets=[ticket(A, other)]).scope == NOTHING
+
+
+def test_escalation_and_ticket_together_have_no_ticket_basis() -> None:
+    me = staff(StaffRole.ENGINEER)
+
+    access = visible_access(
+        me, NOW, escalations=[escalate(A, me)], open_tickets=[ticket(A, me), ticket(B, me, 2)]
+    )
+
+    assert access.scope == frozenset({A, B})
+    assert access.by_tickets == {B: (2,)}
+
+
+def test_operator_ticket_gives_nothing() -> None:
+    me = staff(StaffRole.OPERATOR)
+
+    access = visible_access(me, NOW, [assign(A, me)], open_tickets=[ticket(B, me)])
+
+    assert access.scope == frozenset({A}) and access.by_tickets == {}
+
+
+def test_lead_ticket_keeps_all_without_basis() -> None:
+    me = staff(StaffRole.LEAD)
+
+    access = visible_access(me, NOW, open_tickets=[ticket(A, me)])
+
+    assert access.scope is ALL_COMPANIES and access.by_tickets == {}
+
+
+@pytest.mark.parametrize("role", [StaffRole.ADMIN, StaffRole.AUDITOR, StaffRole.SALES])
+def test_roles_without_companies_ignore_tickets(role: StaffRole) -> None:
+    me = staff(role)
+
+    assert visible_access(me, NOW, open_tickets=[ticket(A, me)]).scope == NOTHING
+
+
+def test_blocked_engineer_with_ticket_sees_nothing() -> None:
+    me = staff(StaffRole.ENGINEER, blocked=True)
+
+    access = visible_access(me, NOW, open_tickets=[ticket(A, me)])
+
+    assert access.scope == NOTHING and access.by_tickets == {}
 
 
 # --- ошибки и маркер -----------------------------------------------------------------------

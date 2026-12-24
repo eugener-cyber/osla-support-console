@@ -26,7 +26,7 @@ from support.asu_gateway import ContractError, ServiceUnavailable
 from support.audit import acting_as, record
 from support.core.gateway import CoreGateway, CorePermission
 from support.models import AuditAction, ClientCompany, CompanyMembership
-from support.scope import ensure_visible, scope_for
+from support.scope import visible_basis
 
 PAGE_SIZE = 20
 # Бюджет на все вызовы Core в одном запросе, с: вдвое меньше GUNICORN_TIMEOUT (30 с), потому что
@@ -109,7 +109,7 @@ class CompanyPermissionsView(APIView):
         responses=CompanyPermissionsSchema,
     )
     def get(self, request: Request, company_id: UUID) -> Response:
-        ensure_visible(scope_for(request.user, timezone.now()), company_id)
+        basis = visible_basis(request.user, company_id, timezone.now())
         if not ClientCompany.objects.filter(pk=company_id, removed_at=None).exists():
             raise Http404
         offset = _int(request, "offset", 0, 0, None)
@@ -124,6 +124,7 @@ class CompanyPermissionsView(APIView):
                 AuditAction.COMPANY_VIEWED,
                 company_id=company_id,
                 object_type="company_permissions",
+                details=basis or None,
             )
         gateway, deadline = _gateway(), monotonic() + BUDGET_SECONDS
         users = []

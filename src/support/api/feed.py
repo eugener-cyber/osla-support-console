@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 
 from support.audit import acting_as, record
 from support.models import AuditAction, ClientCompany, CompanyMembership, ProductEvent
-from support.scope import ensure_visible, scope_for
+from support.scope import visible_basis
 from support.services.feed import sessions, shown_events, without_duplicate_failures
 
 WINDOW: Final = timedelta(days=30)
@@ -72,7 +72,7 @@ class UserFeedView(APIView):
     )
     def get(self, request: Request, company_id: UUID, user_id: UUID) -> Response:
         now = timezone.now()
-        ensure_visible(scope_for(request.user, now), company_id)
+        basis = visible_basis(request.user, company_id, now)
         membership = (
             CompanyMembership.objects.filter(company_id=company_id, user_id=user_id)
             .select_related("user")
@@ -103,7 +103,7 @@ class UserFeedView(APIView):
                 company_id=company_id,
                 object_type="client_user",
                 object_id=str(user_id),
-                details={"filter": "failures" if failures else "all"},
+                details={"filter": "failures" if failures else "all", **basis},
             )
         return Response({
             "companyId": str(company_id), "userId": str(user_id),

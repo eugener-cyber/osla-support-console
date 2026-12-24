@@ -1,6 +1,6 @@
 """Область видимости сотрудника над БД: загрузка записей и применение к запросам (ADR-0002).
 
-Решение принимает чистая функция ``support.services.visibility.visible_companies``; здесь
+Решение принимает чистая функция ``support.services.visibility.visible_access``; здесь
 только выборка нужных записей и фильтрация.
 """
 
@@ -12,14 +12,18 @@ from uuid import UUID
 from django.db.models import Model, Q, QuerySet
 from django.http import Http404
 
-from support.models import CompanyAssignment, Escalation, StaffMember, Substitution
+from support.models import CompanyAssignment, Escalation, StaffMember, Substitution, Ticket
+from support.services.audit_chain import JsonValue
+from support.services.tickets import FINAL_STATUSES, TicketStatus
 from support.services.visibility import (
     ALL_COMPANIES,
     NOTHING,
+    Access,
     Assignment,
 )
 from support.services.visibility import Escalation as EscalationRecord
 from support.services.visibility import (
+    OpenTicket,
     Scope,
     Staff,
     StaffRole,
@@ -27,7 +31,7 @@ from support.services.visibility import (
 from support.services.visibility import Substitution as SubstitutionRecord
 from support.services.visibility import (
     can_see,
-    visible_companies,
+    visible_access,
 )
 
 
@@ -38,8 +42,14 @@ def _active(now: datetime, open_end: bool) -> Q:
 
 def scope_for(staff: object, now: datetime) -> Scope:
     """Область видимости; всё, что не ``StaffMember``, не видит ничего."""
+    return access_for(staff, now).scope
+
+
+def access_for(staff: object, now: datetime) -> Access:
+    """Область видимости и основание «по обращению» одной загрузкой (#285): точки просмотра
+    берут проверку и запись в журнал из одного результата."""
     if not isinstance(staff, StaffMember):
-        return NOTHING
+        return Access(NOTHING, {})
     record = Staff(id=staff.id, role=StaffRole(staff.role), is_blocked=staff.is_blocked)
     substitutions = [
         SubstitutionRecord(s.absent_id, s.substitute_id, s.starts_at, s.ends_at)
@@ -56,7 +66,17 @@ def scope_for(staff: object, now: datetime) -> Scope:
         EscalationRecord(e.company_id, e.engineer_id, e.opened_at, e.due_at, e.closed_at)
         for e in Escalation.objects.filter(engineer=staff, opened_at__lte=now, due_at__gt=now)
     ]
-    return visible_companies(record, now, assignments, substitutions, escalations)
+    open_tickets = (
+        [
+            OpenTicket(company_id, staff.id, number, TicketStatus(status))
+            for company_id, number, status in Ticket.objects.filter(assignee=staff)
+            .exclude(status__in=FINAL_STATUSES)
+            .values_list("company_id", "number", "status")
+        ]
+        if record.role is StaffRole.ENGINEER and not record.is_blocked
+        else []
+    )
+    return visible_access(record, now, assignments, substitutions, escalations, open_tickets)
 
 
 def substituting_companies(staff: object, now: datetime) -> frozenset[UUID]:
@@ -114,3 +134,12 @@ def ensure_visible(scope: Scope, company_id: UUID) -> None:
     """404 для чужой компании — так же, как для несуществующей."""
     if not can_see(scope, company_id):
         raise Http404
+
+
+def visible_basis(staff: object, company_id: UUID, now: datetime) -> dict[str, JsonValue]:
+    """404 для чужой компании и детали журнала просмотра: ``byTickets`` — номера обращений,
+    если компания видна только по ним (#285). Иначе пусто."""
+    access = access_for(staff, now)
+    ensure_visible(access.scope, company_id)
+    numbers = access.by_tickets.get(company_id)
+    return {"byTickets": [*numbers]} if numbers else {}
