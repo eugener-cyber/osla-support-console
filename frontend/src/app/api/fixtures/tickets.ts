@@ -19,6 +19,7 @@ const INITIAL: readonly Ticket[] = [
       state: 'met',
       dueAt: '2026-12-16T11:12:00+03:00',
       respondedAt: '2026-12-16T10:40:00+03:00',
+      workMinutesSpent: 28,
     },
     context: {
       role: 'Администратор',
@@ -72,7 +73,12 @@ const INITIAL: readonly Ticket[] = [
     authorId: 'u9',
     authorName: 'Ирина Белова',
     arrivedAfterHours: true,
-    firstResponse: { state: 'running', dueAt: '2026-12-16T14:00:00+03:00' },
+    firstResponse: {
+      state: 'running',
+      dueAt: '2026-12-16T14:00:00+03:00',
+      workMinutesLeft: 83,
+      workMinutesTotal: 240,
+    },
     context: { role: 'Администратор', device: 'Mobile, Android 15', events: [] },
     messages: [
       {
@@ -110,7 +116,12 @@ const INITIAL: readonly Ticket[] = [
     authorId: 'u9',
     authorName: 'Ирина Белова',
     arrivedAfterHours: false,
-    firstResponse: { state: 'overdue', dueAt: '2026-12-15T15:00:00+03:00' },
+    firstResponse: {
+      state: 'overdue',
+      dueAt: '2026-12-15T15:00:00+03:00',
+      workMinutesLeft: -40,
+      workMinutesTotal: 60,
+    },
     context: { role: 'Администратор', device: 'Web, Edge 131, Windows', events: [] },
     messages: [
       {
@@ -145,6 +156,7 @@ const INITIAL: readonly Ticket[] = [
       state: 'met',
       dueAt: '2026-12-09T18:00:00+03:00',
       respondedAt: '2026-12-09T14:30:00+03:00',
+      workMinutesSpent: 150,
     },
     context: { role: 'Администратор', device: 'Web, Chrome 131, Windows', events: [] },
     messages: [
@@ -176,7 +188,12 @@ const INITIAL: readonly Ticket[] = [
     authorId: 'ux',
     authorName: 'Посторонний',
     arrivedAfterHours: false,
-    firstResponse: { state: 'running', dueAt: '2026-12-16T13:00:00+03:00' },
+    firstResponse: {
+      state: 'running',
+      dueAt: '2026-12-16T13:00:00+03:00',
+      workMinutesLeft: 45,
+      workMinutesTotal: 240,
+    },
     context: { role: 'Сотрудник', device: 'Web', events: [] },
     messages: [],
     rating: null,

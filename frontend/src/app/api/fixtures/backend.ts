@@ -434,6 +434,7 @@ export function replyTicket(id: string, text: string, at: Date = new Date()): Ti
       state: 'met',
       dueAt: ticket.firstResponse.dueAt,
       respondedAt: at.toISOString(),
+      workMinutesSpent: null,
     };
   }
   if (ticket.status === 'new') {

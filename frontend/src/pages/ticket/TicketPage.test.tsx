@@ -26,7 +26,9 @@ describe('карточка обращения', () => {
     expect(
       screen.getByText(/Блокирующая проблема · В работе · норматив 1 рабочий час/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Ответ дан 16\.12, 10:40 \(срок 16\.12, 11:12\)/)).toBeInTheDocument();
+    expect(screen.getByTitle(/Ответ дан 16\.12, 10:40, срок 16\.12, 11:12/)).toHaveTextContent(
+      'Ответ дан за 28м',
+    );
     expect(screen.getByText(/Оценка пользователя: ещё нет/)).toBeInTheDocument();
   });
 

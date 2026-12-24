@@ -1,0 +1,32 @@
+// Таймер норматива (#265): кольцо доли оставшегося рабочего времени рядом с текстом.
+// Цвет — только у кольца, текст всегда основного цвета: контраст не зависит от уровня.
+.timed {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ring {
+  --ring: var(--osla-semantic-border-primary);
+
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--ring) calc(var(--share) * 360deg),
+    var(--osla-semantic-border-secondary) 0
+  );
+}
+
+.ok {
+  --ring: var(--osla-semantic-icon-secondary);
+}
+
+.warning {
+  --ring: var(--osla-semantic-status-warning);
+}
+
+.danger {
+  --ring: var(--osla-semantic-status-danger);
+}
