@@ -8,10 +8,10 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from django.db import transaction
@@ -63,6 +63,12 @@ logger = logging.getLogger(__name__)
 
 # Причина закрытия при ответе всем затронутым исправленной проблемой (#226).
 FIXED_REASON = "Исправлено"
+
+BULK_LIMIT: Final = 100
+"""Сколько обращений можно выбрать для одного группового действия (#267)."""
+
+NOT_FOUND: Final = "Обращение не найдено"
+"""Отказ для несуществующего и чужого обращения — одинаковый, без номера (ADR-0003)."""
 
 type DueFor = Callable[[TicketType, datetime], datetime | None]
 
@@ -458,3 +464,70 @@ def rate(ticket_id: UUID, user: ClientUser, value: int) -> Ticket:
 def _check_author(ticket: Ticket, user: ClientUser) -> None:
     if ticket.author_id != user.id:
         raise TicketRuleError("Действие доступно только автору обращения")
+
+
+@dataclass(frozen=True, slots=True)
+class BulkDone:
+    """Обращение, к которому групповое действие применилось; ``changed`` — что-то сменилось."""
+
+    ticket_id: UUID
+    number: int
+    company_id: UUID
+    changed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class BulkFailed:
+    """Отказ по одному обращению: ``number`` — ``None``, если обращение не видно сотруднику."""
+
+    ticket_id: UUID
+    number: int | None
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class BulkResult:
+    done: list[BulkDone]
+    failed: list[BulkFailed]
+
+
+def bulk_apply(
+    ticket_ids: Sequence[UUID],
+    apply: Callable[[UUID], bool],
+    visible: Callable[[UUID], bool],
+    lock_target: Callable[[], object] | None = None,
+) -> BulkResult:
+    """Применить одиночное действие ``apply`` к каждому обращению (#267, ADR-0023).
+
+    Вызывать внутри внешней транзакции. Порядок блокировок — как в ``incidents._deliver``:
+    сначала все обращения по возрастанию id, затем цель (инцидент или проблема) через
+    ``lock_target``. Записей в журнал здесь нет: их пишут после, одним блоком, чтобы
+    advisory-lock журнала брался только после всех блокировок строк.
+
+    Каждое обращение — своя точка сохранения: ``TicketRuleError`` откатывает только его.
+    ``visible(company_id)`` — область видимости; чужое и несуществующее дают один отказ.
+    """
+    locked = {
+        ticket.id: ticket
+        for ticket in Ticket.objects.select_for_update()
+        .filter(id__in=ticket_ids)
+        .order_by("id")
+        .only("id", "number", "company_id")
+    }
+    if lock_target is not None:
+        lock_target()
+    done: list[BulkDone] = []
+    failed: list[BulkFailed] = []
+    for ticket_id in ticket_ids:
+        ticket = locked.get(ticket_id)
+        if ticket is None or not visible(ticket.company_id):
+            failed.append(BulkFailed(ticket_id, None, NOT_FOUND))
+            continue
+        try:
+            with transaction.atomic():
+                changed = apply(ticket.id)
+        except TicketRuleError as error:
+            failed.append(BulkFailed(ticket.id, ticket.number, str(error)))
+            continue
+        done.append(BulkDone(ticket.id, ticket.number, ticket.company_id, changed))
+    return BulkResult(done, failed)

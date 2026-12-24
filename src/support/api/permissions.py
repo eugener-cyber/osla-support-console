@@ -223,3 +223,20 @@ class IsIncidentManager(IsActiveStaff):
             "lead",
             "engineer",
         )
+
+
+class IsTicketStaff(IsActiveStaff):
+    """Групповые действия с обращениями (#267): аккаунт-менеджер, инженер и руководитель.
+
+    Это роли с ненулевой областью видимости. Администратор, аудитор и продажи получают 403
+    до разбора запроса: номеров и причин отказов они не видят.
+    """
+
+    message = "Групповые действия доступны аккаунт-менеджерам, инженерам и руководителю"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and getattr(request.user, "role", None) in (
+            "lead",
+            "operator",
+            "engineer",
+        )
