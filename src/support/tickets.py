@@ -32,6 +32,7 @@ from support.models import (
     TicketEvent,
     TicketMessage,
 )
+from support.routing_rules import current_routes
 from support.services.applications import Candidate, pick_assignee
 from support.services.business_time import (
     CalendarGapError,
@@ -40,7 +41,7 @@ from support.services.business_time import (
     is_working_moment,
     next_working_moment,
 )
-from support.services.routing import DEFAULT_ROUTES, QUEUE_ROLES, TicketQueue
+from support.services.routing import QUEUE_ROLES, TicketQueue
 from support.services.tickets import (
     DUPLICATE_REASON,
     FINAL_STATUSES,
@@ -190,7 +191,7 @@ def route(
     кандидатов — без исполнителя: обращение видит руководитель в «Не назначен». Вызывать
     внутри транзакции.
     """
-    queue = DEFAULT_ROUTES[ticket_type]
+    queue = current_routes()[ticket_type]
     if queue is TicketQueue.OWNER:
         return queue, assignee_for(company_id, now)
     with connection.cursor() as cursor:
