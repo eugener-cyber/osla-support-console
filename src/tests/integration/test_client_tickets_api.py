@@ -192,7 +192,7 @@ def test_create_in_working_hours(
     assert response.status_code == 201
     body = response.json()
     assert set(body) == {"id", "number", "subject", "type", "status", "createdAt",
-                         "closeReason", "rating", "messages"}  # fmt: skip
+                         "closeReason", "rating", "mergedInto", "messages"}  # fmt: skip
     assert [(m["mine"], m["author"], m["text"]) for m in body["messages"]] == [
         (True, "Петров Пётр", "Ошибка 500")
     ]

@@ -125,7 +125,7 @@ def test_contact_note_and_feed(
     assert [e["channel"] for e in feed["entries"]] == ["note", "operator_message"]
     assert feed["tickets"] == [
         {"id": str(ticket.id), "number": ticket.number, "subject": "Файл", "status": "new",
-         "blocking": True, "createdAt": feed["tickets"][0]["createdAt"]}
+         "blocking": True, "createdAt": feed["tickets"][0]["createdAt"], "mergedInto": None}
     ]  # fmt: skip
     for channel in ("in_app", "email"):
         delays[channel].assert_called_once_with("contact", sent.json()["id"])
