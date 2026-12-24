@@ -1,0 +1,105 @@
+# Конвейер выкладки консоли на git.osla.ru (docs/deploy-gitlab.md, ADR-0022).
+# Разработка и ревью — в GitHub; сюда ветка develop приходит через `make gitlab-push`.
+# Переменные задаёт владелец в Settings → CI/CD → Variables; без них задания пропускаются.
+
+stages: [check, build, deploy]
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+
+variables:
+  CHART: deploy/helm/osla-console
+  RELEASE: osla-console
+
+backend:check:
+  stage: check
+  image: python:3.14.0
+  # Те же образы и заглушки, что в cfg/test.env и GitHub CI.
+  services:
+    - name: postgres:17
+      alias: postgres
+    - name: redis:7
+      alias: redis
+  variables:
+    POSTGRES_USER: support
+    POSTGRES_PASSWORD: support-local-only
+    POSTGRES_DB: support
+  rules:
+    - if: $ASU_PYPI_USERNAME && $ASU_PYPI_TOKEN
+  script:
+    - pip install --quiet "poetry==2.5.3"
+    - poetry config http-basic.gitlab-pypi "$ASU_PYPI_USERNAME" "$ASU_PYPI_TOKEN"
+    - poetry check --lock
+    - poetry install --no-root
+    # В CI сервисы доступны по именам, а не по 127.0.0.1; меняется только рабочая копия.
+    - sed -i -e 's#^POSTGRES_HOST=.*#POSTGRES_HOST=postgres#' -e 's#^REDIS_HOST=.*#REDIS_HOST=redis://redis:6379/0#' cfg/test.env
+    - make check
+
+frontend:check:
+  stage: check
+  image: node:22.24.0-alpine
+  script:
+    - cd frontend
+    - npm ci
+    - npm run check
+
+# Kaniko без кэша: слой builder с pypi.env не должен попасть в реестр (docs/deploy.md).
+.kaniko:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  before_script:
+    - mkdir -p /kaniko/.docker
+    - >-
+      printf '{"auths":{"%s":{"auth":"%s"}}}' "$CI_REGISTRY"
+      "$(printf '%s:%s' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" | base64 | tr -d '\n')"
+      > /kaniko/.docker/config.json
+
+build:api:
+  extends: .kaniko
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop" && $ASU_PYPI_USERNAME && $ASU_PYPI_TOKEN
+  script:
+    - umask 077
+    - printf 'POETRY_HTTP_BASIC_GITLAB_PYPI_USERNAME=%s\nPOETRY_HTTP_BASIC_GITLAB_PYPI_PASSWORD=%s\n' "$ASU_PYPI_USERNAME" "$ASU_PYPI_TOKEN" > pypi.env
+    - >-
+      /kaniko/executor --context "$CI_PROJECT_DIR" --dockerfile "$CI_PROJECT_DIR/Dockerfile.ci"
+      --cache=false --destination "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHORT_SHA"
+      || { rm -f pypi.env; exit 1; }
+    - rm -f pypi.env
+
+build:ui:
+  extends: .kaniko
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop"
+  script:
+    - >-
+      /kaniko/executor --context "$CI_PROJECT_DIR/frontend" --dockerfile "$CI_PROJECT_DIR/frontend/Dockerfile"
+      --cache=false --destination "$CI_REGISTRY_IMAGE/ui:$CI_COMMIT_SHORT_SHA"
+
+# Ручная выкладка на стейджинг. KUBECONFIG и CONSOLE_VALUES — переменные типа File.
+deploy:stage:
+  stage: deploy
+  image:
+    name: alpine/helm:3.16.4
+    entrypoint: [""]
+  needs: ["build:api", "build:ui"]
+  environment:
+    name: osla-stage
+    url: https://$CONSOLE_HOST
+  resource_group: osla-stage
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop" && $ASU_PYPI_USERNAME && $ASU_PYPI_TOKEN && $KUBECONFIG && $KUBE_NAMESPACE && $CONSOLE_HOST && $CONSOLE_VALUES
+      when: manual
+  script:
+    - >-
+      helm upgrade --install "$RELEASE" "$CHART"
+      --namespace "$KUBE_NAMESPACE" --atomic --wait --timeout 15m
+      -f "$CONSOLE_VALUES"
+      --set image.repository="$CI_REGISTRY_IMAGE"
+      --set image.tag="$CI_COMMIT_SHORT_SHA"
+      --set consoleHost="$CONSOLE_HOST"
+    - helm history "$RELEASE" --namespace "$KUBE_NAMESPACE" --max 5
