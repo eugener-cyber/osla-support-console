@@ -111,7 +111,7 @@ env:
 3. Secret с ключами `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `YANDEX_CLIENT_SECRET`, `YANDEX_360_TOKEN`, `SITE_INTAKE_TOKENS`.
 4. DNS-имя консоли и TLS: issuer cert-manager (по умолчанию `letsencrypt-http01`) и класс ingress (`nginx`).
 5. Сеть из namespace до Core, CATALOG, NOTIFICATIONS и HELP.
-6. Раннеры для проекта на git.osla.ru и реестр образов; Secret для pull из реестра в namespace.
+6. Secret для pull образов из `reg.osla.ru/evgeniy.redin/osla_console` в namespace (deploy token проекта с правом `read_registry` выпускает владелец). Раннеры (docker executor) и реестр проекта на git.osla.ru уже работают: первый конвейер 24.12.2026 прошёл `frontend:check` и `build:ui`, образ `ui` загружен в реестр.
 7. deploy token SDK с правом `read_package_registry`.
 8. Вебхуки ASU — на внутренний адрес `http://<release>-api.<namespace>:8000/api/internal/…`. Снаружи `/api/internal/` закрыт.
 
