@@ -207,6 +207,30 @@ main table {
   tbody tr:hover td {
     background: var(--osla-semantic-fill-secondary);
   }
+
+  // Подсветка норматива (#266): строка помечается атрибутом data-norm.
+  // Фон — на ячейках и с той же специфичностью у :hover, иначе наведение его снимает.
+  tbody tr[data-norm='danger'] td,
+  tbody tr[data-norm='danger']:hover td {
+    background: var(--osla-semantic-status-danger-ultralight);
+  }
+
+  tbody tr[data-norm='warning'] td,
+  tbody tr[data-norm='warning']:hover td {
+    background: var(--osla-semantic-status-warning-ultralight);
+  }
+
+  // Полоса слева — у «горящих» строк. Её контраст с фоном ~2,8:1, смысл дублирует текст
+  // в ячейке норматива («Просрочено…»), полоса — только дополнительный признак без цвета.
+  tbody tr[data-norm='danger'] td:first-child {
+    box-shadow: inset 4px 0 0 var(--osla-semantic-status-danger);
+  }
+
+  @media (forced-colors: active) {
+    tbody tr[data-norm='danger'] td:first-child {
+      border-left: 4px solid CanvasText;
+    }
+  }
 }
 
 fieldset {

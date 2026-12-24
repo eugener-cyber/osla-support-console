@@ -9,9 +9,10 @@ import {
   useGetTicketQueueQuery,
 } from '../../app/api/consoleApi';
 import { StatusChip } from '../../shared/ui/StatusChip';
-import { NormTimer } from '../../entities/ticket/NormTimer';
+import { NormTimer, normLevel } from '../../entities/ticket/NormTimer';
 import { StaleNote, useStale } from '../../entities/ticket/StaleNote';
 import {
+  FINAL_STATUSES,
   QUEUE_CREATED,
   QUEUE_MAX_LIMIT,
   QUEUE_PAGE,
@@ -23,9 +24,20 @@ import {
   TICKET_STATUS_TONES,
   TICKET_STATUSES,
   TICKET_TYPE_LABELS,
+  type TicketQueueItem,
   type TicketStatus,
 } from '../../entities/ticket/model';
 import styles from './TicketsPage.module.scss';
+
+/**
+ * Подсветка строки очереди (#266): уровень — как у кольца норматива (#265). Решённые и
+ * закрытые не подсвечиваются: норматив у них уже не идёт. Спокойные строки — без атрибута.
+ */
+export function rowNorm(ticket: TicketQueueItem): 'danger' | 'warning' | undefined {
+  if (FINAL_STATUSES.has(ticket.status)) return undefined;
+  const level = normLevel(ticket.firstResponse);
+  return level === 'danger' || level === 'warning' ? level : undefined;
+}
 
 function parseStatus(value: string | null): TicketStatus | undefined {
   return TICKET_STATUSES.find((status) => status === value);
@@ -224,7 +236,7 @@ export function TicketsPage() {
           </thead>
           <tbody>
             {data.map((ticket) => (
-              <tr key={ticket.id}>
+              <tr key={ticket.id} data-norm={rowNorm(ticket)}>
                 <td>
                   <Link to={`/tickets/${ticket.id}`}>
                     № {ticket.number} · {ticket.subject}
