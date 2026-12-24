@@ -38,3 +38,18 @@ export function workDuration(minutes: number): string {
   const rest = value % 60;
   return hours === 0 ? `${String(rest)}м` : `${String(hours)}ч ${String(rest)}м`;
 }
+
+/** «1 обращение», «3 обращения», «12 обращений». */
+export function ticketsCount(count: number): string {
+  const tens = count % 100;
+  const ones = count % 10;
+  const word =
+    tens >= 11 && tens <= 14
+      ? 'обращений'
+      : ones === 1
+        ? 'обращение'
+        : ones >= 2 && ones <= 4
+          ? 'обращения'
+          : 'обращений';
+  return `${String(count)} ${word}`;
+}
