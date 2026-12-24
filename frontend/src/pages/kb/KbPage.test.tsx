@@ -135,3 +135,24 @@ describe('база знаний (#188)', () => {
     },
   );
 });
+
+describe('статья-дубль (#290)', () => {
+  it('адрес дубля ведёт на основную; строка «объединена» видна после перехода', async () => {
+    const router = renderAt('/kb/OSLA-KB-009');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Обзор раздела «Сметы»' }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/kb/OSLA-KB-002');
+    });
+    expect(screen.getByRole('note')).toHaveTextContent('Статья OSLA-KB-009 объединена с этой.');
+    // Переход заменил запись истории: «назад» не вернёт на адрес дубля.
+    expect(router.state.historyAction).toBe('REPLACE');
+  });
+
+  it('основная по своему адресу — без строки «объединена»', async () => {
+    renderAt('/kb/OSLA-KB-002');
+    await screen.findByRole('heading', { level: 1, name: 'Обзор раздела «Сметы»' });
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+});

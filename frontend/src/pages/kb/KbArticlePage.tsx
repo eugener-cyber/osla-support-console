@@ -1,4 +1,5 @@
-import { Link, useParams } from 'react-router';
+import { useEffect } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useGetKbArticleQuery } from '../../app/api/consoleApi';
 import { ArticleBody } from '../../entities/kb/ArticleBody';
@@ -9,13 +10,28 @@ import styles from './KbPage.module.scss';
 /**
  * Статья (#188). Тело выводится как есть: «Где в системе», роли и «Как спрашивают» уже в нём,
  * поэтому из полей они не повторяются. Номер не по шаблону — без запроса. Пустые поля статьи
- * справочного центра (тип, модуль, путь) не выводятся (#255).
+ * справочного центра (тип, модуль, путь) не выводятся (#255). Адрес статьи-дубля открывает
+ * основную (#290): адрес меняется на её, а строка «объединена» переживает переход через state.
  */
 export function KbArticlePage() {
   const { articleId = '' } = useParams();
   const valid = KB_ID.test(articleId);
   const { data, error, isLoading, isError } = useGetKbArticleQuery(articleId, { skip: !valid });
   const status = (error as { status?: number } | undefined)?.status;
+  const navigate = useNavigate();
+  const location = useLocation();
+  const replacedFrom =
+    data?.replacedFrom ??
+    (location.state as { replacedFrom?: string } | null)?.replacedFrom ??
+    null;
+  useEffect(() => {
+    if (data?.replacedFrom) {
+      void navigate(`/kb/${data.id}`, {
+        replace: true,
+        state: { replacedFrom: data.replacedFrom },
+      });
+    }
+  }, [data, navigate]);
 
   if (isNotConnected(error)) {
     return <NotConnected section="База знаний" />;
@@ -47,6 +63,11 @@ export function KbArticlePage() {
         <Link to="/kb">← База знаний</Link>
       </p>
       <h1>{data.title}</h1>
+      {replacedFrom !== null && KB_ID.test(replacedFrom) && (
+        <p role="note" className={styles.sub}>
+          Статья {replacedFrom} объединена с этой.
+        </p>
+      )}
       <p className={styles.sub}>{[kbCaption(data), data.module].filter(Boolean).join(' · ')}</p>
       {data.tags.length > 0 && <p className={styles.sub}>Теги: {data.tags.join(', ')}</p>}
       {data.reviewFlags.length > 0 && (
