@@ -177,6 +177,7 @@ def assignee_for(company_id: UUID, now: datetime) -> StaffMember | None:
 
 
 ROUTING_LOCK = 0x05A11C4A
+"""Ключ ``pg_advisory_xact_lock`` выбора исполнителя в очереди (#285)."""
 
 
 def route(
