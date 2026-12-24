@@ -1,0 +1,185 @@
+# Выкладка из репозитория владельца на git.osla.ru
+
+Консоль выкладывается из репозитория владельца `evgeniy.redin/osla_console` на git.osla.ru его собственным конвейером (`.gitlab-ci.yml`) и Helm-чартом `deploy/helm/osla-console`. ASU один раз готовит окружение, дальше каждую правку выкладывает владелец, без заявок в ASU. Решение — [ADR-0022](adr/0022-self-service-deploy.md). Образы, процессы и маршруты описаны в [deploy.md](deploy.md).
+
+## Как устроено
+
+1. Разработка и ревью — в GitHub, ветка `develop`.
+2. `make gitlab-push` отправляет `develop` в репозиторий выкладки: `git push git@git.osla.ru:evgeniy.redin/osla_console.git develop:develop`. SSH-ключ — у владельца или deploy key с правом записи; в репозитории ключа нет. `main` на git.osla.ru защищён от force-push, поэтому выкладка идёт из `develop`.
+3. Конвейер на git.osla.ru:
+   - `check` — `make check` с Postgres и Redis в сервисах задания; проверка интерфейса (`npm run check`);
+   - `build` — образы Kaniko без кэша: `$CI_REGISTRY_IMAGE/api:<короткий sha>` и `$CI_REGISTRY_IMAGE/ui:<короткий sha>`;
+   - `deploy:stage` — ручная кнопка: `helm upgrade --install --atomic --wait` в namespace стейджинга.
+4. Задание без нужных переменных не запускается: пока ASU не выдал доступы, конвейер проверяет код и ничего не собирает.
+
+Чарт ставит:
+- API (Deployment и Service `<release>-api`, порт 8000);
+- worker;
+- beat — строго одна реплика, стратегия Recreate;
+- Job миграций — hook до установки и обновления;
+- интерфейс (Deployment и Service `<release>-ui`, порт 8080);
+- Ingress на интерфейс;
+- ConfigMap с переменными;
+- NetworkPolicy — выключена, пока ASU не подтвердит метки namespace.
+
+Все поды без root и с корнем только для чтения. Записываемые каталоги — `emptyDir`: `/tmp` у API, worker и beat; `/tmp`, `/etc/nginx/conf.d` и `/var/cache/nginx` у интерфейса (fsGroup 101). Без записываемого `conf.d` nginx интерфейса не стартует: так показал запуск образа с `docker run --read-only`.
+
+Секретов чарт не создаёт. Он подключает готовый Secret из `existingSecret`. Без `existingSecret`, `consoleHost`, `image.repository` и `image.tag` чарт не рендерится.
+
+## NetworkPolicy
+
+`networkPolicy.enabled: true` пускает в API только поды интерфейса. Вебхуки ASU ходят в `/api/internal/` напрямую в Service API, поэтому до включения их источники нужно перечислить в `networkPolicy.apiExtraFrom`, например:
+
+```yaml
+networkPolicy:
+  enabled: true
+  apiExtraFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: <namespace сервисов ASU>
+```
+
+Без этого включённая политика молча закроет вебхуки: события Core, HELP и NOTIFICATIONS перестанут доходить. Метки namespace ingress-контроллера (`ingressNamespaceLabels`) тоже подтверждает ASU.
+
+## Переменные конвейера
+
+Владелец задаёт их сам в Settings → CI/CD → Variables, все Protected и Masked, где это возможно.
+
+| Переменная | Тип | Что это | Откуда |
+|---|---|---|---|
+| `ASU_PYPI_USERNAME`, `ASU_PYPI_TOKEN` | Variable | deploy token проекта SDK с правом `read_package_registry` (ADR-0006) | ASU выдаёт один раз |
+| `KUBECONFIG` | File | доступ сервисной учётки к namespace стейджинга | ASU выдаёт один раз |
+| `KUBE_NAMESPACE` | Variable | namespace стейджинга | ASU |
+| `CONSOLE_HOST` | Variable | внешнее имя консоли, например `support.dev.osla.ru` | ASU (DNS) |
+| `CONSOLE_VALUES` | File | values чарта для стейджинга: адреса БД, Redis и сервисов ASU, `existingSecret`, `imagePullSecrets` | владелец по данным ASU |
+
+`CI_REGISTRY*` GitLab задаёт сам. `CONSOLE_VALUES` не хранится в публичном репозитории: в нём внутренние адреса.
+
+Пример `CONSOLE_VALUES`:
+
+```yaml
+existingSecret: osla-console-secrets
+imagePullSecrets:
+  - name: gitlab-registry
+env:
+  POSTGRES_NAME: support
+  POSTGRES_USER: support
+  POSTGRES_HOST: <хост Postgres>
+  REDIS_HOST: redis://<хост Redis>:6379/0
+  ASU_S_CORE_HOST: http://<сервис Core>
+  CORE_SERVICE_USER_ID: "<id>"
+  ASU_S_CATALOG_HOST: http://<сервис CATALOG>
+  ASU_S_NOTIFICATIONS_HOST: http://<сервис NOTIFICATIONS>
+  YANDEX_CLIENT_ID: <id приложения>
+  YANDEX_360_ORG_ID: "<id организации>"
+```
+
+## Переменные сервиса
+
+Переменные из `cfg/example.env`. ConfigMap собирает чарт из `env` в values, Secret создаёт ASU. Соответствие обязательных переменных settings.py и чарта проверяет `scripts/check_chart_env.py` (тест и GitHub CI).
+
+| Переменная | Где | Кто задаёт |
+|---|---|---|
+| `ENVIRONMENT` | ConfigMap | чарт: `stage` |
+| `DJANGO_SECRET_KEY` | Secret | ASU: общий ключ подписи JWT (ADR-0006) |
+| `DEBUG` | ConfigMap | чарт: `false` |
+| `ALLOWED_HOSTS` | ConfigMap | чарт собирает сам: `consoleHost` и имена Service API, через запятую; добавить — `extraAllowedHosts` |
+| `POSTGRES_NAME`, `POSTGRES_USER`, `POSTGRES_HOST`, `POSTGRES_PORT` | ConfigMap | владелец по данным ASU |
+| `POSTGRES_PASSWORD` | Secret | ASU |
+| `REDIS_HOST` | ConfigMap | владелец по данным ASU; только URL `redis://…`, иначе чарт не рендерится |
+| `ASU_S_CORE_HOST`, `CORE_SERVICE_USER_ID`, `ASU_S_CATALOG_HOST`, `ASU_S_NOTIFICATIONS_HOST` | ConfigMap | владелец по данным ASU |
+| `KB_SOURCE`, `ASU_S_HELP_HOST` | ConfigMap | владелец; `ASU_S_HELP_HOST` — при `KB_SOURCE=help` |
+| `SUPPORT_TZ`, `SUPPORT_DAY_START`, `SUPPORT_DAY_END` | ConfigMap | чарт: значения по умолчанию |
+| `YANDEX_CLIENT_ID`, `YANDEX_360_ORG_ID` | ConfigMap | владелец (организация OSLA в Яндекс 360) |
+| `YANDEX_CLIENT_SECRET`, `YANDEX_360_TOKEN` | Secret | владелец передаёт ASU или кладёт сам, если есть права на Secret |
+| `YANDEX_REDIRECT_URI`, `CONSOLE_PUBLIC_URL` | ConfigMap | чарт из `consoleHost`, если не заданы |
+| `STAFF_LOGIN_OUTSIDE_HOURS`, `APPLICATION_*`, `WEBHOOK_ERROR_RETENTION_DAYS`, `FEEDBACK_ENABLED`, `STAFF_NETWORKS`, `AUDIT_ANCHOR_EMAILS` | ConfigMap | чарт: значения по умолчанию, владелец меняет в `CONSOLE_VALUES` |
+| `SITE_INTAKE_TOKENS` | Secret | владелец; пустое значение выключает приём заявок |
+| `NUM_PROXIES` | ConfigMap | чарт: `2` — ingress-nginx и nginx интерфейса ([deploy.md](deploy.md)) |
+| `GUNICORN_WORKERS`, `GUNICORN_TIMEOUT` | ConfigMap | чарт: `api.gunicorn` |
+
+Секрет в `env` чарт отклоняет: ключи из `secretKeys` должны быть только в Secret.
+
+## Что ASU делает один раз
+
+1. Namespace стейджинга и сервисная учётка с ролью только в этом namespace (пример ниже). Выдать владельцу `KUBECONFIG` этой учётки. Роли нужны:
+   - Deployment, Job, Service, Ingress, ConfigMap и NetworkPolicy — ресурсы чарта;
+   - Secret — Helm хранит в нём историю релизов (`sh.helm.release.v1.*`): без create, get, list, update и delete не пройдут `helm upgrade --install`, `helm history` и `helm rollback`;
+   - Pod и ReplicaSet на чтение — для `--wait`;
+   - `pods/log` — разбор ошибок, `pods/exec` — первый администратор.
+2. База Postgres и пользователь для консоли; Redis (отдельная база или префикс).
+3. Secret с ключами `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `YANDEX_CLIENT_SECRET`, `YANDEX_360_TOKEN`, `SITE_INTAKE_TOKENS`.
+4. DNS-имя консоли и TLS: issuer cert-manager (по умолчанию `letsencrypt-http01`) и класс ingress (`nginx`).
+5. Сеть из namespace до Core, CATALOG, NOTIFICATIONS и HELP.
+6. Раннеры для проекта на git.osla.ru и реестр образов; Secret для pull из реестра в namespace.
+7. deploy token SDK с правом `read_package_registry`.
+8. Вебхуки ASU — на внутренний адрес `http://<release>-api.<namespace>:8000/api/internal/…`. Снаружи `/api/internal/` закрыт.
+
+Пример роли (`<namespace>` и имя учётки подставляет ASU):
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: osla-console-deploy
+  namespace: <namespace>
+rules:
+  - apiGroups: [""]
+    resources: [configmaps, secrets, services]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods, pods/log, events]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: osla-console-deploy
+  namespace: <namespace>
+subjects:
+  - kind: ServiceAccount
+    name: osla-console-deploy
+    namespace: <namespace>
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: osla-console-deploy
+```
+
+Право на все Secret namespace шире, чем нужно Helm: поэтому namespace отдельный, только для консоли.
+
+Вариант вместо `KUBECONFIG` — GitLab agent for Kubernetes в namespace стейджинга. Тогда в `deploy:stage` указывается контекст агента, остальное то же.
+
+## Первая выкладка и проверка
+
+1. Задать переменные конвейера.
+2. `make gitlab-push`, дождаться `check` и `build`, нажать `deploy:stage`.
+3. Завести первого администратора: `kubectl exec deploy/<release>-api -- python manage.py create_admin …` ([deploy.md](deploy.md)).
+4. Проверить по разделу «Проверка после выкладки» в [deploy.md](deploy.md) и войти через Яндекс ID.
+
+## Откат
+
+`--atomic` сам откатывает релиз, если поды не поднялись или упали миграции. Вручную: `helm rollback <release> <ревизия> -n <namespace>`.
+
+Миграции идут hook `pre-upgrade` до замены подов: пока выкладка идёт, API и worker прежней версии работают уже с новой схемой. Поэтому каждая миграция обязана быть совместимой с предыдущей версией кода. Колонку или таблицу сначала перестают использовать в коде и только следующей выкладкой удаляют; новая колонка — с значением по умолчанию или допускает NULL.
+
+`helm rollback` не откатывает схему базы: миграции уже применены. Перед выкладкой с миграциями нужна резервная копия базы. Её делает ASU по своему расписанию либо владелец вручную перед кнопкой.
+
+## Запасной путь
+
+Если ASU не даёт доступ к namespace, образы из нашего реестра ставит ASU своим Terraform и общим чартом. Конвейер `check` и `build` остаётся тем же, меняется только выкладка.

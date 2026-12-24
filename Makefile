@@ -2,7 +2,7 @@ POETRY ?= poetry
 # Переменные из cfg/test.env для тестов и локального запуска (заглушки, не секреты).
 WITH_TEST_ENV = set -a && . cfg/test.env && set +a &&
 
-.PHONY: install lint typecheck test docs check services run migrate worker image-check frontend-image-check stand-env stand-up stand-down stand-logs e2e
+.PHONY: install lint typecheck test docs check services run migrate worker image-check frontend-image-check stand-env stand-up stand-down stand-logs e2e gitlab-push
 
 install:
 	$(POETRY) install --no-root
@@ -62,3 +62,10 @@ stand-logs:
 e2e:
 	POETRY=$(POETRY) stand/run.sh reset
 	cd frontend && E2E_PYTHON="$$($(POETRY) env info -p)/bin/python" npx playwright test -c e2e
+
+# Выкладка (docs/deploy-gitlab.md): develop из GitHub в репозиторий выкладки на git.osla.ru.
+# SSH-ключ — у владельца или deploy key с правом записи; в репозитории ключа нет.
+# main там защищён от force-push, поэтому выкладка идёт из develop.
+GITLAB_REMOTE ?= git@git.osla.ru:evgeniy.redin/osla_console.git
+gitlab-push:
+	git push $(GITLAB_REMOTE) develop:develop

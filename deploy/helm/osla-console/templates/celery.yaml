@@ -1,0 +1,60 @@
+{{- $root := . }}
+{{- $name := include "osla-console.name" . }}
+{{- range $component := list "worker" "beat" }}
+{{- $cfg := index $root.Values $component }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-{{ $component }}
+  labels:
+    {{- include "osla-console.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  {{- if eq $component "beat" }}
+  # Две копии beat ставят задачи дважды: одна реплика и остановка старой до запуска новой.
+  replicas: 1
+  strategy:
+    type: Recreate
+  {{- else }}
+  replicas: {{ $cfg.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "osla-console.selector" (list $root $component) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "osla-console.selector" (list $root $component) | nindent 8 }}
+      annotations:
+        checksum/env: {{ include "osla-console.envData" $root | sha256sum }}
+    spec:
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "osla-console.podSecurity" 10001 | nindent 8 }}
+      containers:
+        - name: {{ $component }}
+          image: {{ include "osla-console.image" (list $root "api") }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          {{- if eq $component "beat" }}
+          command: ["celery", "-A", "project", "beat", "-l", "info", "-s", "/tmp/celerybeat-schedule"]
+          {{- else }}
+          command: ["celery", "-A", "project", "worker", "-l", "info"]
+          {{- end }}
+          envFrom:
+            {{- include "osla-console.envFrom" (list $root (printf "%s-env" $name)) | nindent 12 }}
+          securityContext:
+            {{- include "osla-console.containerSecurity" $root | nindent 12 }}
+          resources:
+            {{- toYaml $cfg.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

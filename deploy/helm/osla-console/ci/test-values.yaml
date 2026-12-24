@@ -1,0 +1,21 @@
+# Значения для helm lint/template в CI (helm-check). Не для выкладки: адреса вымышленные.
+image:
+  repository: registry.example.test/osla-console
+  tag: 0123abcd
+imagePullSecrets:
+  - name: registry
+consoleHost: support.example.test
+existingSecret: osla-console-secrets
+env:
+  POSTGRES_NAME: support
+  POSTGRES_USER: support
+  POSTGRES_HOST: postgres.example.test
+  REDIS_HOST: redis://redis.example.test:6379/0
+  ASU_S_CORE_HOST: http://asu-core-main
+  CORE_SERVICE_USER_ID: "1"
+  ASU_S_CATALOG_HOST: http://asu-catalog-main
+  ASU_S_NOTIFICATIONS_HOST: http://asu-notifications-main
+  YANDEX_CLIENT_ID: test-client
+  YANDEX_360_ORG_ID: "1"
+networkPolicy:
+  enabled: true

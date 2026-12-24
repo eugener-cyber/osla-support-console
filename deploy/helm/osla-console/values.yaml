@@ -1,0 +1,116 @@
+# Значения чарта консоли поддержки (docs/deploy-gitlab.md).
+# Секреты сюда не пишутся: они в Secret, который ASU создаёт один раз (existingSecret).
+
+# Образы из реестра проекта: <repository>/api:<tag> и <repository>/ui:<tag>.
+# Конвейер GitLab подставляет $CI_REGISTRY_IMAGE и $CI_COMMIT_SHORT_SHA.
+image:
+  repository: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Секреты реестра образов в namespace, например [{name: gitlab-registry}].
+imagePullSecrets: []
+
+# Внешнее имя консоли, например support.dev.osla.ru. Из него собираются ALLOWED_HOSTS,
+# адрес возврата Яндекса и CONSOLE_PUBLIC_URL, если они не заданы явно в env.
+consoleHost: ""
+
+# Имя Secret с ключами ниже. Создаёт ASU (или владелец, если есть права); в git его нет.
+existingSecret: ""
+# Ключи, которые обязаны быть в existingSecret. Список проверяет scripts/check_chart_env.py.
+secretKeys:
+  - DJANGO_SECRET_KEY
+  - POSTGRES_PASSWORD
+  - YANDEX_CLIENT_SECRET
+  - YANDEX_360_TOKEN
+  - SITE_INTAKE_TOKENS
+
+# Дополнительные имена хостов для ALLOWED_HOSTS (через запятую, без JSON).
+extraAllowedHosts: ""
+
+# Несекретные переменные (cfg/example.env). Попадают в ConfigMap <release>-env.
+# Пустое значение YANDEX_REDIRECT_URI и CONSOLE_PUBLIC_URL вычисляется из consoleHost.
+env:
+  ENVIRONMENT: stage
+  DEBUG: "false"
+  POSTGRES_NAME: ""
+  POSTGRES_USER: ""
+  POSTGRES_HOST: ""
+  POSTGRES_PORT: "5432"
+  # URL Redis: redis://<хост>:6379/0.
+  REDIS_HOST: ""
+  ASU_S_CORE_HOST: ""
+  CORE_SERVICE_USER_ID: ""
+  ASU_S_CATALOG_HOST: ""
+  ASU_S_NOTIFICATIONS_HOST: ""
+  KB_SOURCE: package
+  ASU_S_HELP_HOST: ""
+  SUPPORT_TZ: Europe/Moscow
+  SUPPORT_DAY_START: "10:00"
+  SUPPORT_DAY_END: "19:00"
+  YANDEX_CLIENT_ID: ""
+  YANDEX_REDIRECT_URI: ""
+  YANDEX_360_ORG_ID: ""
+  STAFF_LOGIN_OUTSIDE_HOURS: "true"
+  APPLICATION_SPAM_RETENTION_DAYS: "30"
+  APPLICATION_REJECTED_RETENTION_DAYS: "365"
+  STAFF_NETWORKS: ""
+  AUDIT_ANCHOR_EMAILS: ""
+  WEBHOOK_ERROR_RETENTION_DAYS: "7"
+  APPLICATION_EMAIL_ENABLED: "true"
+  FEEDBACK_ENABLED: "false"
+  CONSOLE_PUBLIC_URL: ""
+  # Ingress-nginx и nginx интерфейса перед API.
+  NUM_PROXIES: "2"
+
+api:
+  replicas: 2
+  gunicorn:
+    workers: "2"
+    timeout: "30"
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+
+worker:
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+
+# Beat — строго одна реплика (расписание Celery); число реплик не настраивается.
+beat:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+# Миграции — hook до установки и обновления.
+migrate:
+  activeDeadlineSeconds: 600
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+
+ui:
+  replicas: 2
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 128Mi}
+
+ingress:
+  enabled: true
+  className: nginx
+  # Пусто — без аннотации cert-manager (сертификат даёт ASU иначе).
+  clusterIssuer: letsencrypt-http01
+  tlsSecretName: ""
+  annotations: {}
+
+# Сетевые правила: API принимает только от интерфейса и из перечисленных namespace,
+# интерфейс — только от ingress-контроллера. Выключено до согласования с ASU.
+networkPolicy:
+  enabled: false
+  # Метки namespace ingress-контроллера.
+  ingressNamespaceLabels:
+    kubernetes.io/metadata.name: ingress-nginx
+  # Кто ещё ходит в API напрямую (вебхуки ASU в /api/internal/): список peers NetworkPolicy.
+  apiExtraFrom: []

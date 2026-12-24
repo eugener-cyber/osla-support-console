@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Проверка образа Dockerfile.ci (ADR-0014): сборка, пользователь, отсутствие секрета SDK в образе,
 # миграции, /health/ и /ready/, версия, старт worker и beat.
+# Процессы сервиса запускаются как в Kubernetes (#273): корень только для чтения, записываемый только /tmp.
 #
 # Нужны Docker, Postgres и Redis из `make services` на 127.0.0.1 и файл pypi.env в корне
 # репозитория (POETRY_HTTP_BASIC_GITLAB_PYPI_USERNAME/PASSWORD). Значения из pypi.env скрипт
@@ -29,7 +30,9 @@ trap cleanup EXIT
 docker build -q -f Dockerfile.ci -t "$IMAGE" . >/dev/null
 echo "образ собран: $IMAGE"
 
-run() { docker run --rm --network host --env-file cfg/test.env "$IMAGE" "$@"; }
+# Как в чарте: readOnlyRootFilesystem и emptyDir на /tmp.
+READ_ONLY=(--read-only --tmpfs /tmp)
+run() { docker run --rm "${READ_ONLY[@]}" --network host --env-file cfg/test.env "$IMAGE" "$@"; }
 
 [ "$(docker run --rm "$IMAGE" id -u)" = 10001 ] || fail "процесс работает не от UID 10001"
 docker run --rm "$IMAGE" sh -c '! find / -xdev -name pypi.env 2>/dev/null | grep -q .' \
@@ -51,7 +54,7 @@ echo "версия $actual"
 run python manage.py migrate --noinput >/dev/null
 echo "миграции применены"
 
-docker run -d --name "$NAME" --network host --env-file cfg/test.env \
+docker run -d --name "$NAME" "${READ_ONLY[@]}" --network host --env-file cfg/test.env \
   -e GUNICORN_BIND="127.0.0.1:$PORT" "$IMAGE" >/dev/null
 for path in health ready; do
   for _ in $(seq 30); do
@@ -72,4 +75,4 @@ for proc in "worker -l info" "beat -l info -s /tmp/celerybeat-schedule"; do
   [ "$status" = 124 ] || { cat "$LOG" >&2; fail "celery ${proc%% *} завершился с кодом $status"; }
   echo "celery ${proc%% *} стартует"
 done
-echo "образ в порядке"
+echo "образ в порядке, корень только для чтения"
