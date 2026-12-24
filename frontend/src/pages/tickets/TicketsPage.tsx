@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import {
@@ -11,7 +11,11 @@ import {
 import { StatusChip } from '../../shared/ui/StatusChip';
 import { NormTimer, normLevel } from '../../entities/ticket/NormTimer';
 import { StaleNote, useStale } from '../../entities/ticket/StaleNote';
+import { section as accessSection } from '../../app/router/access';
+import { BulkBar, BulkOutcome } from './BulkBar';
 import {
+  BULK_LIMIT,
+  type BulkResult,
   FINAL_STATUSES,
   QUEUE_CREATED,
   QUEUE_MAX_LIMIT,
@@ -71,6 +75,33 @@ function AssigneeSelect({ value, onChange }: { value: string; onChange: (next: s
   );
 }
 
+/** Флажок «выбрать все на странице» с промежуточным состоянием. */
+function SelectAll({
+  checked,
+  mixed,
+  onChange,
+}: {
+  checked: boolean;
+  mixed: boolean;
+  onChange: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.indeterminate = mixed;
+    }
+  }, [mixed]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label={`Выбрать все на странице (не больше ${String(BULK_LIMIT)})`}
+      checked={checked}
+      onChange={onChange}
+    />
+  );
+}
+
 function parseCreated(value: string | null): QueueCreated | undefined {
   return QUEUE_CREATED.find((option) => option === value);
 }
@@ -106,6 +137,40 @@ export function TicketsPage() {
   const stale = useStale(fulfilledTimeStamp);
   const data = page?.results;
   const more = page === undefined ? 0 : page.count - page.results.length;
+  // Групповой выбор (#267): только среди показанных строк. Смена фильтра сбрасывает выбор,
+  // строки, пропавшие после перезапроса очереди, из выбора выпадают.
+  const [picked, setPicked] = useState<{ key: string; ids: string[] }>({ key, ids: [] });
+  const [outcome, setOutcome] = useState<{ key: string; result: BulkResult } | null>(null);
+  const rows = data ?? [];
+  const shownIds = new Set(rows.map((ticket) => ticket.id));
+  const selected = picked.key === key ? picked.ids.filter((id) => shownIds.has(id)) : [];
+  const chosen = new Set(selected);
+  const role = me?.role;
+  const allowedTo = (name: 'tickets' | 'incidents' | 'problems') =>
+    role !== undefined && (accessSection(name).roles as readonly string[]).includes(role);
+  const canBulk = allowedTo('tickets');
+  const full = selected.length >= BULK_LIMIT;
+  const selectable = Math.min(rows.length, BULK_LIMIT);
+
+  function toggle(id: string) {
+    if (chosen.has(id)) {
+      setPicked({ key, ids: selected.filter((value) => value !== id) });
+    } else if (!full) {
+      setPicked({ key, ids: [...selected, id] });
+    }
+  }
+
+  function toggleAll() {
+    const all = selected.length === selectable;
+    setPicked({ key, ids: all ? [] : rows.slice(0, BULK_LIMIT).map((ticket) => ticket.id) });
+  }
+
+  function finished(result: BulkResult) {
+    // Отказавшие остаются выбранными: их можно поправить и повторить.
+    const failed = new Set(result.failed.map((row) => row.id));
+    setPicked({ key, ids: selected.filter((id) => failed.has(id)) });
+    setOutcome({ key, result });
+  }
 
   /** Сменить один отбор, остальные сохранить; пустое значение убирает параметр. */
   function setParam(name: string, value: string | undefined) {
@@ -222,10 +287,35 @@ export function TicketsPage() {
       {data && data.length > 0 && stale && fulfilledTimeStamp !== undefined && (
         <StaleNote at={fulfilledTimeStamp} onRefresh={() => void refetch()} />
       )}
+      {canBulk && selected.length > 0 && (
+        <BulkBar
+          ids={selected}
+          canLink={{ incident: allowedTo('incidents'), problem: allowedTo('problems') }}
+          onDone={finished}
+          onClear={() => {
+            setPicked({ key, ids: [] });
+          }}
+        />
+      )}
+      {canBulk && full && rows.length > BULK_LIMIT && (
+        <p role="status" className={styles.sub}>
+          Выбрано {BULK_LIMIT} из {rows.length} на странице — больше за раз нельзя.
+        </p>
+      )}
+      {outcome?.key === key && <BulkOutcome result={outcome.result} />}
       {data && data.length > 0 && (
         <table className={styles.table} aria-busy={isFetching}>
           <thead>
             <tr>
+              {canBulk && (
+                <th scope="col" className={styles.select}>
+                  <SelectAll
+                    checked={selected.length > 0 && selected.length === selectable}
+                    mixed={selected.length > 0 && selected.length < selectable}
+                    onChange={toggleAll}
+                  />
+                </th>
+              )}
               <th scope="col">Обращение</th>
               <th scope="col">Компания и автор</th>
               <th scope="col">Исполнитель</th>
@@ -237,6 +327,24 @@ export function TicketsPage() {
           <tbody>
             {data.map((ticket) => (
               <tr key={ticket.id} data-norm={rowNorm(ticket)}>
+                {canBulk && (
+                  <td data-select className={styles.select}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Выбрать № ${String(ticket.number)}`}
+                      checked={chosen.has(ticket.id)}
+                      disabled={full && !chosen.has(ticket.id)}
+                      title={
+                        full && !chosen.has(ticket.id)
+                          ? `Больше ${String(BULK_LIMIT)} за раз выбрать нельзя`
+                          : undefined
+                      }
+                      onChange={() => {
+                        toggle(ticket.id);
+                      }}
+                    />
+                  </td>
+                )}
                 <td>
                   <Link to={`/tickets/${ticket.id}`}>
                     № {ticket.number} · {ticket.subject}
