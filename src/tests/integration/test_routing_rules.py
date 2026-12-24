@@ -165,9 +165,9 @@ def test_broken_stored_version_fails_loudly() -> None:
         current_routes()
 
 
-def test_api_rechecks_the_author_in_the_database() -> None:
+def test_blocked_admin_is_refused_by_the_api() -> None:
     admin = staff(StaffRole.ADMIN)
-    api = client_of(admin)  # объект запроса ещё не знает о блокировке
+    api = client_of(admin)
     fresh = StaffMember.objects.get(pk=admin.pk)
     fresh.is_blocked, fresh.blocked_at = True, timezone.now()
     with acting_as(staff(StaffRole.ADMIN)):
