@@ -58,7 +58,6 @@ from support.deals import (
 from support.models import (
     Application,
     AuditAction,
-    CompanyAssignment,
     Deal,
     DealTask,
     ModuleKey,
@@ -76,6 +75,7 @@ from support.services.deals import (
     phone_digits,
 )
 from support.services.funnel import Stage
+from support.tickets import current_assignment
 
 QUERY_MAX = 200
 _CAMEL = {
@@ -421,12 +421,7 @@ class DealCompanySummaryView(DealView):
             raise Http404
         now = timezone.now()
         row = company_row(company, now)
-        manager = (
-            CompanyAssignment.objects.filter(company_id=company.pk, starts_at__lte=now)
-            .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
-            .select_related("operator")
-            .first()
-        )
+        manager = current_assignment(company.pk, now)
         with acting_as(self.staff()):
             record(AuditAction.COMPANY_VIEWED, company_id=company.pk,
                    object_type="deal_company_summary", object_id=str(deal.pk))  # fmt: skip

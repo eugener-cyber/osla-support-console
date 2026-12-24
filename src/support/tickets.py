@@ -154,16 +154,21 @@ def _answer_from(
         return None
 
 
-def assignee_for(company_id: UUID, now: datetime) -> StaffMember | None:
-    """Исполнитель нового обращения: закреплённый оператор, а на время его отсутствия —
-    замещающий. Нет закрепления или исполнитель заблокирован — без исполнителя: такое
-    обращение видит руководитель (фильтр «без исполнителя»)."""
-    assignment = (
+def current_assignment(company_id: UUID, now: datetime) -> CompanyAssignment | None:
+    """Действующее закрепление компании с аккаунт-менеджером; одно на компанию (ограничение БД)."""
+    return (
         CompanyAssignment.objects.filter(company_id=company_id, starts_at__lte=now)
         .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
         .select_related("operator")
         .first()
     )
+
+
+def assignee_for(company_id: UUID, now: datetime) -> StaffMember | None:
+    """Исполнитель нового обращения: закреплённый оператор, а на время его отсутствия —
+    замещающий. Нет закрепления или исполнитель заблокирован — без исполнителя: такое
+    обращение видит руководитель (фильтр «без исполнителя»)."""
+    assignment = current_assignment(company_id, now)
     if assignment is None:
         return None
     operator = assignment.operator

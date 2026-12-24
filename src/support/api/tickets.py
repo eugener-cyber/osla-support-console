@@ -37,7 +37,6 @@ from support.kb_suggest import suggest
 from support.models import (
     AuditAction,
     ClientCompany,
-    CompanyAssignment,
     Incident,
     Problem,
     StaffMember,
@@ -216,12 +215,7 @@ class TicketCompanyCardSerializer(serializers.Serializer[Any]):
 def company_card(company: ClientCompany, now: datetime) -> dict[str, Any]:
     """Только этап и закрепление: без агрегатов строки портфеля (ревью плана П3а, N1)."""
     position = assess(stage_dates_for([company])[company.pk], now).position
-    assignment = (
-        CompanyAssignment.objects.filter(company_id=company.pk, starts_at__lte=now)
-        .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
-        .select_related("operator")
-        .first()
-    )
+    assignment = tickets.current_assignment(company.pk, now)
     return {
         "name": company.name,
         "inn": company.inn or "",
