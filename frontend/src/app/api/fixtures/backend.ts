@@ -85,6 +85,7 @@ export {
   getManagers,
   getSubstitutions,
 } from './staffing';
+export { changeTicketRouting, getTicketRouting } from './routing';
 export { changeWorkHours, getWorkHours, getWorkHoursNow } from './workHours';
 export { getKbArticle, getKbArticles } from './kb';
 export { getModules, toggleModule } from './modules';

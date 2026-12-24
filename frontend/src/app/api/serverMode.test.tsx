@@ -269,6 +269,19 @@ const HOURS = {
   changedBy: null,
 };
 
+const ROUTING = {
+  routes: [
+    { type: 'blocking', queue: 'technical' },
+    { type: 'technical', queue: 'technical' },
+    { type: 'consultation', queue: 'owner' },
+    { type: 'commercial', queue: 'owner' },
+    { type: 'proposal', queue: 'owner' },
+  ],
+  source: 'default',
+  changedAt: null,
+  changedBy: null,
+};
+
 describe('консоль на настоящем API', () => {
   it('лента приходит с сервера: фильтр, обрезка, сессия без платформы', async () => {
     serve({
@@ -982,6 +995,7 @@ describe('консоль на настоящем API', () => {
         body: { detail: 'Сотрудниками управляет администратор консоли' },
       },
       'GET /api/v1/work-hours/': { body: HOURS },
+      'GET /api/v1/ticket-routing/': { body: ROUTING },
       'GET /api/v1/modules/': { body: [] },
       'GET /api/v1/product-sections/': { body: [] },
     });
@@ -1078,6 +1092,7 @@ describe('консоль на настоящем API', () => {
       'GET /api/v1/me/': { body: { ...ME, role: 'admin', modules: { crm: false } } },
       'GET /api/v1/staff/': { body: [] },
       'GET /api/v1/work-hours/': { body: HOURS },
+      'GET /api/v1/ticket-routing/': { body: ROUTING },
       'GET /api/v1/modules/': { body: [{ ...crm, enabled: false }] },
       'PUT /api/v1/modules/crm/': { body: { ...crm, enabled: true } },
     });
@@ -1100,6 +1115,7 @@ describe('консоль на настоящем API', () => {
       'GET /api/v1/staffing/managers/': { body: [] },
       'GET /api/v1/substitutions/': { body: [] },
       'GET /api/v1/work-hours/': { body: HOURS },
+      'GET /api/v1/ticket-routing/': { body: ROUTING },
       'PUT /api/v1/work-hours/': {
         status: 400,
         body: { detail: ['Время задаётся с шагом 15 минут'] },
@@ -1117,6 +1133,37 @@ describe('консоль на настоящем API', () => {
         url: '/api/v1/work-hours/',
         body: { dayStart: '09:10', dayEnd: '19:00' },
       }),
+    ]);
+  });
+
+  it('очереди обращений: путь, тело PUT и текст отказа сервера (#285)', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'admin' } },
+      'GET /api/v1/staff/': { body: [] },
+      'GET /api/v1/work-hours/': { body: HOURS },
+      'GET /api/v1/ticket-routing/': { body: ROUTING },
+      'GET /api/v1/modules/': { body: [] },
+      'GET /api/v1/product-sections/': { body: [] },
+      'PUT /api/v1/ticket-routing/': {
+        status: 400,
+        body: { detail: ['Укажите очередь для каждого типа обращения'] },
+      },
+    });
+    renderAt('/admin');
+    const region = await screen.findByRole('region', { name: 'Очереди обращений' });
+    await userEvent.selectOptions(
+      await within(region).findByLabelText('Очередь: Консультация'),
+      'technical',
+    );
+    await userEvent.click(within(region).getByRole('button', { name: 'Сохранить' }));
+    expect(await within(region).findByRole('alert')).toHaveTextContent(
+      'Укажите очередь для каждого типа обращения',
+    );
+    const routes = ROUTING.routes.map((r) =>
+      r.type === 'consultation' ? { ...r, queue: 'technical' } : r,
+    );
+    expect(calls.filter((call) => call.method === 'PUT')).toEqual([
+      expect.objectContaining({ url: '/api/v1/ticket-routing/', body: { routes } }),
     ]);
   });
 
