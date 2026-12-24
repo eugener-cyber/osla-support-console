@@ -9,9 +9,11 @@ from pathlib import Path
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from rest_framework.parsers import FormParser, JSONParser
 from rest_framework.test import APIClient
 
 from support import kb_images
+from support.api.kb import AnyAccept
 from support.kb import KbError, import_pack, read_pack
 from support.kb_images import IMAGE_LINE, ImageError, image_refs, read_image
 from support.models import AuditAction, AuditEntry, KbArticle, KbImage
@@ -275,3 +277,10 @@ def test_bad_name_is_404_without_query(name: str) -> None:
 
 def test_missing_image_is_404() -> None:
     assert client_for(member()).get(URL).status_code == 404
+
+
+def test_any_accept_takes_first_parser_or_none() -> None:
+    """Тело запроса снимку не нужно, но разбор, если до него дойдёт, не падает: первый парсер."""
+    parsers = [JSONParser(), FormParser()]
+    assert AnyAccept().select_parser(None, parsers) is parsers[0]  # type: ignore[arg-type]
+    assert AnyAccept().select_parser(None, []) is None  # type: ignore[arg-type]
