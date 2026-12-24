@@ -75,9 +75,12 @@ describe('NormTimer', () => {
   });
 
   it('просрочку показывает в рабочих минутах', () => {
-    render(<NormTimer firstResponse={overdue(-40)} />);
+    const { container } = render(<NormTimer firstResponse={overdue(-40)} />);
 
     expect(screen.getByText(/Просрочено на 40м/)).toBeInTheDocument();
+    // Кольцо просрочки залито целиком: иначе оно выглядит как «спокойное» серое.
+    const ring = container.querySelector<HTMLElement>('[aria-hidden="true"]');
+    expect(ring?.style.getPropertyValue('--share')).toBe('1');
   });
 
   it('если после срока рабочего времени не было, показывает срок, а не «0м»', () => {

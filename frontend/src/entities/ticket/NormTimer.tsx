@@ -61,7 +61,7 @@ export function NormTimer({
           ? `Просрочено: срок был ${due(firstResponse.dueAt)}`
           : `Просрочено на ${workDuration(-left)}`;
       return (
-        <Timed level="danger" share={0}>
+        <Timed level="danger" share={1}>
           <strong title={`Срок был ${due(firstResponse.dueAt)}${stamp}`}>
             {text}
             {left !== null && left < 0 && (
