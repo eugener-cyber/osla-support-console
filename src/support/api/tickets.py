@@ -31,9 +31,13 @@ from support.api.kb import KbListItemSerializer
 from support.api.permissions import IsLead, IsProblemStaff, IsTicketStaff
 from support.audit import acting_as, record
 from support.catalog.calendar import StoredCalendar
+from support.funnel.signals import assess
+from support.funnel.stages import stage_dates_for
 from support.kb_suggest import suggest
 from support.models import (
     AuditAction,
+    ClientCompany,
+    CompanyAssignment,
     Incident,
     Problem,
     StaffMember,
@@ -43,7 +47,7 @@ from support.models import (
 )
 from support.notifications.tasks import Kind, notify_after_commit
 from support.queue import hide_old_final, queue_order
-from support.scope import ensure_visible, filter_by_scope, scope_for, visible_basis
+from support.scope import ensure_visible, filter_by_scope, scope_for, ticket_ids_for, visible_basis
 from support.services.tickets import (
     CLOSE_REASONS,
     FINAL_STATUSES,
@@ -198,8 +202,37 @@ class ContextSerializer(serializers.Serializer[Any]):
     events = serializers.ListField(child=serializers.DictField())
 
 
+class TicketCompanyCardSerializer(serializers.Serializer[Any]):
+    """Краткая карточка компании обращения (#285): её видит и тот, кому компания не открыта."""
+
+    name = serializers.CharField()
+    inn = serializers.CharField(help_text="Пустая строка — ИНН неизвестен")
+    stage = serializers.IntegerField(allow_null=True, help_text="0–8; null — нет дат этапов")
+    operatorName = serializers.CharField(
+        allow_null=True, help_text="Аккаунт-менеджер по действующему закреплению"
+    )
+
+
+def company_card(company: ClientCompany, now: datetime) -> dict[str, Any]:
+    """Только этап и закрепление: без агрегатов строки портфеля (ревью плана П3а, N1)."""
+    position = assess(stage_dates_for([company])[company.pk], now).position
+    assignment = (
+        CompanyAssignment.objects.filter(company_id=company.pk, starts_at__lte=now)
+        .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
+        .select_related("operator")
+        .first()
+    )
+    return {
+        "name": company.name,
+        "inn": company.inn or "",
+        "stage": int(position.stage) if position else None,
+        "operatorName": assignment.operator.full_name if assignment else None,
+    }
+
+
 class TicketSerializer(QueueItemSerializer):
     authorId = serializers.UUIDField(source="author_id")
+    companyCard = serializers.SerializerMethodField()
     ticket_context = serializers.SerializerMethodField(method_name="get_ticket_context")
     messages = MessageSerializer(many=True)
     rating = serializers.IntegerField(allow_null=True)
@@ -218,6 +251,10 @@ class TicketSerializer(QueueItemSerializer):
         fields = dict(super().get_fields())
         fields["context"] = fields.pop("ticket_context")  # «context» — атрибут сериализатора
         return fields
+
+    @extend_schema_field(TicketCompanyCardSerializer)
+    def get_companyCard(self, ticket: Ticket) -> dict[str, Any]:
+        return company_card(ticket.company, self.context["now"])
 
     @extend_schema_field(ContextSerializer)
     def get_ticket_context(self, ticket: Ticket) -> dict[str, Any]:
@@ -309,7 +346,8 @@ def _rule(error: TicketRuleError) -> ValidationError:
 
 def _visible_ticket(request: Request, ticket_id: UUID) -> Ticket:
     ticket = get_object_or_404(Ticket.objects.select_related("company", "author"), id=ticket_id)
-    ensure_visible(scope_for(request.user, timezone.now()), ticket.company_id)
+    if ticket.id not in ticket_ids_for(request.user):
+        ensure_visible(scope_for(request.user, timezone.now()), ticket.company_id)
     return ticket
 
 
@@ -328,10 +366,22 @@ def _detail(ticket_id: UUID) -> Ticket:
     )
 
 
-def _respond(ticket_id: UUID) -> Response:
-    return Response(
-        TicketSerializer(_detail(ticket_id), context=timer_context(timezone.now())).data
-    )
+# Номера проблем, инцидентов и других обращений компании (#285, ревью плана П3а, R2).
+HIDDEN_FROM_COMMERCIAL = frozenset(
+    {TicketEvent.Kind.PROBLEM, TicketEvent.Kind.INCIDENT, TicketEvent.Kind.MERGE}
+)
+
+
+def _respond(ticket_id: UUID, staff: object) -> Response:
+    data = dict(TicketSerializer(_detail(ticket_id), context=timer_context(timezone.now())).data)
+    if getattr(staff, "role", None) == StaffRole.COMMERCIAL:
+        # Без ленты действий пользователя, технических полей и чужих номеров (ТЗ §3.2, §6).
+        data |= {
+            "context": {"role": "", "device": "", "events": []},
+            "problem": None, "incident": None, "mergedInto": None, "merged": [],
+            "history": [e for e in data["history"] if e["kind"] not in HIDDEN_FROM_COMMERCIAL],
+        }  # fmt: skip
+    return Response(data)
 
 
 class QueueCountsSerializer(serializers.Serializer[Any]):
@@ -391,9 +441,9 @@ class TicketQueueView(APIView):
         query.is_valid(raise_exception=True)
         now = timezone.now()
         wanted = query.validated_data
-        items = filter_by_scope(
-            Ticket.objects.select_related("company", "author", "assignee", "section"),
-            scope_for(request.user, now),
+        rows = Ticket.objects.select_related("company", "author", "assignee", "section")
+        items = filter_by_scope(rows, scope_for(request.user, now)) | rows.filter(
+            id__in=ticket_ids_for(request.user)
         )
         # Компания и исполнитель сужают и очередь, и счётчики; чужой или несуществующий
         # UUID — просто пустой результат: так не узнать, что компания есть (#180).
@@ -448,7 +498,11 @@ class TicketDetailView(APIView):
     )
     def get(self, request: Request, ticket_id: UUID) -> Response:
         ticket = get_object_or_404(Ticket, id=ticket_id)
-        basis = visible_basis(request.user, ticket.company_id, timezone.now())
+        basis: dict[str, Any] = (
+            {"byTickets": [ticket.number]}  # номер — из самого обращения (ревью плана П3а, N3)
+            if ticket.id in ticket_ids_for(request.user)
+            else visible_basis(request.user, ticket.company_id, timezone.now())
+        )
         with acting_as(request.user):
             record(
                 AuditAction.TICKET_VIEWED,
@@ -457,7 +511,7 @@ class TicketDetailView(APIView):
                 object_id=str(ticket.id),
                 details=basis or None,
             )
-        return _respond(ticket.id)
+        return _respond(ticket.id, request.user)
 
     @extend_schema(
         operation_id="tickets_update",
@@ -500,7 +554,7 @@ class TicketDetailView(APIView):
                 )
         except TicketRuleError as error:
             raise _rule(error) from None
-        return _respond(ticket.id)
+        return _respond(ticket.id, request.user)
 
 
 class TicketReplyView(APIView):
@@ -532,7 +586,7 @@ class TicketReplyView(APIView):
                 )
         except TicketRuleError as error:
             raise _rule(error) from None
-        return _respond(ticket.id)
+        return _respond(ticket.id, request.user)
 
 
 class TicketSectionSerializer(serializers.Serializer[Any]):
@@ -567,7 +621,7 @@ class TicketSectionView(APIView):
                     )
         except TicketRuleError as error:
             raise _rule(error) from None
-        return _respond(ticket.id)
+        return _respond(ticket.id, request.user)
 
 
 class TicketProblemSerializer(serializers.Serializer[Any]):
@@ -615,7 +669,7 @@ class TicketProblemView(APIView):
                     )
         except TicketRuleError as error:
             raise _rule(error) from None
-        return _respond(ticket.id)
+        return _respond(ticket.id, request.user)
 
 
 class TicketIncidentSerializer(serializers.Serializer[Any]):
@@ -666,7 +720,7 @@ class TicketIncidentView(APIView):
                     )
         except TicketRuleError as error:
             raise _rule(error) from None
-        return _respond(ticket.id)
+        return _respond(ticket.id, request.user)
 
 
 BULK_ACTIONS = ("status", "incident", "problem", "merge")
@@ -953,7 +1007,7 @@ class TicketUnmergeView(APIView):
                 )
         except TicketRuleError as error:
             raise _rule(error) from None
-        return _respond(ticket.id)
+        return _respond(ticket.id, request.user)
 
 
 class AssigneeSerializer(serializers.Serializer[StaffMember]):

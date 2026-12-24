@@ -18,6 +18,7 @@ from support.services.visibility import (
     StaffRole,
     Substitution,
     can_see,
+    own_tickets,
     visible_access,
     visible_companies,
 )
@@ -276,7 +277,9 @@ def ticket(
     number: int = 1,
     status: TicketStatus = TicketStatus.IN_PROGRESS,
 ) -> OpenTicket:
-    return OpenTicket(company, assignee.id, number, status)
+    return OpenTicket(
+        id=uuid4(), company_id=company, assignee_id=assignee.id, number=number, status=status
+    )
 
 
 def test_engineer_sees_company_of_open_ticket_and_basis() -> None:
@@ -410,3 +413,28 @@ def test_all_companies_marker_is_not_a_set() -> None:
     assert not isinstance(ALL_COMPANIES, frozenset)
     assert repr(ALL_COMPANIES) == "ALL_COMPANIES"
     assert not can_see(NOTHING, A)
+
+
+# --- свои обращения коммерческого специалиста (#285, П3а) ----------------------------------
+
+
+def test_commercial_specialist_sees_own_open_tickets_only() -> None:
+    me, other = staff(StaffRole.COMMERCIAL), staff(StaffRole.COMMERCIAL)
+    mine, waiting = ticket(A, me), ticket(B, me, status=TicketStatus.WAITING_USER)
+    done = ticket(A, me, status=TicketStatus.RESOLVED)
+
+    assert own_tickets(me, [mine, waiting, done, ticket(A, other)]) == {mine.id, waiting.id}
+    assert visible_access(me, NOW, open_tickets=[mine]).scope == NOTHING  # компаний не даёт
+
+
+@pytest.mark.parametrize("role", [r for r in StaffRole if r is not StaffRole.COMMERCIAL])
+def test_other_roles_get_no_extra_tickets(role: StaffRole) -> None:
+    me = staff(role)
+
+    assert own_tickets(me, [ticket(A, me)]) == frozenset()
+
+
+def test_blocked_commercial_specialist_gets_nothing() -> None:
+    me = staff(StaffRole.COMMERCIAL, blocked=True)
+
+    assert own_tickets(me, [ticket(A, me)]) == frozenset()

@@ -6,6 +6,8 @@
   и компании незакрытых обращений, где он исполнитель (#285, ADR-0025). Аккаунт-менеджеру
   обращение компанию не открывает: иначе видимость пережила бы конец замещения.
 - Руководитель — все компании. Это единственная роль с «всеми» (ADR-0002).
+- Коммерческий специалист компаний не видит: только свои незакрытые обращения (``own_tickets``)
+  и краткую карточку их компаний в самом обращении (#285, ADR-0025).
 - Администратор и аудитор ИБ данных компаний не видят.
 - Заблокированный сотрудник не видит ничего, какой бы ни была роль.
 
@@ -97,6 +99,7 @@ class Escalation:
 class OpenTicket:
     """Обращение, где сотрудник — исполнитель; ``status`` — код статуса обращения."""
 
+    id: UUID
     company_id: UUID
     assignee_id: UUID
     number: int
@@ -189,6 +192,16 @@ def visible_access(
             numbers.setdefault(t.company_id, []).append(t.number)
     only = {c: tuple(sorted(n)) for c, n in numbers.items() if c not in base}
     return Access(base | frozenset(numbers), only)
+
+
+def own_tickets(staff: Staff, open_tickets: Iterable[OpenTicket]) -> frozenset[UUID]:
+    """Обращения, видимые сверх области компаний (#285): незаблокированному коммерческому
+    специалисту — свои незакрытые. Остальным и заблокированному — пусто: «дополнительно ничего»."""
+    if staff.is_blocked or staff.role is not StaffRole.COMMERCIAL:
+        return frozenset()
+    return frozenset(
+        t.id for t in open_tickets if t.assignee_id == staff.id and t.status not in FINAL_STATUSES
+    )
 
 
 def _base_scope(
