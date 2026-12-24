@@ -49,3 +49,6 @@ jobs:
           fails --set env.REDIS_HOST=redis:6379
           fails --set-string 'extraAllowedHosts=[a]'
           fails --set-string env.DJANGO_SECRET_KEY=x
+          fails --set env.POSTGRES_HOST=
+          fails --set env.ASU_S_CORE_HOST=
+          fails --set env.KB_SOURCE=help

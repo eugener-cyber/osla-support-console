@@ -47,6 +47,12 @@ ALLOWED_HOSTS — список через запятую (settings._hosts отк
 {{- $env := deepCopy .Values.env -}}
 {{- if not $env.YANDEX_REDIRECT_URI }}{{ $_ := set $env "YANDEX_REDIRECT_URI" (printf "https://%s/auth/yandex/callback/" $host) }}{{ end -}}
 {{- if not $env.CONSOLE_PUBLIC_URL }}{{ $_ := set $env "CONSOLE_PUBLIC_URL" (printf "https://%s" $host) }}{{ end -}}
+{{- /* Обязательные в settings.py: пустое значение — ошибка рендера, а не падение Job миграций. */ -}}
+{{- $needed := list "ENVIRONMENT" "POSTGRES_NAME" "POSTGRES_USER" "POSTGRES_HOST" "POSTGRES_PORT" "REDIS_HOST" "ASU_S_CORE_HOST" "CORE_SERVICE_USER_ID" "ASU_S_CATALOG_HOST" "ASU_S_NOTIFICATIONS_HOST" "YANDEX_CLIENT_ID" "YANDEX_360_ORG_ID" "SUPPORT_TZ" "SUPPORT_DAY_START" "SUPPORT_DAY_END" -}}
+{{- if eq (toString $env.KB_SOURCE) "help" }}{{ $needed = append $needed "ASU_S_HELP_HOST" }}{{ end -}}
+{{- range $key := $needed -}}
+{{- if not (toString (get $env $key)) }}{{ fail (printf "env.%s обязателен" $key) }}{{ end -}}
+{{- end -}}
 {{- $redis := toString $env.REDIS_HOST -}}
 {{- if and $redis (not (hasPrefix "redis://" $redis)) (not (hasPrefix "rediss://" $redis)) -}}
 {{- fail "env.REDIS_HOST: ожидается URL redis://<хост>:6379/0" -}}
