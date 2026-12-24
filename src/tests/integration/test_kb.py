@@ -211,8 +211,8 @@ def test_import_adds_then_updates_and_journals() -> None:
     assert KbArticle.objects.get(id="OSLA-KB-001").title == "Новый заголовок"
     entries = AuditEntry.objects.filter(action=AuditAction.KB_IMPORTED).order_by("seq")
     assert [e.details for e in entries] == [
-        {"added": 2, "updated": 0, "total": 2, "images": 0},
-        {"added": 1, "updated": 2, "total": 3, "images": 0},
+        {"added": 2, "updated": 0, "total": 2, "images": 0, "replaced": 0},
+        {"added": 1, "updated": 2, "total": 3, "images": 0, "replaced": 0},
     ]
     assert entries[0].actor_id is None
 

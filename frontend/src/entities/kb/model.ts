@@ -20,6 +20,8 @@ export interface KbArticle extends KbListItem {
   reviewFlags: string[];
   body: string;
   related: { id: string; title: string }[];
+  /** Номер статьи-дубля, по адресу которой открыта эта (#290); иначе null. */
+  replacedFrom: string | null;
 }
 
 export interface KbQuery {

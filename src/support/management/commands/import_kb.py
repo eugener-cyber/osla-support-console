@@ -33,5 +33,5 @@ class Command(BaseCommand):
             ) from None
         self.stdout.write(
             f"Добавлено {result.added}, обновлено {result.updated}, всего статей {result.total}, "
-            f"снимков {result.images}"
+            f"из них заменено {result.replaced}, снимков {result.images}"
         )

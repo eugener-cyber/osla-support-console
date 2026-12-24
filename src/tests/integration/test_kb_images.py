@@ -201,7 +201,7 @@ def test_command_reports_images(tmp_path: Path, capsys: pytest.CaptureFixture[st
     archive = tmp_path / "kb.zip"
     archive.write_bytes(pack({"OSLA-KB-001.md": with_image(), "img/01_auth.png": png()}))
     call_command("import_kb", str(archive))
-    assert "всего статей 1, снимков 1" in capsys.readouterr().out
+    assert "всего статей 1, из них заменено 0, снимков 1" in capsys.readouterr().out
 
 
 # --- API ----------------------------------------------------------------------------

@@ -45,6 +45,13 @@ class KbArticle(models.Model):
     removed_at = models.DateTimeField(
         "Снята с публикации", null=True, blank=True, help_text="Скрыта: удалена или черновик в HELP"
     )
+    replaced_by = models.CharField(
+        "Заменена статьёй",
+        max_length=40,
+        blank=True,
+        default="",
+        help_text="Номер основной статьи: дубль скрыт, его адрес открывает основную (#290)",
+    )
 
     class Meta:
         verbose_name = "Статья базы знаний"
@@ -56,6 +63,11 @@ class KbArticle(models.Model):
                 fields=["number"],
                 condition=models.Q(number__isnull=False),
                 name="kbarticle_number_unique",
+            ),
+            # Статья не заменяет сама себя (#290).
+            models.CheckConstraint(
+                condition=~models.Q(replaced_by=models.F("id")),
+                name="kbarticle_not_replaced_by_self",
             ),
         ]
         indexes = [models.Index(fields=["source", "removed_at"], name="kbarticle_visible")]

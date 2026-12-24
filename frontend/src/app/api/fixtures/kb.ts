@@ -28,6 +28,7 @@ const ARTICLES: KbArticle[] = [
       '3. Сохраните',
     ].join('\n'),
     related: [{ id: 'OSLA-KB-002', title: 'Обзор раздела «Сметы»' }],
+    replacedFrom: null,
   },
   {
     id: 'OSLA-KB-002',
@@ -44,6 +45,7 @@ const ARTICLES: KbArticle[] = [
     reviewFlags: ['Нет описания фильтров'],
     body: '# Обзор раздела «Сметы»\n\nВ разделе собраны сметы по объектам:\n\n- загрузка\n- проверка',
     related: [],
+    replacedFrom: null,
   },
   {
     id: 'OSLA-KB-003',
@@ -60,6 +62,7 @@ const ARTICLES: KbArticle[] = [
     reviewFlags: [],
     body: '# Как загрузить файл на Диск\n\n1. Откройте Диск\n2. Нажмите **«Загрузить»**',
     related: [],
+    replacedFrom: null,
   },
   {
     // Статья справочного центра (#255): UUID, категория и теги; полей пакета нет.
@@ -77,6 +80,7 @@ const ARTICLES: KbArticle[] = [
     reviewFlags: [],
     body: '1. Откройте «Сотрудники»\n2. Нажмите **«Пригласить»**',
     related: [{ id: 'OSLA-KB-003', title: 'Как загрузить файл на Диск' }],
+    replacedFrom: null,
   },
 ];
 
@@ -115,8 +119,13 @@ export function getKbArticles(params: KbQuery): KbListItem[] {
   ).map(listItem);
 }
 
+/** Заменённые дубли (#290): адрес дубля открывает основную статью, как на сервере. */
+const REPLACED: Record<string, string> = { 'OSLA-KB-009': 'OSLA-KB-002' };
+
 export function getKbArticle(id: string): KbArticle | null {
-  return ARTICLES.find((item) => item.id === id) ?? null;
+  const main = REPLACED[id];
+  const article = ARTICLES.find((item) => item.id === (main ?? id));
+  return article ? { ...article, replacedFrom: main === undefined ? null : id } : null;
 }
 
 // Подбор к обращению — тот же алгоритм, что в support/kb_suggest.py (#196).
