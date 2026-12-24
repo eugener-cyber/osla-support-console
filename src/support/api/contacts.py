@@ -23,7 +23,7 @@ from support.api.throttles import ContactMessageThrottle, post_only
 from support.audit import acting_as, record
 from support.models import AuditAction, ClientUser, ContactEntry, StaffMember, Ticket
 from support.notifications.tasks import Kind, notify_after_commit
-from support.scope import ensure_visible, scope_for
+from support.scope import ensure_visible, scope_for, visible_basis
 from support.services.tickets import TicketStatus
 
 MAX_TEXT = 10_000
@@ -117,12 +117,12 @@ class CompanyContactsView(APIView):
         responses=CompanyContactsSchema,
     )
     def get(self, request: Request, company_id: UUID) -> Response:
-        _visible(request, company_id)
+        basis = visible_basis(request.user, company_id, timezone.now())
         own_tickets = Ticket.objects.filter(company_id=company_id).order_by("-created_at")
         entries = ContactEntry.objects.filter(company_id=company_id).select_related(
             "author", "recipient"
         )
-        _log(request, AuditAction.CONTACTS_VIEWED, company_id)
+        _log(request, AuditAction.CONTACTS_VIEWED, company_id, **basis)
         return Response(
             {
                 "tickets": TicketSummarySerializer(own_tickets, many=True).data,  # type: ignore[arg-type]

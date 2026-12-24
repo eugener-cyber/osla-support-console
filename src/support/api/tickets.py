@@ -43,7 +43,7 @@ from support.models import (
 )
 from support.notifications.tasks import Kind, notify_after_commit
 from support.queue import hide_old_final, queue_order
-from support.scope import ensure_visible, filter_by_scope, scope_for
+from support.scope import ensure_visible, filter_by_scope, scope_for, visible_basis
 from support.services.tickets import (
     CLOSE_REASONS,
     FINAL_STATUSES,
@@ -423,13 +423,15 @@ class TicketDetailView(APIView):
         responses=TicketSerializer,
     )
     def get(self, request: Request, ticket_id: UUID) -> Response:
-        ticket = _visible_ticket(request, ticket_id)
+        ticket = get_object_or_404(Ticket, id=ticket_id)
+        basis = visible_basis(request.user, ticket.company_id, timezone.now())
         with acting_as(request.user):
             record(
                 AuditAction.TICKET_VIEWED,
                 company_id=ticket.company_id,
                 object_type="support.ticket",
                 object_id=str(ticket.id),
+                details=basis or None,
             )
         return _respond(ticket.id)
 

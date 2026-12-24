@@ -42,7 +42,7 @@ from support.models import (
     Ticket,
     TicketMessage,
 )
-from support.scope import application_filter, scope_for, substituting_companies
+from support.scope import application_filter, scope_for, substituting_companies, visible_basis
 from support.services.events import EventType, StepStatus
 from support.services.funnel import CompanySignal, Signal, Stage, portfolio_sort_key
 from support.services.tickets import TicketStatus, TicketType
@@ -288,12 +288,18 @@ class CompanyCardView(APIView):
     )
     def get(self, request: Request, company_id: UUID) -> Response:
         now = timezone.now()
-        company = _visible(request, now).filter(pk=company_id).first()
+        basis = visible_basis(request.user, company_id, now)
+        company = ClientCompany.objects.filter(pk=company_id, removed_at=None).first()
         if company is None:
             raise Http404
         row = _rows([company], now)[0]
         with acting_as(request.user):
-            record(AuditAction.COMPANY_VIEWED, company_id=company_id, object_type="company_card")
+            record(
+                AuditAction.COMPANY_VIEWED,
+                company_id=company_id,
+                object_type="company_card",
+                details=basis or None,
+            )
         return Response({
             **_public(row),
             "stageDates": [row["_dates"].get(stage) for stage in Stage],
