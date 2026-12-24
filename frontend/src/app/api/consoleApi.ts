@@ -87,6 +87,8 @@ import type {
   TicketQueuePage,
   TicketQueueQuery,
   TicketUpdate,
+  BulkRequest,
+  BulkResult,
 } from '../../entities/ticket/model';
 import { serverQuery } from './serverQuery';
 
@@ -419,6 +421,19 @@ export const consoleApi = createApi({
         ({ id, section }) => ({ url: `tickets/${id}/section/`, method: 'PUT', body: { section } }),
       ),
       invalidatesTags: (_result, _error, { id }) => [{ type: 'Ticket', id }, 'TicketQueue'],
+    }),
+    bulkTickets: build.mutation<BulkResult, BulkRequest>({
+      queryFn: endpoint(
+        (backend, request) => backend.bulkTickets(request),
+        (request) => ({ url: 'tickets/bulk/', method: 'POST', body: request }),
+      ),
+      // Затронутые карточки, очередь, счётчики инцидентов и проблем.
+      invalidatesTags: (result) => [
+        'TicketQueue',
+        'Incidents',
+        'Problems',
+        ...(result?.done ?? []).map(({ id }) => ({ type: 'Ticket' as const, id })),
+      ],
     }),
     setTicketProblem: build.mutation<Ticket, { id: string; problem: string | null }>({
       queryFn: endpoint(
@@ -1084,6 +1099,7 @@ export const {
   useSetTicketSectionMutation,
   useGetSectionsQuery,
   useSetTicketProblemMutation,
+  useBulkTicketsMutation,
   useGetProblemsQuery,
   useGetProblemQuery,
   useCreateProblemMutation,

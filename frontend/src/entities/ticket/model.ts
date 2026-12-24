@@ -252,3 +252,25 @@ export function eventValue(
   }
   return sections.find((row) => row.code === code)?.name ?? code;
 }
+
+/** Сколько обращений можно выбрать для одного группового действия (#267, ADR-0023). */
+export const BULK_LIMIT = 100;
+
+/** Групповое действие: смена статуса или привязка к инциденту либо проблеме. */
+export type BulkRequest =
+  | {
+      action: 'status';
+      ids: string[];
+      status: TicketStatus;
+      closeReason?: string | undefined;
+      waitingNote?: string | undefined;
+    }
+  | { action: 'incident'; ids: string[]; incident: string }
+  | { action: 'problem'; ids: string[]; problem: string };
+
+/** Итог: что сделано и что отказало; у невидимого обращения номера нет. */
+export interface BulkResult {
+  operation: string;
+  done: { id: string; number: number; unchanged: boolean }[];
+  failed: { id: string; number: number | null; reason: string }[];
+}

@@ -28,6 +28,8 @@ import {
   OPERATOR_TARGETS,
   type TicketStatus,
   type TicketUpdate,
+  type BulkRequest,
+  type BulkResult,
 } from '../../../entities/ticket/model';
 import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
 import { FEEDS } from './feeds';
@@ -46,6 +48,8 @@ import { CURRENT_ADMIN_ID } from './staff';
 import type { Me } from '../consoleApi';
 import { linkedApplications } from './applications';
 import { ConflictError, ForbiddenError, ValidationError } from './errors';
+import { setTicketIncident as linkIncident } from './incidents';
+import { setTicketProblem as linkProblem } from './problems';
 import type { KbListItem } from '../../../entities/kb/model';
 import { suggestKb } from './kb';
 import { moduleState } from './modules';
@@ -492,6 +496,48 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
   ticket.status = update.status ?? ticket.status;
   ticket.type = update.type ?? ticket.type;
   return structuredClone(ticket);
+}
+
+/**
+ * Групповое действие (#267): каждое обращение — тем же одиночным действием, отказ одного не
+ * отменяет остальные; чужое и несуществующее — одинаковый отказ без номера, как на сервере.
+ */
+export function bulkTickets(request: BulkRequest): BulkResult {
+  const result: BulkResult = { operation: crypto.randomUUID(), done: [], failed: [] };
+  for (const id of request.ids) {
+    const before = findTicket(id);
+    if (!before) {
+      result.failed.push({ id, number: null, reason: 'Обращение не найдено' });
+      continue;
+    }
+    try {
+      const unchanged =
+        (request.action === 'incident' && before.incident?.id === request.incident) ||
+        (request.action === 'problem' && before.problem?.id === request.problem);
+      const after =
+        request.action === 'status'
+          ? updateTicket({
+              id,
+              status: request.status,
+              closeReason: request.closeReason,
+              waitingNote: request.waitingNote,
+            })
+          : request.action === 'incident'
+            ? linkIncident({ id, incident: request.incident })
+            : linkProblem({ id, problem: request.problem });
+      if (after === null) {
+        result.failed.push({ id, number: null, reason: 'Обращение не найдено' });
+      } else {
+        result.done.push({ id, number: before.number, unchanged });
+      }
+    } catch (error) {
+      if (!(error instanceof ValidationError)) {
+        throw error;
+      }
+      result.failed.push({ id, number: before.number, reason: error.message });
+    }
+  }
+  return result;
 }
 
 /** Раздел продукта у обращения (#224); null — снять. Смена пишется в историю. */
