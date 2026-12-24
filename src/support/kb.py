@@ -5,6 +5,9 @@
 есть) и тело в узком Markdown.
 Сначала разбирается весь пакет, потом одна транзакция: ошибка в любом файле — ничего не
 загружается.
+
+Дубль сводится полем ``replaced_by: "OSLA-KB-041"`` (#290): статья скрывается (``removed_at``),
+её адрес открывает основную. Статья пакета без поля снова видна — так замену и отменяют.
 """
 
 from __future__ import annotations
@@ -86,10 +89,14 @@ class KbError(Exception):
 
 @dataclass(frozen=True)
 class ImportResult:
+    """Итог загрузки. ``total`` — все статьи в базе, включая скрытые, как и до #290;
+    ``replaced`` — сколько из них скрыто заменой после этой загрузки (#290)."""
+
     added: int
     updated: int
     total: int
     images: int = 0
+    replaced: int = 0
 
 
 @dataclass(frozen=True)
@@ -153,6 +160,16 @@ def _fields(name: str, raw: dict[str, str]) -> dict[str, Any]:
         article[key] = value
     if not all(ID.fullmatch(item) for item in article["related"]):
         raise KbError(name, "related: номера не по шаблону OSLA-KB-NNN")
+    article["replaced_by"] = ""
+    if "replaced_by" in raw:
+        value = _json(name, raw, "replaced_by") or ""
+        if value == "":
+            return article
+        if not isinstance(value, str) or ID.fullmatch(value) is None:
+            raise KbError(name, "replaced_by: номер не по шаблону OSLA-KB-NNN")
+        if value == article["id"]:
+            raise KbError(name, "replaced_by: статья не может заменять сама себя")
+        article["replaced_by"] = value
     return article
 
 
@@ -246,6 +263,29 @@ def _check_refs(articles: list[dict[str, Any]], images: dict[str, PackImage]) ->
             raise KbError(name, "снимок не упомянут ни в одной статье")
 
 
+def _check_replacements(articles: list[dict[str, Any]]) -> None:
+    """Замены по итоговому состоянию «база + пакет» (#290): основная есть и сама не заменена.
+
+    Пакет бывает частичным, поэтому статьи базы, которых в нём нет, сохраняют своё поле.
+    Статья пакета без поля поле снимает: основная, у которой оно снято, дубли не ломает.
+    """
+    final = dict(KbArticle.objects.filter(source=KbSource.PACKAGE).values_list("id", "replaced_by"))
+    final |= {article["id"]: article["replaced_by"] for article in articles}
+    in_pack = {article["id"] for article in articles}
+    for article_id, main in sorted(final.items()):
+        if not main:
+            continue
+        name = f"{article_id}.md" if article_id in in_pack else f"{main}.md"
+        if main not in final:
+            raise KbError(name, f"replaced_by: нет статьи {main}")
+        if final[main]:
+            raise KbError(
+                name,
+                f"на {main} ссылается заменённая {article_id}, а {main} сама заменена "
+                f"на {final[main]}: сначала переназначьте {article_id}",
+            )
+
+
 def import_pack(data: bytes, now: datetime) -> ImportResult:
     """Разобрать пакет целиком, затем записать одной транзакцией вместе с записью журнала.
 
@@ -266,10 +306,14 @@ def import_pack(data: bytes, now: datetime) -> ImportResult:
             raise KbError(
                 f"{by_number[other.number]}.md", f"номер {other.number} уже есть у {other.id}"
             )
+        _check_replacements(articles)
         for article in articles:
+            # У статьи пакета ``removed_at`` задаёт только замена (#290); у HELP — его синхронизация.
+            hidden = now if article["replaced_by"] else None
             _, created = KbArticle.objects.update_or_create(
                 id=article["id"],
-                defaults={k: v for k, v in article.items() if k != "id"} | {"imported_at": now},
+                defaults={k: v for k, v in article.items() if k != "id"}
+                | {"imported_at": now, "removed_at": hidden},
             )
             added += created
             updated += not created
@@ -286,8 +330,15 @@ def import_pack(data: bytes, now: datetime) -> ImportResult:
             )
         total = KbArticle.objects.count()
         images = len(pack.images)
+        replaced = KbArticle.objects.exclude(replaced_by="").count()
         record(
             AuditAction.KB_IMPORTED,
-            details={"added": added, "updated": updated, "total": total, "images": images},
+            details={
+                "added": added,
+                "updated": updated,
+                "total": total,
+                "images": images,
+                "replaced": replaced,
+            },
         )
-    return ImportResult(added=added, updated=updated, total=total, images=images)
+    return ImportResult(added=added, updated=updated, total=total, images=images, replaced=replaced)

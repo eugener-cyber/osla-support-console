@@ -22,7 +22,7 @@ from rest_framework.views import APIView
 
 from support.kb import QUERY_MAX, article_id_valid, normalize, visible_articles
 from support.kb_images import IMAGE_NAME
-from support.models import KbArticle, KbImage
+from support.models import KbArticle, KbImage, KbSource
 
 
 class KbListItemSerializer(serializers.Serializer[KbArticle]):
@@ -51,15 +51,27 @@ class KbArticleSerializer(KbListItemSerializer):
     reviewFlags = serializers.ListField(child=serializers.CharField(), source="review_flags")
     body = serializers.CharField()
     related = serializers.SerializerMethodField()
+    replacedFrom = serializers.SerializerMethodField(
+        help_text="Номер статьи-дубля, по адресу которой открыта эта (#290); иначе null"
+    )
+
+    def get_replacedFrom(self, article: KbArticle) -> str | None:
+        replaced_from: str | None = self.context.get("replaced_from")
+        return replaced_from
 
     def get_related(self, article: KbArticle) -> list[dict[str, str]]:
         # Только видимые и не сама статья, в порядке источника: связь на ещё не пришедшую или
-        # скрытую статью хранится и появится, когда статья станет видна (#255).
-        wanted = [item for item in article.related if item != article.id]
+        # скрытую статью хранится и появится, когда статья станет видна (#255). Связь на
+        # заменённую статью ведёт на основную, без повторов (#290).
+        mains = dict(
+            KbArticle.objects.filter(source=KbSource.PACKAGE, id__in=article.related)
+            .exclude(replaced_by="")
+            .values_list("id", "replaced_by")
+        )
+        wanted = [mains.get(item, item) for item in article.related]
+        wanted = [item for item in dict.fromkeys(wanted) if item != article.id]
         titles = dict(visible_articles().filter(id__in=wanted).values_list("id", "title"))
-        return [
-            {"id": item, "title": titles[item]} for item in dict.fromkeys(wanted) if item in titles
-        ]
+        return [{"id": item, "title": titles[item]} for item in wanted if item in titles]
 
 
 class KbListView(APIView):
@@ -97,14 +109,24 @@ class KbArticleView(APIView):
     )
     def get(self, request: Request, article_id: str) -> Response:
         # Номер не по шаблону — 404 без запроса к базе.
-        article = (
-            visible_articles().filter(id=article_id).first()
-            if article_id_valid(article_id)
-            else None
-        )
+        if not article_id_valid(article_id):
+            raise Http404
+        article = visible_articles().filter(id=article_id).first()
+        replaced_from = None
+        if article is None:
+            # Адрес дубля открывает основную статью (#290): ссылки в ответах не ломаются.
+            main = (
+                KbArticle.objects.filter(source=KbSource.PACKAGE, id=article_id)
+                .exclude(replaced_by="")
+                .values_list("replaced_by", flat=True)
+                .first()
+            )
+            article = visible_articles().filter(id=main).first() if main else None
+            replaced_from = article_id
         if article is None:
             raise Http404
-        return Response(KbArticleSerializer(article).data)
+        context = {"replaced_from": replaced_from}
+        return Response(KbArticleSerializer(article, context=context).data)
 
 
 class AnyAccept(BaseContentNegotiation):
