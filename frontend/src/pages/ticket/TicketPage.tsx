@@ -22,6 +22,7 @@ import { NotFoundPage } from '../not-found/NotFoundPage';
 import { KbSuggestions } from './KbSuggestions';
 import { ReplyForm, StatusForm } from './TicketActions';
 import { TicketIncident } from './TicketIncident';
+import { TicketMerge } from './TicketMerge';
 import { TicketProblem } from './TicketProblem';
 import { History, SectionForm } from './TicketSection';
 import styles from './TicketPage.module.scss';
@@ -159,6 +160,7 @@ export function TicketPage() {
       </p>
       <div className={styles.layout}>
         <div>
+          <TicketMerge ticket={ticket} />
           <Conversation ticket={ticket} />
           <ReplyForm ticketId={ticket.id} text={reply} setText={setReply} />
           <StatusForm key={`${ticket.status}-${ticket.type}`} ticket={ticket} />

@@ -20,13 +20,26 @@ import { failure } from '../../shared/lib/failure';
 import { ticketsCount } from '../../shared/lib/format';
 import styles from './TicketsPage.module.scss';
 
-type Action = 'status' | 'incident' | 'problem';
+type Action = 'status' | 'incident' | 'problem' | 'merge';
 
 const ACTION_LABELS: Record<Action, string> = {
   status: 'Сменить статус',
   incident: 'Привязать к инциденту',
   problem: 'Привязать к проблеме',
+  merge: 'Объединить в одно',
 };
+
+/** Выбранная строка очереди: для выбора основного при объединении (#277). */
+export interface BulkRow {
+  id: string;
+  number: number;
+  createdAt: string;
+}
+
+/** Основное по умолчанию — самое раннее обращение; при равном времени — с меньшим номером. */
+function earliest(rows: readonly BulkRow[]): BulkRow | undefined {
+  return [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.number - b.number)[0];
+}
 
 /** В «Новое» не возвращается ничто — как на сервере. */
 const TARGETS = TICKET_STATUSES.filter((status) => status !== 'new');
@@ -34,16 +47,21 @@ const TARGETS = TICKET_STATUSES.filter((status) => status !== 'new');
 /**
  * Панель групповых действий (#267, ADR-0023): видна, когда в очереди что-то выбрано. Действие
  * применяется после подтверждения с числом обращений; итог — сколько сделано и почему отказали.
- * Привязка к инциденту и проблеме — только ролям, которым она доступна в карточке.
+ * Привязка к инциденту и проблеме — только ролям, которым она доступна в карточке. Объединение
+ * дублей (#277, ADR-0024) — тем же ролям, что смена статуса: из выбранных одно основное, остальные
+ * закрываются как дубли; клиенту приходит одно письмо.
  */
 export function BulkBar({
   ids,
+  rows,
   canLink,
   onDone,
   onRun,
   onClear,
 }: {
   ids: string[];
+  /** Выбранные строки в порядке `ids`. */
+  rows: readonly BulkRow[];
   canLink: { incident: boolean; problem: boolean };
   onDone: (result: BulkResult) => void;
   /** Перед новым применением: страница убирает итог прошлого (#280). */
@@ -56,6 +74,7 @@ export function BulkBar({
   const [note, setNote] = useState('');
   const [incident, setIncident] = useState('');
   const [problem, setProblem] = useState('');
+  const [mainChoice, setMainChoice] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [apply, { isLoading, error }] = useBulkTicketsMutation();
   const { data: incidents = [] } = useGetActiveIncidentsQuery(undefined, {
@@ -65,9 +84,11 @@ export function BulkBar({
     { open: true },
     { skip: action !== 'problem' },
   );
-  const actions = (['status', 'incident', 'problem'] as const).filter(
-    (value) => value === 'status' || canLink[value],
+  const actions = (['status', 'incident', 'problem', 'merge'] as const).filter(
+    (value) => value === 'status' || value === 'merge' || canLink[value],
   );
+  // Выбор основного живёт, пока основное среди выбранных; иначе — самое раннее.
+  const main = rows.find((row) => row.id === mainChoice) ?? earliest(rows);
   const final = FINAL_STATUSES.has(status);
   const chosenIncident = incidents.find((row) => row.id === incident);
   const chosenProblem = problems.find((row) => row.id === problem);
@@ -76,7 +97,9 @@ export function BulkBar({
       ? (!final || reason !== '') && (status !== 'waiting_staff' || note.trim() !== '')
       : action === 'incident'
         ? chosenIncident !== undefined
-        : chosenProblem !== undefined;
+        : action === 'problem'
+          ? chosenProblem !== undefined
+          : main !== undefined && ids.length >= 2;
 
   function request(): BulkRequest {
     if (action === 'incident') {
@@ -85,8 +108,13 @@ export function BulkBar({
     if (action === 'problem') {
       return { action, ids, problem };
     }
+    if (action === 'merge') {
+      // Кнопка без основного неактивна (`ready`); `main` здесь всегда есть.
+      const target = main?.id ?? '';
+      return { action, ids: ids.filter((id) => id !== target), main: target };
+    }
     return {
-      action,
+      action: 'status',
       ids,
       status,
       closeReason: final ? reason : undefined,
@@ -96,6 +124,9 @@ export function BulkBar({
 
   function question(): string {
     const count = ticketsCount(ids.length);
+    if (action === 'merge' && main) {
+      return `Объединить ${count} в № ${String(main.number)}? Остальные будут закрыты как дубли, клиенту придёт письмо.`;
+    }
     if (action === 'incident' && chosenIncident) {
       const label = `INC-${String(chosenIncident.number)}`;
       return `Привязать ${count} к ${label}? Они перейдут в «Ждём специалиста» с заметкой «Инцидент ${label}».`;
@@ -192,6 +223,26 @@ export function BulkBar({
                 </label>
               )}
             </>
+          )}
+          {action === 'merge' && main && ids.length >= 2 && (
+            <label>
+              Основное обращение{' '}
+              <select
+                value={main.id}
+                onChange={(e) => {
+                  setMainChoice(e.target.value);
+                }}
+              >
+                {rows.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    № {row.number}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {action === 'merge' && ids.length < 2 && (
+            <span className={styles.sub}>Выберите два обращения или больше.</span>
           )}
           {action === 'incident' && (
             <label>

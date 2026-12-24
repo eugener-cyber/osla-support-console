@@ -428,11 +428,27 @@ export const consoleApi = createApi({
         (request) => ({ url: 'tickets/bulk/', method: 'POST', body: request }),
       ),
       // Затронутые карточки, очередь, счётчики инцидентов и проблем.
-      invalidatesTags: (result) => [
+      invalidatesTags: (result, _error, request) => [
         'TicketQueue',
         'Incidents',
         'Problems',
         ...(result?.done ?? []).map(({ id }) => ({ type: 'Ticket' as const, id })),
+        // Объединение (#277) меняет и основное: системное сообщение и список дублей.
+        ...(request.action === 'merge' ? [{ type: 'Ticket' as const, id: request.main }] : []),
+      ],
+    }),
+    /** Отсоединить дубль от основного (#277): только руководитель. */
+    unmergeTicket: build.mutation<Ticket, { id: string; mainId: string }>({
+      queryFn: endpoint(
+        (backend, { id }) => backend.unmergeTicket(id),
+        ({ id }) => ({ url: `tickets/${id}/unmerge/`, method: 'POST' }),
+      ),
+      invalidatesTags: (_result, _error, { id, mainId }) => [
+        { type: 'Ticket', id },
+        { type: 'Ticket', id: mainId },
+        'TicketQueue',
+        'Problems',
+        'Incidents',
       ],
     }),
     setTicketProblem: build.mutation<Ticket, { id: string; problem: string | null }>({
@@ -1099,6 +1115,7 @@ export const {
   useSetTicketSectionMutation,
   useGetSectionsQuery,
   useSetTicketProblemMutation,
+  useUnmergeTicketMutation,
   useBulkTicketsMutation,
   useGetProblemsQuery,
   useGetProblemQuery,

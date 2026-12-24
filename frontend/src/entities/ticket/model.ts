@@ -130,7 +130,7 @@ export interface ProductSection {
  */
 export interface TicketEvent {
   at: string;
-  kind: 'status' | 'type' | 'section' | 'problem' | 'incident';
+  kind: 'status' | 'type' | 'section' | 'problem' | 'incident' | 'merge';
   before: string;
   after: string;
   staffName: string | null;
@@ -150,6 +150,30 @@ export interface Ticket extends Omit<TicketQueueItem, 'assigneeId' | 'assigneeNa
   problem: { id: string; number: number; title: string } | null;
   /** Инцидент SEV (#249): обращение привязано либо к проблеме, либо к инциденту. */
   incident: IncidentRef | null;
+  /** Основное обращение, если это объединённый дубль (#277, ADR-0024). */
+  mergedInto: MergedRef | null;
+  /** Присоединённые дубли основного; их сообщения остаются в них. */
+  merged: (MergedRef & { subject: string })[];
+}
+
+/** Ссылка на обращение при объединении дублей (#277). */
+export interface MergedRef {
+  id: string;
+  number: number;
+}
+
+/**
+ * Событие объединения (#277) по-русски. Сервер пишет у дубля «#N» (основное), у основного
+ * «+#N» (дубль); при отмене то же значение уходит в «было», «стало» пустое.
+ */
+export function mergeEventText(event: Pick<TicketEvent, 'before' | 'after'>): string {
+  const ref = event.after === '' ? event.before : event.after;
+  const joined = ref.startsWith('+#');
+  const number = ref.replace(/^\+?#/, '');
+  if (event.after === '') {
+    return joined ? `Отсоединено № ${number}` : `Отсоединено от № ${number}`;
+  }
+  return joined ? `Присоединено № ${number}` : `Объединено с № ${number}`;
 }
 
 /** Быстрые отборы очереди (#180): исполнитель я; срок первого ответа прошёл; пришли ночью. */
@@ -256,7 +280,7 @@ export function eventValue(
 /** Сколько обращений можно выбрать для одного группового действия (#267, ADR-0023). */
 export const BULK_LIMIT = 100;
 
-/** Групповое действие: смена статуса или привязка к инциденту либо проблеме. */
+/** Групповое действие: смена статуса, привязка к инциденту либо проблеме, объединение дублей. */
 export type BulkRequest =
   | {
       action: 'status';
@@ -266,7 +290,9 @@ export type BulkRequest =
       waitingNote?: string | undefined;
     }
   | { action: 'incident'; ids: string[]; incident: string }
-  | { action: 'problem'; ids: string[]; problem: string };
+  | { action: 'problem'; ids: string[]; problem: string }
+  /** Объединение дублей одного клиента (#277): `main` — основное, в `ids` не входит. */
+  | { action: 'merge'; ids: string[]; main: string };
 
 /** Итог: что сделано и что отказало; у невидимого обращения номера нет. */
 export interface BulkResult {

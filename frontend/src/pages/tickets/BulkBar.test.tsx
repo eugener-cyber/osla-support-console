@@ -290,6 +290,7 @@ describe('BulkBar: действия по правам (#280)', () => {
       <Provider store={createStore()}>
         <BulkBar
           ids={['a']}
+          rows={[{ id: 'a', number: 1, createdAt: '2026-12-01T00:00:00Z' }]}
           canLink={canLink}
           onDone={() => {}}
           onRun={() => {}}
@@ -303,14 +304,85 @@ describe('BulkBar: действия по правам (#280)', () => {
       .map((option) => option.textContent);
   }
 
-  it('без прав на привязки — только «Сменить статус»', () => {
-    expect(bar({ incident: false, problem: false })).toEqual(['Сменить статус']);
+  it('без прав на привязки — смена статуса и объединение (#277), без привязок', () => {
+    expect(bar({ incident: false, problem: false })).toEqual([
+      'Сменить статус',
+      'Объединить в одно',
+    ]);
   });
 
   it('с правом только на проблемы — статус и проблема', () => {
     expect(bar({ incident: false, problem: true })).toEqual([
       'Сменить статус',
       'Привязать к проблеме',
+      'Объединить в одно',
     ]);
+  });
+});
+
+describe('объединение дублей (#277)', () => {
+  async function chooseMerge(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(box(1045));
+    await user.click(box(1039));
+    const bar = screen.getByRole('region', { name: 'Групповое действие' });
+    await user.selectOptions(within(bar).getByLabelText('Действие'), 'merge');
+    return bar;
+  }
+
+  it('основное по умолчанию — самое раннее; подтверждение называет его и письмо клиенту', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    const bar = await chooseMerge(user);
+    // 1039 создано раньше 1045.
+    expect(within(bar).getByLabelText('Основное обращение')).toHaveDisplayValue('№ 1039');
+    await user.click(within(bar).getByRole('button', { name: 'Применить к 2 обращения' }));
+    expect(within(bar).getByRole('alertdialog', { name: 'Подтверждение' })).toHaveTextContent(
+      'Объединить 2 обращения в № 1039? Остальные будут закрыты как дубли, клиенту придёт письмо.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Да, применить' }));
+    // Итог — в постоянном контейнере #280, фокус на нём.
+    const outcome = await screen.findByText('Сделано: 1. Не удалось: 0.');
+    const container = outcome.closest('[role="status"]');
+    expect(container).not.toBeNull();
+    expect(document.activeElement).toBe(container);
+    const main = TICKETS.find((row) => row.number === 1039);
+    const duplicate = TICKETS.find((row) => row.number === 1045);
+    expect(duplicate).toMatchObject({ status: 'closed', closeReason: 'Дубликат' });
+    expect(duplicate?.mergedInto?.number).toBe(1039);
+    expect(main?.merged.map((row) => row.number)).toEqual([1045]);
+  });
+
+  it('другое основное можно выбрать; одно выбранное — объединять нечего', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    const bar = await chooseMerge(user);
+    await user.selectOptions(within(bar).getByLabelText('Основное обращение'), '№ 1045');
+    await user.click(within(bar).getByRole('button', { name: 'Применить к 2 обращения' }));
+    expect(screen.getByRole('alertdialog', { name: 'Подтверждение' })).toHaveTextContent(
+      'в № 1045?',
+    );
+    await user.click(screen.getByRole('button', { name: 'Отмена' }));
+    await user.click(box(1039));
+    expect(within(bar).getByText('Выберите два обращения или больше.')).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: /Применить к/ })).toBeDisabled();
+  });
+
+  it('другой автор — отказ по этому обращению в итоге', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    await user.click(box(1045));
+    await user.click(box(1042));
+    const bar = screen.getByRole('region', { name: 'Групповое действие' });
+    await user.selectOptions(within(bar).getByLabelText('Действие'), 'merge');
+    await user.selectOptions(within(bar).getByLabelText('Основное обращение'), '№ 1045');
+    await user.click(within(bar).getByRole('button', { name: /Применить к/ }));
+    await user.click(screen.getByRole('button', { name: 'Да, применить' }));
+    expect(await screen.findByText('Сделано: 0. Не удалось: 1.')).toBeInTheDocument();
+    expect(
+      screen.getByText('№ 1042: Другой автор: объединяются только обращения одного клиента'),
+    ).toBeInTheDocument();
   });
 });

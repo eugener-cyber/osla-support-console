@@ -311,6 +311,7 @@ export function TicketsPage() {
       {canBulk && selected.length > 0 && (
         <BulkBar
           ids={selected}
+          rows={selected.flatMap((id) => rows.filter((ticket) => ticket.id === id))}
           canLink={{ incident: allowedTo('incidents'), problem: allowedTo('problems') }}
           onDone={finished}
           onRun={() => {
