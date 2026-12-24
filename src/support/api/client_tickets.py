@@ -59,6 +59,13 @@ class ClientStatusField(serializers.ChoiceField):
         return client_status(str(value))
 
 
+class ClientMergedSerializer(serializers.Serializer[Ticket]):
+    """Основное обращение, с которым объединён дубль (#277): то же обращение автора."""
+
+    id = serializers.UUIDField()
+    number = serializers.IntegerField()
+
+
 class ClientTicketSerializer(serializers.Serializer[Ticket]):
     id = serializers.UUIDField()
     number = serializers.IntegerField()
@@ -68,6 +75,11 @@ class ClientTicketSerializer(serializers.Serializer[Ticket]):
     createdAt = serializers.DateTimeField(source="created_at")
     closeReason = serializers.CharField(source="close_reason", allow_null=True)
     rating = serializers.IntegerField(allow_null=True)
+    mergedInto = ClientMergedSerializer(
+        source="merged_into",
+        allow_null=True,
+        help_text="Объединено с этим обращением: писать и оценивать — в нём (#277)",
+    )
     messages = ClientMessageSerializer(many=True)
 
 
@@ -77,6 +89,7 @@ class ClientTicketSummarySerializer(serializers.Serializer[Ticket]):
     subject = serializers.CharField()
     status = ClientStatusField()
     createdAt = serializers.DateTimeField(source="created_at")
+    mergedInto = ClientMergedSerializer(source="merged_into", allow_null=True)
 
 
 class NewTicketSerializer(serializers.Serializer[Any]):
@@ -103,7 +116,11 @@ def _own(request: Request) -> QuerySet[Ticket]:
 
 
 def _respond(ticket_id: UUID, code: int = status.HTTP_200_OK) -> Response:
-    ticket = Ticket.objects.prefetch_related("messages__user").get(id=ticket_id)
+    ticket = (
+        Ticket.objects.select_related("merged_into")
+        .prefetch_related("messages__user")
+        .get(id=ticket_id)
+    )
     return Response(ClientTicketSerializer(ticket).data, status=code)
 
 
@@ -136,7 +153,7 @@ class ClientTicketsView(APIView):
         responses=ClientTicketSummarySerializer(many=True),
     )
     def get(self, request: Request) -> Response:
-        own = _own(request).order_by("-created_at")
+        own = _own(request).select_related("merged_into").order_by("-created_at")
         return Response(ClientTicketSummarySerializer(own, many=True).data)  # type: ignore[arg-type]
 
     @extend_schema(
@@ -192,7 +209,8 @@ class ClientReplyView(APIView):
     @extend_schema(
         operation_id="client_tickets_reply",
         summary="Ответить в обращение",
-        description="Снимает «Ждёт пользователя», повторно открывает решённое; закрытое — 400.",
+        description="Снимает «Ждёт пользователя», повторно открывает решённое; закрытое — 400. "
+        "Объединённое с другим — 400 с номером основного обращения.",
         tags=["client"],
         request=TextSerializer,
         responses=ClientTicketSerializer,
@@ -217,7 +235,7 @@ class ClientRatingView(APIView):
     @extend_schema(
         operation_id="client_tickets_rate",
         summary="Оценить помощь",
-        description="Только после «Решено» или «Закрыто».",
+        description="Только после «Решено» или «Закрыто»; объединённое с другим — 400.",
         tags=["client"],
         request=RatingSerializer,
         responses=ClientTicketSerializer,
