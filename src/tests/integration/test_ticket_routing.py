@@ -176,3 +176,15 @@ def test_commercial_stays_with_account_manager_by_default(
     ticket = new(owned, TicketType.COMMERCIAL)
 
     assert (ticket.queue, ticket.assignee) == (TicketQueue.OWNER, operator)
+
+
+def test_commercial_queue_without_specialists_is_unassigned(owned: ClientCompany) -> None:
+    """Очередь включена, а специалистов нет — «Не назначен» у руководителя (ТЗ §3.1, п. 4)."""
+    change_routes(
+        staff(StaffRole.LEAD),
+        {str(t): str(q) for t, q in DEFAULT_ROUTES.items()} | {"commercial": "commercial"},
+    )
+
+    ticket = new(owned, TicketType.COMMERCIAL)
+
+    assert (ticket.queue, ticket.assignee) == (TicketQueue.COMMERCIAL, None)
