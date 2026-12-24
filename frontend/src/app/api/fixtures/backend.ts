@@ -503,6 +503,9 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
  * отменяет остальные; чужое и несуществующее — одинаковый отказ без номера, как на сервере.
  */
 export function bulkTickets(request: BulkRequest): BulkResult {
+  if (request.action === 'merge') {
+    return mergeTickets(request.main, request.ids);
+  }
   const result: BulkResult = { operation: crypto.randomUUID(), done: [], failed: [] };
   for (const id of request.ids) {
     const before = findTicket(id);
@@ -538,6 +541,134 @@ export function bulkTickets(request: BulkRequest): BulkResult {
     }
   }
   return result;
+}
+
+function mergeEvent(ticket: Ticket, before: string, after: string, at: string) {
+  ticket.history = [
+    ...ticket.history,
+    { at, kind: 'merge', before, after, staffName: STAFF_NAME, note: '' },
+  ];
+}
+
+function systemMessage(ticket: Ticket, text: string, at: string) {
+  ticket.messages = [
+    ...ticket.messages,
+    {
+      id: `system-${String(ticket.messages.length + 1)}`,
+      at,
+      from: 'system',
+      author: 'Консоль',
+      text,
+    },
+  ];
+}
+
+/**
+ * Объединение дублей (#277, ADR-0024) — по правилам и с текстами сервера: основное не найдено
+ * или завершено — отказ на весь запрос; по дублю — отказ только ему. Дубль закрывается с
+ * причиной «Дубликат», сообщения остаются в нём; в основное — одно системное сообщение.
+ */
+function mergeTickets(mainId: string, ids: string[]): BulkResult {
+  const main = findTicket(mainId);
+  if (!main) {
+    throw new ValidationError('Основное обращение не найдено');
+  }
+  if (FINAL_STATUSES.has(main.status)) {
+    throw new ValidationError(
+      `Основное обращение №${String(main.number)} решено или закрыто: выберите другое`,
+    );
+  }
+  const result: BulkResult = { operation: crypto.randomUUID(), done: [], failed: [] };
+  const at = new Date().toISOString();
+  for (const id of ids) {
+    const ticket = findTicket(id);
+    const reason = !ticket
+      ? 'Обращение не найдено'
+      : ticket.authorId !== main.authorId || ticket.companyId !== main.companyId
+        ? 'Другой автор: объединяются только обращения одного клиента'
+        : FINAL_STATUSES.has(ticket.status)
+          ? 'Решённое или закрытое обращение не объединяется'
+          : ticket.merged.length > 0
+            ? 'К обращению уже присоединены другие: оно само не может быть дублем'
+            : (ticket.incident !== null && ticket.incident.id !== main.incident?.id) ||
+                (ticket.problem !== null && ticket.problem.id !== main.problem?.id)
+              ? 'Обращение привязано к другому инциденту или проблеме: сначала отвяжите'
+              : null;
+    if (!ticket || reason !== null) {
+      result.failed.push({ id, number: ticket?.number ?? null, reason: reason ?? '' });
+      continue;
+    }
+    mergeEvent(ticket, '', `#${String(main.number)}`, at);
+    ticket.history = [
+      ...ticket.history,
+      {
+        at,
+        kind: 'status',
+        before: ticket.status,
+        after: 'closed',
+        staffName: STAFF_NAME,
+        note: '',
+      },
+    ];
+    ticket.status = 'closed';
+    ticket.closeReason = 'Дубликат';
+    ticket.mergedInto = { id: main.id, number: main.number };
+    main.merged = [
+      ...main.merged,
+      { id: ticket.id, number: ticket.number, subject: ticket.subject },
+    ];
+    mergeEvent(main, '', `+#${String(ticket.number)}`, at);
+    result.done.push({ id, number: ticket.number, unchanged: false });
+  }
+  if (result.done.length > 0) {
+    const numbers = result.done.map((row) => `№${String(row.number)}`).join(', ');
+    systemMessage(
+      main,
+      `К обращению присоединены ${numbers}: это тот же вопрос. Переписка по ним продолжается здесь.`,
+      at,
+    );
+  }
+  return result;
+}
+
+/** Отмена объединения (#277): только руководитель; дубль возвращается «В работе». */
+export function unmergeTicket(id: string): Ticket | null {
+  if (operatorLevel() !== 'lead') {
+    throw new ForbiddenError('Отсоединить дубль может руководитель');
+  }
+  const ticket = findTicket(id);
+  if (!ticket) {
+    return null;
+  }
+  const main = ticket.mergedInto && findTicket(ticket.mergedInto.id);
+  if (!main) {
+    throw new ValidationError('Обращение не объединено с другим');
+  }
+  const at = new Date().toISOString();
+  mergeEvent(ticket, `#${String(main.number)}`, '', at);
+  ticket.history = [
+    ...ticket.history,
+    {
+      at,
+      kind: 'status',
+      before: ticket.status,
+      after: 'in_progress',
+      staffName: STAFF_NAME,
+      note: '',
+    },
+  ];
+  ticket.status = 'in_progress';
+  ticket.closeReason = null;
+  ticket.rating = null;
+  ticket.mergedInto = null;
+  main.merged = main.merged.filter((row) => row.id !== ticket.id);
+  mergeEvent(main, `+#${String(ticket.number)}`, '', at);
+  systemMessage(
+    main,
+    `Обращение №${String(ticket.number)} отсоединено: по нему ответим отдельно.`,
+    at,
+  );
+  return structuredClone(ticket);
 }
 
 /** Раздел продукта у обращения (#224); null — снять. Смена пишется в историю. */

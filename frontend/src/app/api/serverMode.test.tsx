@@ -62,6 +62,8 @@ const TICKET = {
   ],
   problem: null,
   incident: null,
+  mergedInto: null,
+  merged: [],
 };
 
 // Форма support/api/tickets.py, QueuePageSerializer.

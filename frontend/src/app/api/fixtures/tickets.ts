@@ -59,6 +59,8 @@ const INITIAL: readonly Ticket[] = [
     history: [],
     problem: null,
     incident: null,
+    mergedInto: null,
+    merged: [],
   },
   {
     id: 't3',
@@ -102,6 +104,8 @@ const INITIAL: readonly Ticket[] = [
     history: [],
     problem: null,
     incident: null,
+    mergedInto: null,
+    merged: [],
   },
   {
     id: 't4',
@@ -138,6 +142,8 @@ const INITIAL: readonly Ticket[] = [
     history: [],
     problem: null,
     incident: null,
+    mergedInto: null,
+    merged: [],
   },
   {
     id: 't2',
@@ -174,6 +180,8 @@ const INITIAL: readonly Ticket[] = [
     history: [],
     problem: null,
     incident: null,
+    mergedInto: null,
+    merged: [],
   },
   {
     id: 'tx',
@@ -202,6 +210,8 @@ const INITIAL: readonly Ticket[] = [
     history: [],
     problem: null,
     incident: null,
+    mergedInto: null,
+    merged: [],
   },
 ];
 

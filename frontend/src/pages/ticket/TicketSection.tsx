@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { useGetSectionsQuery, useSetTicketSectionMutation } from '../../app/api/consoleApi';
-import { eventValue, type Ticket } from '../../entities/ticket/model';
+import { eventValue, mergeEventText, type Ticket } from '../../entities/ticket/model';
 import { failure } from '../../shared/lib/failure';
 import { dateTime } from '../../shared/lib/format';
 import styles from './TicketPage.module.scss';
@@ -58,6 +58,7 @@ export function History({ ticket }: { ticket: Ticket }) {
     section: 'Раздел',
     problem: 'Проблема',
     incident: 'Инцидент',
+    merge: 'Объединение',
   } as const;
   return (
     <section aria-labelledby="history" className={styles.panel}>
@@ -68,8 +69,17 @@ export function History({ ticket }: { ticket: Ticket }) {
         <ol>
           {ticket.history.map((event, index) => (
             <li key={index}>
-              {titles[event.kind]}: {eventValue(event, event.before, sections)} →{' '}
-              {eventValue(event, event.after, sections)}
+              {event.kind === 'merge' ? (
+                // Объединение дублей (#277): «было → стало» здесь ничего не говорит.
+                <>
+                  {titles.merge}: {mergeEventText(event)}
+                </>
+              ) : (
+                <>
+                  {titles[event.kind]}: {eventValue(event, event.before, sections)} →{' '}
+                  {eventValue(event, event.after, sections)}
+                </>
+              )}
               <span className={styles.sub}>
                 {' '}
                 · {dateTime.format(new Date(event.at))} · {event.staffName ?? 'клиент или система'}
