@@ -140,6 +140,13 @@ def test_reply_status_with_note_and_kb_pass(specialist: StaffMember, own: Ticket
     assert client.get(f"{URL}{own.id}/kb-suggestions/").status_code == 200
 
 
+def test_specialist_changes_ticket_type(specialist: StaffMember, own: Ticket) -> None:
+    """Смена типа — действие роли по ТЗ §3.3; перевод в другую очередь — П4."""
+    changed = api(specialist).patch(f"{URL}{own.id}/", {"type": "consultation"}, format="json")
+
+    assert changed.status_code == 200 and changed.json()["type"] == "consultation"
+
+
 def company_urls(ticket: Ticket) -> list[tuple[str, str]]:
     c = ticket.company_id
     return [
