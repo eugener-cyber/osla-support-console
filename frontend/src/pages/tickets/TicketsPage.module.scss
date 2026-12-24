@@ -64,6 +64,17 @@ tr[data-norm] .sub {
   }
 }
 
+// Постоянная живая область итога (#280): пустая — без отступов, но не скрыта.
+.outcome:focus {
+  outline: 2px solid var(--osla-semantic-border-focus);
+  outline-offset: 2px;
+}
+
+.outcome:empty {
+  margin: 0;
+  padding: 0;
+}
+
 .bulkForm {
   display: flex;
   flex-wrap: wrap;
