@@ -8,6 +8,7 @@ import type {
   Substitution,
 } from '../../../entities/staffing/model';
 import { ForbiddenError, ValidationError } from './errors';
+import { ENGINEERS } from './escalations';
 import { operatorLevel } from './session';
 
 const MANAGERS: Person[] = [
@@ -99,10 +100,23 @@ export function getSubstitutions(): Substitution[] {
   return live(Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
+/** Замещают друг друга аккаунт-менеджеры и инженеры, внутри своей роли (#285). */
+function sameRolePair(absentId: string, substituteId: string): [Person, Person] {
+  const role = (id: string) => [MANAGERS, ENGINEERS].find((list) => list.some((p) => p.id === id));
+  const [absentRole, substituteRole] = [role(absentId), role(substituteId)];
+  if (absentRole === undefined || substituteRole === undefined) {
+    throw new ValidationError('Нужен действующий сотрудник');
+  }
+  if (absentRole !== substituteRole) {
+    throw new ValidationError('Замещающий должен быть той же роли');
+  }
+  const person = (id: string) => absentRole.find((p) => p.id === id) as Person;
+  return [person(absentId), person(substituteId)];
+}
+
 export function createSubstitution(data: NewSubstitution): Substitution {
   onlyLead();
-  const absent = manager(data.absent);
-  const substitute = manager(data.substitute);
+  const [absent, substitute] = sameRolePair(data.absent, data.substitute);
   const start = Date.parse(data.startsAt);
   const end = Date.parse(data.endsAt);
   if (absent.id === substitute.id) {

@@ -6,7 +6,8 @@ import type { Person } from '../../../entities/staffing/model';
 import { ConflictError, ForbiddenError, ValidationError } from './errors';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
-const ENGINEERS: Person[] = [
+/** Инженеры имитации; их же проверяет имитация замещений (#285). */
+export const ENGINEERS: Person[] = [
   { id: 'st3', fullName: 'Инженер Пётр' },
   { id: 'st5', fullName: 'Инженер Ольга' },
 ];

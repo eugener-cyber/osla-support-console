@@ -4,7 +4,7 @@ import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
 import { setOperatorLevel } from '../../app/api/fixtures/session';
-import { resetStaffing } from '../../app/api/fixtures/staffing';
+import { createSubstitution, resetStaffing } from '../../app/api/fixtures/staffing';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
 
@@ -128,6 +128,44 @@ describe('администрирование руководителя: заме�
     await within(section).findByRole('table');
     await fill(user, form, ['am2', 'am3', 2, 4]);
     expect(await within(form).findByRole('alert')).toHaveTextContent('сам замещает другого');
+  });
+
+  it('замещение инженеров: другая роль — другие списки, выбор сброшен (#285)', async () => {
+    const { user, section, form } = await openTab();
+    const roles = within(form).getByRole('radiogroup', { name: 'Кого замещаем' });
+    expect(within(roles).getByLabelText('Аккаунт-менеджера')).toBeChecked();
+    await waitFor(() => {
+      expect(within(form).getAllByRole('option', { name: 'Анна Смирнова' })).toHaveLength(2);
+    });
+    expect(within(form).queryByRole('option', { name: 'Инженер Пётр' })).toBeNull();
+    await user.selectOptions(within(form).getByLabelText('Отсутствует'), 'am1');
+
+    await user.click(within(roles).getByLabelText('Инженера'));
+    await waitFor(() => {
+      expect(within(form).getAllByRole('option', { name: 'Инженер Пётр' })).toHaveLength(2);
+    });
+    expect(within(form).queryByRole('option', { name: 'Анна Смирнова' })).toBeNull();
+    expect(within(form).getByLabelText('Отсутствует')).toHaveValue('');
+    expect(within(form).getByRole('button', { name: 'Назначить' })).toBeDisabled();
+
+    await user.selectOptions(within(form).getByLabelText('Отсутствует'), 'st3');
+    await user.selectOptions(within(form).getByLabelText('Замещает'), 'st5');
+    await user.type(within(form).getByLabelText('С (МСК)'), moscowIn(1));
+    await user.type(within(form).getByLabelText('По (МСК)'), moscowIn(3));
+    await user.click(within(form).getByRole('button', { name: 'Назначить' }));
+    const table = await within(section).findByRole('table');
+    expect(row(table, 'Инженер Пётр')).toHaveTextContent('Инженер Ольга');
+  });
+
+  it('имитация, как сервер, отказывает паре разных ролей (#285)', () => {
+    const start = new Date(Date.now() + 86_400_000).toISOString();
+    const end = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    expect(() =>
+      createSubstitution({ absent: 'am1', substitute: 'st3', startsAt: start, endsAt: end }),
+    ).toThrow('Замещающий должен быть той же роли');
+    expect(() =>
+      createSubstitution({ absent: 'nobody', substitute: 'st3', startsAt: start, endsAt: end }),
+    ).toThrow('Нужен действующий сотрудник');
   });
 });
 

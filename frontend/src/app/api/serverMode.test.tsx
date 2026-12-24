@@ -1259,6 +1259,45 @@ describe('консоль на настоящем API', () => {
     });
   });
 
+  it('замещение инженеров: список из staffing/engineers/ и тело POST (#285)', async () => {
+    const PETR = { id: 'e-1', fullName: 'Пётр' };
+    const OLGA = { id: 'e-2', fullName: 'Ольга' };
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
+      'GET /api/v1/assignments/': { body: [] },
+      'GET /api/v1/staffing/managers/': { body: [] },
+      'GET /api/v1/staffing/engineers/': { body: [PETR, OLGA] },
+      'GET /api/v1/substitutions/': { body: [] },
+      'GET /api/v1/work-hours/': { body: HOURS },
+      'GET /api/v1/ticket-routing/': { body: ROUTING },
+      'POST /api/v1/substitutions/': {
+        status: 400,
+        body: { detail: 'Замещающий должен быть той же роли' },
+      },
+    });
+    renderAt('/admin');
+    await userEvent.click(await screen.findByRole('button', { name: 'Замещения' }));
+    const form = screen.getByRole('form', { name: 'Новое замещение' });
+    await userEvent.click(within(form).getByLabelText('Инженера'));
+    await userEvent.selectOptions(await within(form).findByLabelText('Отсутствует'), 'e-1');
+    await userEvent.selectOptions(within(form).getByLabelText('Замещает'), 'e-2');
+    fireEvent.change(within(form).getByLabelText('С (МСК)'), {
+      target: { value: '2027-01-12T09:00' },
+    });
+    fireEvent.change(within(form).getByLabelText('По (МСК)'), {
+      target: { value: '2027-01-15T18:00' },
+    });
+    await userEvent.click(within(form).getByRole('button', { name: 'Назначить' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'Замещающий должен быть той же роли',
+    );
+    expect(calls.some((call) => call.url === '/api/v1/staffing/engineers/')).toBe(true);
+    expect(calls.find((call) => call.method === 'POST')).toMatchObject({
+      url: '/api/v1/substitutions/',
+      body: { absent: 'e-1', substitute: 'e-2' },
+    });
+  });
+
   it('журнал аудитора: параметры фильтров, проверка цепочки, текст отказа', async () => {
     const AUDITOR = { ...ME, role: 'auditor' };
     const ROW = {
