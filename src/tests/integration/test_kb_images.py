@@ -10,7 +10,8 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework.parsers import FormParser, JSONParser
-from rest_framework.test import APIClient
+from rest_framework.request import Request
+from rest_framework.test import APIClient, APIRequestFactory
 
 from support import kb_images
 from support.api.kb import AnyAccept
@@ -281,6 +282,7 @@ def test_missing_image_is_404() -> None:
 
 def test_any_accept_takes_first_parser_or_none() -> None:
     """Тело запроса снимку не нужно, но разбор, если до него дойдёт, не падает: первый парсер."""
+    request = Request(APIRequestFactory().get(URL))
     parsers = [JSONParser(), FormParser()]
-    assert AnyAccept().select_parser(None, parsers) is parsers[0]  # type: ignore[arg-type]
-    assert AnyAccept().select_parser(None, []) is None  # type: ignore[arg-type]
+    assert AnyAccept().select_parser(request, parsers) is parsers[0]
+    assert AnyAccept().select_parser(request, []) is None
