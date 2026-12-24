@@ -115,9 +115,11 @@ def _search(rows: QuerySet[Problem], text: str) -> QuerySet[Problem]:
 
 
 def _counted() -> QuerySet[Problem]:
+    # Объединённые дубли (#277) не считаются: работа по ним учтена в основном обращении.
+    original = Q(tickets__merged_into__isnull=True)
     return Problem.objects.select_related("section", "author").annotate(
-        ticket_count=Count("tickets", distinct=True),
-        company_count=Count("tickets__company", distinct=True),
+        ticket_count=Count("tickets", filter=original, distinct=True),
+        company_count=Count("tickets__company", filter=original, distinct=True),
     )
 
 
@@ -128,7 +130,8 @@ def _rule(error: TicketRuleError) -> ValidationError:
 def _card(request: Request, problem_id: UUID) -> Problem:
     """Проблема с обращениями, которые видит сотрудник; остальные — только числами."""
     problem = get_object_or_404(_counted(), id=problem_id)
-    linked = Ticket.objects.filter(problem=problem)
+    # Как в ``_counted``: без объединённых дублей, иначе hidden_tickets уйдёт в минус.
+    linked = Ticket.objects.filter(problem=problem, merged_into__isnull=True)
     visible = filter_by_scope(linked, scope_for(request.user, timezone.now()))
     rows = list(visible.select_related("company").order_by("number"))
     problem.visible_tickets = rows  # type: ignore[attr-defined]

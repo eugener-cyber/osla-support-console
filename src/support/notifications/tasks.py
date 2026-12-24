@@ -53,10 +53,12 @@ REPLY_HINT: Final = "\n\nОтветить можно, создав обраще�
 
 
 class Kind(StrEnum):
-    """Что уведомляем: ответ оператора в обращении или контакт по инициативе оператора."""
+    """Что уведомляем: ответ оператора, контакт по инициативе оператора или объединение
+    обращений клиента (#277: идентификатор — системное сообщение в основном обращении)."""
 
     REPLY = "reply"
     CONTACT = "contact"
+    MERGE = "merge"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +71,16 @@ class Notice:
 
 
 def _notice(kind: Kind, object_id: str) -> Notice:
+    if kind is Kind.MERGE:
+        message = TicketMessage.objects.select_related("ticket__author").get(id=object_id)
+        ticket = message.ticket
+        return Notice(
+            ticket.author_id,
+            ticket.author.email,
+            f"Ваши обращения объединены в №{ticket.number}",
+            f"{message.text}\n\nОтветить можно в обращении №{ticket.number} в приложении OSLA.",
+            {"ticket_id": str(ticket.id)},
+        )
     if kind is Kind.REPLY:
         message = TicketMessage.objects.select_related("ticket__author").get(id=object_id)
         ticket = message.ticket

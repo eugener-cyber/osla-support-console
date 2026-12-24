@@ -37,6 +37,12 @@ class TicketSummarySerializer(serializers.Serializer[Ticket]):
     status = serializers.ChoiceField(choices=[s.value for s in TicketStatus])
     blocking = serializers.BooleanField()
     createdAt = serializers.DateTimeField(source="created_at")
+    mergedInto = serializers.IntegerField(
+        source="merged_into.number",
+        allow_null=True,
+        default=None,
+        help_text="Номер основного обращения, если это объединённый дубль (#277)",
+    )
 
 
 class FollowUpSerializer(serializers.Serializer[Any]):
@@ -118,7 +124,11 @@ class CompanyContactsView(APIView):
     )
     def get(self, request: Request, company_id: UUID) -> Response:
         _visible(request, company_id)
-        own_tickets = Ticket.objects.filter(company_id=company_id).order_by("-created_at")
+        own_tickets = (
+            Ticket.objects.filter(company_id=company_id)
+            .select_related("merged_into")
+            .order_by("-created_at")
+        )
         entries = ContactEntry.objects.filter(company_id=company_id).select_related(
             "author", "recipient"
         )

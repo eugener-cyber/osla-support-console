@@ -11,13 +11,14 @@ from typing import Any, NoReturn
 
 from asu_s_sdk.utils.django.models.base import BaseModel
 from django.db import connection, models
-from django.db.models import Q
+from django.db.models import F, Q
 
 from support.models.audit import AuditAction, AuditBypassError
 from support.models.core import ClientCompany, ClientUser
 from support.models.staff import JournaledModel, StaffMember
 from support.services.tickets import (
     CLOSE_REASONS,
+    DUPLICATE_REASON,
     INCIDENT_ENDED,
     SEVERITIES,
     IncidentStatus,
@@ -266,6 +267,16 @@ class Ticket(BaseModel):
         related_name="tickets",
         verbose_name="Инцидент",
     )
+    # Объединение дублей (#277, ADR-0024): дубль закрыт с причиной «Дубликат» и ссылается на
+    # основное обращение того же автора. Глубина 1: основное само дублем не бывает.
+    merged_into = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="merged",
+        verbose_name="Объединено с",
+    )
 
     class Meta:
         verbose_name = "Обращение"
@@ -290,6 +301,14 @@ class Ticket(BaseModel):
             models.CheckConstraint(
                 condition=Q(problem__isnull=True) | Q(incident__isnull=True),
                 name="ticket_problem_or_incident",
+            ),
+            models.CheckConstraint(
+                condition=Q(merged_into__isnull=True)
+                | (
+                    Q(status=TicketStatus.CLOSED.value, close_reason=DUPLICATE_REASON)
+                    & ~Q(merged_into=F("id"))
+                ),
+                name="ticket_merged_closed_duplicate",
             ),
         ]
 
@@ -350,6 +369,9 @@ class TicketEvent(BaseModel):
         SECTION = "section", "Раздел продукта"
         PROBLEM = "problem", "Проблема"
         INCIDENT = "incident", "Инцидент"
+        # Объединение дублей (#277): у дубля «#N» — номер основного, у основного «+#N» —
+        # присоединённого; при отмене значение уходит в «Было».
+        MERGE = "merge", "Объединение"
 
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="events")
     kind = models.CharField("Что изменилось", max_length=16, choices=Kind.choices)

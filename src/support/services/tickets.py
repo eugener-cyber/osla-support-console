@@ -74,13 +74,16 @@ FIRST_RESPONSE_NORMS: Final[dict[TicketType, Norm]] = {
     TicketType.PROPOSAL: WorkingDays(2),
 }
 
+DUPLICATE_REASON: Final = "Дубликат"
+"""Причина закрытия дубля; объединённый дубль (#277) закрывается только с ней."""
+
 CLOSE_REASONS: Final = (
     "Дана инструкция",
     "Исправлено",
     "Дефект передан в разработку",
     "Не воспроизводится",
     "Пользователь не ответил",
-    "Дубликат",
+    DUPLICATE_REASON,
 )
 
 FINAL_STATUSES: Final = frozenset({TicketStatus.RESOLVED, TicketStatus.CLOSED})
