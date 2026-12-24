@@ -1,0 +1,51 @@
+name: helm
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+# Чарт выкладки на git.osla.ru (docs/deploy-gitlab.md). helm и kubeconform — в контейнерах
+# с закреплёнными версиями; инварианты проверяет scripts/check_chart_render.py без зависимостей.
+env:
+  HELM_IMAGE: alpine/helm:3.16.4
+  KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.6.7
+  CHART: deploy/helm/osla-console
+  VALUES: deploy/helm/osla-console/ci/test-values.yaml
+
+jobs:
+  helm-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Chart covers settings
+        run: python3 scripts/check_chart_env.py
+      - name: Lint
+        run: docker run --rm -v "$PWD:/w" -w /w "$HELM_IMAGE" lint --strict "$CHART" -f "$VALUES"
+      - name: Render
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w "$HELM_IMAGE" \
+            template osla-console "$CHART" -f "$VALUES" --namespace osla > rendered.yaml
+          wc -l rendered.yaml
+      - name: Invariants
+        run: python3 scripts/check_chart_render.py < rendered.yaml
+      - name: Schemas
+        run: docker run --rm -i "$KUBECONFORM_IMAGE" -strict -summary -kubernetes-version 1.30.0 - < rendered.yaml
+      # Без обязательных значений и с неверными форматами чарт не рендерится.
+      - name: Rejects bad values
+        run: |
+          fails() {
+            if docker run --rm -v "$PWD:/w" -w /w "$HELM_IMAGE" template t "$CHART" -f "$VALUES" "$@" >/dev/null 2>&1; then
+              echo "рендер не должен проходить: $*"; exit 1
+            fi
+          }
+          fails --set existingSecret=
+          fails --set consoleHost=
+          fails --set image.tag=
+          fails --set env.REDIS_HOST=redis:6379
+          fails --set-string 'extraAllowedHosts=[a]'
+          fails --set-string env.DJANGO_SECRET_KEY=x
