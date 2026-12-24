@@ -31,6 +31,7 @@ from support.services.business_time import (
     WorkingMinutes,
     WorkSchedule,
     deadline,
+    elapsed_working_minutes,
 )
 
 
@@ -195,6 +196,55 @@ def due_after_type_change(
     if responded_at is not None:
         return current_due
     return due(new_type, created_at)
+
+
+@dataclass(frozen=True, slots=True)
+class NormProgress:
+    """Ход норматива первого ответа в рабочих минутах (#265).
+
+    ``left`` — сколько осталось до срока, после срока — отрицательное (просрочка тоже
+    в рабочих минутах: ночь и выходные не тикают). ``total`` — рабочих минут от создания
+    до срока. ``spent`` — за сколько рабочих минут дан первый ответ. ``None`` — не применимо
+    или календарь не знает нужных дат.
+    """
+
+    left: int | None
+    total: int | None
+    spent: int | None
+
+
+def norm_progress(
+    created_at: datetime,
+    due_at: datetime | None,
+    responded_at: datetime | None,
+    now: datetime,
+    schedule: WorkSchedule,
+    calendar: ProductionCalendar,
+) -> NormProgress:
+    """Остаток, длина и затраченное время норматива первого ответа (#265).
+
+    Считается по тому же графику и календарю, что и срок. Длина берётся как рабочие минуты
+    от создания до срока, а не из нормы: у нормы в рабочих днях нет фиксированного числа
+    минут, а срок по #139 не пересчитывается при смене часов.
+    """
+
+    def minutes(start: datetime, end: datetime) -> int | None:
+        try:
+            return elapsed_working_minutes(start, end, schedule, calendar)
+        except CalendarGapError:
+            return None
+
+    if responded_at is not None:
+        return NormProgress(left=None, total=None, spent=minutes(created_at, responded_at))
+    if due_at is None:
+        return NormProgress(left=None, total=None, spent=None)
+    total = minutes(created_at, due_at)
+    if now < due_at:
+        left = minutes(now, due_at)
+    else:
+        late = minutes(due_at, now)
+        left = None if late is None else -late
+    return NormProgress(left=left, total=None if left is None else total, spent=None)
 
 
 @dataclass(frozen=True, slots=True)
