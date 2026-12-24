@@ -102,16 +102,15 @@ export function getSubstitutions(): Substitution[] {
 
 /** Замещают друг друга аккаунт-менеджеры и инженеры, внутри своей роли (#285). */
 function sameRolePair(absentId: string, substituteId: string): [Person, Person] {
-  const role = (id: string) => [MANAGERS, ENGINEERS].find((list) => list.some((p) => p.id === id));
-  const [absentRole, substituteRole] = [role(absentId), role(substituteId)];
-  if (absentRole === undefined || substituteRole === undefined) {
+  const find = (id: string) => [...MANAGERS, ...ENGINEERS].find((person) => person.id === id);
+  const [absent, substitute] = [find(absentId), find(substituteId)];
+  if (absent === undefined || substitute === undefined) {
     throw new ValidationError('Нужен действующий сотрудник');
   }
-  if (absentRole !== substituteRole) {
+  if (MANAGERS.includes(absent) !== MANAGERS.includes(substitute)) {
     throw new ValidationError('Замещающий должен быть той же роли');
   }
-  const person = (id: string) => absentRole.find((p) => p.id === id) as Person;
-  return [person(absentId), person(substituteId)];
+  return [absent, substitute];
 }
 
 export function createSubstitution(data: NewSubstitution): Substitution {
