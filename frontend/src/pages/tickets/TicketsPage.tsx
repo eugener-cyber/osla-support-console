@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import {
@@ -80,17 +80,18 @@ function SelectAll({
   checked,
   mixed,
   onChange,
+  ref,
 }: {
   checked: boolean;
   mixed: boolean;
   onChange: () => void;
+  ref: RefObject<HTMLInputElement | null>;
 }) {
-  const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (ref.current) {
       ref.current.indeterminate = mixed;
     }
-  }, [mixed]);
+  }, [mixed, ref]);
   return (
     <input
       ref={ref}
@@ -138,11 +139,31 @@ export function TicketsPage() {
   const data = page?.results;
   const more = page === undefined ? 0 : page.count - page.results.length;
   // Групповой выбор (#267): только среди показанных строк. Смена фильтра сбрасывает выбор,
-  // строки, пропавшие после перезапроса очереди, из выбора выпадают.
+  // строки, пропавшие после перезапроса очереди, из выбора выпадают — и в состоянии тоже (#280),
+  // чтобы вернувшаяся позже строка не оказалась выбранной сама.
   const [picked, setPicked] = useState<{ key: string; ids: string[] }>({ key, ids: [] });
   const [outcome, setOutcome] = useState<{ key: string; result: BulkResult } | null>(null);
+  const [seenData, setSeenData] = useState(data);
+  const outcomeRef = useRef<HTMLDivElement>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const rows = data ?? [];
   const shownIds = new Set(rows.map((ticket) => ticket.id));
+  if (picked.key !== key && picked.ids.length > 0) {
+    // Смена фильтра сбрасывает выбор и в состоянии: при возврате к прежнему отбору он не оживёт.
+    setPicked({ key, ids: [] });
+  }
+  if (data !== undefined && data !== seenData) {
+    setSeenData(data);
+    if (picked.ids.some((id) => !shownIds.has(id))) {
+      setPicked({ key: picked.key, ids: picked.ids.filter((id) => shownIds.has(id)) });
+    }
+  }
+  // Новый итог — фокус на постоянный контейнер (#280): панель с нажатой кнопкой исчезает.
+  useEffect(() => {
+    if (outcome !== null) {
+      outcomeRef.current?.focus();
+    }
+  }, [outcome]);
   const selected = picked.key === key ? picked.ids.filter((id) => shownIds.has(id)) : [];
   const chosen = new Set(selected);
   const role = me?.role;
@@ -292,8 +313,14 @@ export function TicketsPage() {
           ids={selected}
           canLink={{ incident: allowedTo('incidents'), problem: allowedTo('problems') }}
           onDone={finished}
+          onRun={() => {
+            setOutcome(null);
+          }}
           onClear={() => {
             setPicked({ key, ids: [] });
+            setOutcome(null);
+            // Кнопка «Снять выбор» исчезает вместе с панелью — фокус на «Выбрать все» (#280).
+            selectAllRef.current?.focus();
           }}
         />
       )}
@@ -302,7 +329,21 @@ export function TicketsPage() {
           Выбрано {BULK_LIMIT} из {rows.length} на странице — больше за раз нельзя.
         </p>
       )}
-      {outcome?.key === key && <BulkOutcome result={outcome.result} />}
+      {canBulk && (
+        // Живая область есть всегда (#280): итог, вставленный в уже существующий контейнер,
+        // дикторы зачитывают; пустой контейнер только без отступов, не скрыт.
+        <div role="status" tabIndex={-1} ref={outcomeRef} className={styles.outcome}>
+          {outcome?.key === key && (
+            <BulkOutcome
+              result={outcome.result}
+              onClose={() => {
+                setOutcome(null);
+                outcomeRef.current?.focus();
+              }}
+            />
+          )}
+        </div>
+      )}
       {data && data.length > 0 && (
         <table className={styles.table} aria-busy={isFetching}>
           <thead>
@@ -313,6 +354,7 @@ export function TicketsPage() {
                     checked={selected.length > 0 && selected.length === selectable}
                     mixed={selected.length > 0 && selected.length < selectable}
                     onChange={toggleAll}
+                    ref={selectAllRef}
                   />
                 </th>
               )}

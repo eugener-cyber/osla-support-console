@@ -13,7 +13,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -128,6 +128,17 @@ class IncidentRefSerializer(serializers.Serializer[Any]):
     template = serializers.CharField(help_text="Шаблон ответа клиенту для операторов")
 
 
+class MergedRefSerializer(serializers.Serializer[Ticket]):
+    """Ссылка на обращение при объединении дублей (#277)."""
+
+    id = serializers.UUIDField()
+    number = serializers.IntegerField()
+
+
+class MergedItemSerializer(MergedRefSerializer):
+    subject = serializers.CharField()
+
+
 class QueueItemSerializer(serializers.Serializer[Ticket]):
     id = serializers.UUIDField()
     number = serializers.IntegerField()
@@ -196,6 +207,12 @@ class TicketSerializer(QueueItemSerializer):
     history = EventSerializer(source="events", many=True)
     problem = ProblemRefSerializer(allow_null=True)
     incident = IncidentRefSerializer(allow_null=True)
+    mergedInto = MergedRefSerializer(
+        source="merged_into", allow_null=True, help_text="Основное обращение, если это дубль"
+    )
+    merged = MergedItemSerializer(
+        many=True, help_text="Присоединённые дубли; их сообщения остаются в них (#277)"
+    )
 
     def get_fields(self) -> dict[str, serializers.Field[Any, Any, Any, Any]]:
         fields = dict(super().get_fields())
@@ -298,8 +315,15 @@ def _visible_ticket(request: Request, ticket_id: UUID) -> Ticket:
 
 def _detail(ticket_id: UUID) -> Ticket:
     return (
-        Ticket.objects.select_related("company", "author", "section", "problem", "incident")
-        .prefetch_related("messages__user", "messages__staff", "events__staff")
+        Ticket.objects.select_related(
+            "company", "author", "section", "problem", "incident", "merged_into"
+        )
+        .prefetch_related(
+            "messages__user",
+            "messages__staff",
+            "events__staff",
+            Prefetch("merged", queryset=Ticket.objects.order_by("number")),
+        )
         .get(id=ticket_id)
     )
 
@@ -645,7 +669,7 @@ class TicketIncidentView(APIView):
         return _respond(ticket.id)
 
 
-BULK_ACTIONS = ("status", "incident", "problem")
+BULK_ACTIONS = ("status", "incident", "problem", "merge")
 
 
 class TicketBulkSerializer(serializers.Serializer[Any]):
@@ -664,12 +688,17 @@ class TicketBulkSerializer(serializers.Serializer[Any]):
     )
     incident = serializers.UUIDField(required=False)
     problem = serializers.UUIDField(required=False)
+    main = serializers.UUIDField(
+        required=False, help_text="merge: основное обращение; в ids его быть не должно (#277)"
+    )
 
     _FIELDS = {
         "status": {"status", "closeReason", "waitingNote"},
         "incident": {"incident"},
         "problem": {"problem"},
+        "merge": {"main"},
     }
+    _REQUIRED = {"incident": "incident", "problem": "problem", "merge": "main"}
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         ids = attrs["ids"]
@@ -679,8 +708,11 @@ class TicketBulkSerializer(serializers.Serializer[Any]):
         extra = attrs.keys() - {"ids", "action"} - self._FIELDS[action]
         if extra:
             raise ValidationError({f: "Не относится к этому действию" for f in sorted(extra)})
-        if action != "status" and action not in attrs:
-            raise ValidationError({action: "Обязательное поле"})
+        required = self._REQUIRED.get(action)
+        if required is not None and required not in attrs:
+            raise ValidationError({required: "Обязательное поле"})
+        if action == "merge" and attrs["main"] in ids:
+            raise ValidationError({"main": "Основное обращение не входит в список дублей"})
         if action == "status":
             if "status" not in attrs:
                 raise ValidationError({"status": "Обязательное поле"})
@@ -733,8 +765,9 @@ class TicketBulkView(APIView):
     @extend_schema(
         operation_id="tickets_bulk",
         summary="Групповое действие над обращениями",
-        description="Сменить статус или привязать к инциденту или проблеме до "
-        f"{tickets.BULK_LIMIT} обращений. Отказ по одному обращению не отменяет остальные.",
+        description="Сменить статус, привязать к инциденту или проблеме или объединить дубли "
+        f"одного клиента в основное (merge) — до {tickets.BULK_LIMIT} обращений. Отказ по "
+        "одному обращению не отменяет остальные; основное недоступно или завершено — 400.",
         tags=["tickets"],
         request=TicketBulkSerializer,
         responses=BulkResultSerializer,
@@ -744,11 +777,15 @@ class TicketBulkView(APIView):
         body.is_valid(raise_exception=True)
         data = body.validated_data
         action = data["action"]
-        if action != "status" and not IsProblemStaff().has_permission(request, self):
+        if action in ("incident", "problem") and not IsProblemStaff().has_permission(request, self):
             raise PermissionDenied(IsProblemStaff.message)
         staff: StaffMember = request.user  # type: ignore[assignment]
         scope = scope_for(staff, timezone.now())
         operation = uuid4()
+        if action == "merge":
+            return self._merge(
+                data, staff, lambda company_id: can_see(scope, company_id), operation
+            )
         with transaction.atomic(), acting_as(staff):
             apply, lock_target, details = self._plan(action, data, staff)
             result = tickets.bulk_apply(
@@ -776,6 +813,58 @@ class TicketBulkView(APIView):
                     "failed": len(result.failed),
                 },
             )
+        return Response(
+            BulkResultSerializer(
+                {"operation": operation, "done": result.done, "failed": result.failed}
+            ).data
+        )
+
+    @staticmethod
+    def _merge(
+        data: dict[str, Any],
+        staff: StaffMember,
+        visible: Callable[[UUID], bool],
+        operation: UUID,
+    ) -> Response:
+        """Объединение дублей (#277, ADR-0024): основное блокируется вместе с дублями."""
+        try:
+            with transaction.atomic(), acting_as(staff):
+                merged = tickets.merge_tickets(data["main"], data["ids"], staff, visible)
+                result = merged.result
+                # Журнал — после всех блокировок строк, как у остальных действий (ADR-0023).
+                for done in result.done:
+                    record(
+                        AuditAction.TICKET_CHANGED,
+                        company_id=done.company_id,
+                        object_type="support.ticket",
+                        object_id=str(done.ticket_id),
+                        details={"merged_into": merged.main_number, "bulk": str(operation)},
+                    )
+                numbers = [done.number for done in result.done]
+                if merged.message is not None:
+                    record(
+                        AuditAction.TICKET_CHANGED,
+                        company_id=result.done[0].company_id,
+                        object_type="support.ticket",
+                        object_id=str(data["main"]),
+                        details={"merged": numbers, "bulk": str(operation)},
+                    )
+                    # Одно письмо и уведомление на операцию: автор у всех один (#277).
+                    notify_after_commit(Kind.MERGE, merged.message.id)
+                record(
+                    AuditAction.TICKET_BULK_CHANGED,
+                    object_type="support.ticket_bulk",
+                    object_id=str(operation),
+                    details={
+                        "action": "merge",
+                        "main": merged.main_number,
+                        "selected": len(data["ids"]),
+                        "done": len(result.done),
+                        "failed": len(result.failed),
+                    },
+                )
+        except TicketRuleError as error:
+            raise _rule(error) from None
         return Response(
             BulkResultSerializer(
                 {"operation": operation, "done": result.done, "failed": result.failed}
@@ -825,6 +914,46 @@ class TicketBulkView(APIView):
             lock_problem,
             lambda: {"problem": f"P-{holder['number']}", "number": holder["number"]},
         )
+
+
+class TicketUnmergeView(APIView):
+    """POST /api/v1/tickets/{id}/unmerge/ — отменить объединение дубля (#277, ADR-0024).
+
+    Только руководитель. Дубль возвращается в «В работе», в основном — системное сообщение.
+    """
+
+    permission_classes = [IsLead]
+
+    @extend_schema(
+        operation_id="tickets_unmerge",
+        summary="Отсоединить дубль от основного обращения",
+        description="Руководитель. Только для обращения, закрытого объединением; иначе 400.",
+        tags=["tickets"],
+        request=None,
+        responses=TicketSerializer,
+    )
+    def post(self, request: Request, ticket_id: UUID) -> Response:
+        ticket = _visible_ticket(request, ticket_id)
+        try:
+            with transaction.atomic(), acting_as(request.user):
+                unmerged = tickets.unmerge_ticket(ticket.id, request.user)  # type: ignore[arg-type]
+                record(
+                    AuditAction.TICKET_CHANGED,
+                    company_id=ticket.company_id,
+                    object_type="support.ticket",
+                    object_id=str(ticket.id),
+                    details={"unmerged_from": unmerged.main.number},
+                )
+                record(
+                    AuditAction.TICKET_CHANGED,
+                    company_id=unmerged.main.company_id,
+                    object_type="support.ticket",
+                    object_id=str(unmerged.main.id),
+                    details={"unmerged": unmerged.ticket.number},
+                )
+        except TicketRuleError as error:
+            raise _rule(error) from None
+        return _respond(ticket.id)
 
 
 class AssigneeSerializer(serializers.Serializer[StaffMember]):

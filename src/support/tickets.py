@@ -40,6 +40,7 @@ from support.services.business_time import (
     next_working_moment,
 )
 from support.services.tickets import (
+    DUPLICATE_REASON,
     FINAL_STATUSES,
     INCIDENT_ENDED,
     LINKABLE_STATUSES,
@@ -250,10 +251,14 @@ def operator_reply(ticket_id: UUID, staff: StaffMember, text: str) -> TicketMess
 
 
 def user_reply(ticket_id: UUID, user: ClientUser, text: str) -> TicketMessage:
-    """Ответ автора: снимает ожидание, повторно открывает решённое; в закрытое — отказ."""
+    """Ответ автора: снимает ожидание, повторно открывает решённое; в закрытое — отказ.
+
+    В объединённый дубль (#277) — отказ с номером основного: писать нужно туда.
+    """
     with transaction.atomic():
         ticket = _locked(ticket_id)
         _check_author(ticket, user)
+        _check_not_merged(ticket, "напишите в нём")
         outcome = user_reply_outcome(TicketStatus(ticket.status))
         _event(ticket, TicketEvent.Kind.STATUS, ticket.status, outcome.status.value)
         if outcome.reopened:
@@ -455,6 +460,8 @@ def rate(ticket_id: UUID, user: ClientUser, value: int) -> Ticket:
     with transaction.atomic():
         ticket = _locked(ticket_id)
         _check_author(ticket, user)
+        # Дубль не оценивается: работу по нему оценивают в основном обращении (#277).
+        _check_not_merged(ticket, "оцените помощь в нём")
         check_rating(TicketStatus(ticket.status), value)
         ticket.rating = value
         ticket.save(update_fields=["rating", "updated_at"])
@@ -464,6 +471,12 @@ def rate(ticket_id: UUID, user: ClientUser, value: int) -> Ticket:
 def _check_author(ticket: Ticket, user: ClientUser) -> None:
     if ticket.author_id != user.id:
         raise TicketRuleError("Действие доступно только автору обращения")
+
+
+def _check_not_merged(ticket: Ticket, hint: str) -> None:
+    if ticket.merged_into_id is not None:
+        number = Ticket.objects.values_list("number", flat=True).get(id=ticket.merged_into_id)
+        raise TicketRuleError(f"Обращение объединено с №{number}: {hint}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -531,3 +544,135 @@ def bulk_apply(
             continue
         done.append(BulkDone(ticket.id, ticket.number, ticket.company_id, changed))
     return BulkResult(done, failed)
+
+
+@dataclass(frozen=True, slots=True)
+class MergeResult:
+    """Итог объединения: отчёт по дублям, номер основного и системное сообщение в нём.
+
+    ``message`` — ``None``, если ни один дубль не присоединён: тогда и письма клиенту нет.
+    """
+
+    result: BulkResult
+    main_number: int
+    message: TicketMessage | None
+
+
+def merge_tickets(
+    main_id: UUID,
+    duplicate_ids: Sequence[UUID],
+    staff: StaffMember,
+    visible: Callable[[UUID], bool],
+) -> MergeResult:
+    """Объединить дубли одного клиента в основное обращение (#277, ADR-0024).
+
+    Вызывать внутри внешней транзакции. Блокировки — основное и все дубли одним запросом по
+    возрастанию id, как в ``bulk_apply``. Основное не видно, не найдено или завершено —
+    ``TicketRuleError`` на весь запрос. Дубль закрывается обычной сменой статуса с причиной
+    «Дубликат» и ссылкой ``merged_into``; сообщения остаются в своём обращении. В основное
+    пишется одно системное сообщение со списком присоединённых — его видит клиент.
+    """
+    locked = {
+        ticket.id: ticket
+        for ticket in Ticket.objects.select_for_update()
+        .filter(id__in=[main_id, *duplicate_ids])
+        .order_by("id")
+    }
+    main = locked.get(main_id)
+    if main is None or not visible(main.company_id):
+        raise TicketRuleError("Основное обращение не найдено")
+    if TicketStatus(main.status) in FINAL_STATUSES:
+        raise TicketRuleError(
+            f"Основное обращение №{main.number} решено или закрыто: выберите другое"
+        )
+
+    def merge_one(ticket_id: UUID) -> bool:
+        _merge_into(ticket_id, main, staff)
+        return True
+
+    result = bulk_apply(duplicate_ids, merge_one, visible)
+    message = None
+    if result.done:
+        numbers = ", ".join(f"№{done.number}" for done in result.done)
+        message = TicketMessage.objects.create(
+            ticket=main,
+            sender=TicketMessage.Sender.SYSTEM,
+            text=f"К обращению присоединены {numbers}: это тот же вопрос. "
+            "Переписка по ним продолжается здесь.",
+        )
+        main.save(update_fields=["updated_at"])
+    return MergeResult(result, main.number, message)
+
+
+def _merge_into(ticket_id: UUID, main: Ticket, staff: StaffMember) -> None:
+    """Присоединить одно обращение к основному; строки уже заблокированы."""
+    ticket = _locked(ticket_id)
+    if ticket.author_id != main.author_id or ticket.company_id != main.company_id:
+        raise TicketRuleError("Другой автор: объединяются только обращения одного клиента")
+    if TicketStatus(ticket.status) in FINAL_STATUSES:
+        raise TicketRuleError("Решённое или закрытое обращение не объединяется")
+    if Ticket.objects.filter(merged_into=ticket).exists():
+        raise TicketRuleError("К обращению уже присоединены другие: оно само не может быть дублем")
+    if (ticket.incident_id is not None and ticket.incident_id != main.incident_id) or (
+        ticket.problem_id is not None and ticket.problem_id != main.problem_id
+    ):
+        raise TicketRuleError(
+            "Обращение привязано к другому инциденту или проблеме: сначала отвяжите"
+        )
+    _event(ticket, TicketEvent.Kind.MERGE, "", f"#{main.number}", staff)
+    change_status(ticket.id, TicketStatus.CLOSED, DUPLICATE_REASON, staff)
+    Ticket.objects.filter(id=ticket.id).update(merged_into=main, updated_at=timezone.now())
+    _event(main, TicketEvent.Kind.MERGE, "", f"+#{ticket.number}", staff)
+
+
+@dataclass(frozen=True, slots=True)
+class Unmerged:
+    """Отменённое объединение: обращение и основное, от которого оно отсоединено."""
+
+    ticket: Ticket
+    main: Ticket
+
+
+def unmerge_ticket(ticket_id: UUID, staff: StaffMember) -> Unmerged:
+    """Отменить объединение (#277): дубль возвращается в «В работе» (ADR-0024).
+
+    Обычные переходы из «Закрыто» запрещены, поэтому это отдельная служебная функция: она
+    работает только с дублем, закрытым объединением. Одним ``save()`` снимаются ссылка,
+    причина, время решения и оценка — так CHECK-ограничения выполняются в одной точке.
+    Срок первого ответа не пересчитывается: ожидание клиента честное. Блокировки — обе строки
+    по возрастанию id, как при объединении.
+    """
+    with transaction.atomic():
+        main_id = Ticket.objects.values_list("merged_into_id", flat=True).get(id=ticket_id)
+        if main_id is None:
+            raise TicketRuleError("Обращение не объединено с другим")
+        locked = {
+            ticket.id: ticket
+            for ticket in Ticket.objects.select_for_update()
+            .filter(id__in=[ticket_id, main_id])
+            .order_by("id")
+        }
+        ticket, main = locked[ticket_id], locked[main_id]
+        if ticket.merged_into_id != main.id:
+            raise TicketRuleError("Объединение уже изменилось: обновите карточку")
+        before = ticket.status
+        ticket.merged_into = None
+        ticket.status = TicketStatus.IN_PROGRESS.value
+        ticket.close_reason = None
+        ticket.resolved_at = None
+        ticket.rating = None
+        ticket.save(
+            update_fields=[
+                "merged_into", "status", "close_reason", "resolved_at", "rating", "updated_at",
+            ]
+        )  # fmt: skip
+        _event(ticket, TicketEvent.Kind.MERGE, f"#{main.number}", "", staff)
+        _event(ticket, TicketEvent.Kind.STATUS, before, ticket.status, staff)
+        _event(main, TicketEvent.Kind.MERGE, f"+#{ticket.number}", "", staff)
+        TicketMessage.objects.create(
+            ticket=main,
+            sender=TicketMessage.Sender.SYSTEM,
+            text=f"Обращение №{ticket.number} отсоединено: по нему ответим отдельно.",
+        )
+        main.save(update_fields=["updated_at"])
+        return Unmerged(ticket, main)

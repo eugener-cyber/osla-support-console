@@ -107,7 +107,10 @@ def _tickets(condition: Q) -> list[_TicketFacts]:
         "id", "number", "company_id", "assignee_id", "type", "status", "created_at",
         "first_response_due_at", "first_responded_at", "resolved_at", "reopened", "rating",
     )  # fmt: skip
-    return [_TicketFacts(*row) for row in Ticket.objects.filter(condition).values_list(*fields)]
+    # Объединённые дубли (#277, ADR-0024) не входят ни в один показатель: одна работа — одно
+    # обращение, иначе объединение «улучшало» бы закрытия и норматив.
+    rows = Ticket.objects.filter(condition, merged_into__isnull=True).values_list(*fields)
+    return [_TicketFacts(*row) for row in rows]
 
 
 def _spans(condition: Q) -> list[AssignmentSpan]:
@@ -341,7 +344,7 @@ def _quality(visible: Iterable[UUID], period: Period) -> dict[str, Any]:
     """Показатели качества по видимым компаниям (#227): обращения, открытые сейчас или
     менявшиеся и созданные за период, и их история — двумя запросами."""
     rows = list(
-        Ticket.objects.filter(company_id__in=visible)
+        Ticket.objects.filter(company_id__in=visible, merged_into__isnull=True)
         .filter(
             ~Q(status__in=_FINAL) | Q(updated_at__gt=period.since) | Q(created_at__gt=period.since)
         )

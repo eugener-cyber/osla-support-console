@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Provider } from 'react-redux';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
@@ -8,7 +9,8 @@ import { type OperatorLevel, setOperatorLevel } from '../../app/api/fixtures/ses
 import { TICKETS } from '../../app/api/fixtures/tickets';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
-import { BULK_LIMIT, CLOSE_REASONS } from '../../entities/ticket/model';
+import { BULK_LIMIT, CLOSE_REASONS, WAITING_NOTE_MAX } from '../../entities/ticket/model';
+import { BulkBar } from './BulkBar';
 
 function renderQueue(level: OperatorLevel = 'L2') {
   setOperatorLevel(level);
@@ -171,5 +173,144 @@ describe('групповые действия в очереди (#267)', () => {
       expect(screen.queryByRole('checkbox', { name: 'Выбрать № 1039' })).toBeNull();
     });
     expect(screen.queryByRole('region', { name: 'Групповое действие' })).toBeNull();
+  });
+});
+
+describe('итог и выбор: доступность и мелочи (#280)', () => {
+  function outcomeBox(): HTMLElement {
+    const box = document.querySelector<HTMLElement>('[role="status"][tabindex="-1"]');
+    if (!box) {
+      throw new Error('нет контейнера итога');
+    }
+    return box;
+  }
+
+  async function closeTwo(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(box(1045));
+    await user.click(box(1039));
+    const bar = screen.getByRole('region', { name: 'Групповое действие' });
+    await user.selectOptions(within(bar).getByLabelText('Причина'), CLOSE_REASONS[1]);
+    await user.click(within(bar).getByRole('button', { name: /Применить к/ }));
+    await user.click(screen.getByRole('button', { name: 'Да, применить' }));
+    await screen.findByText('Сделано: 2. Не удалось: 0.');
+  }
+
+  it('контейнер итога есть всегда; итог внутри него; фокус переходит на него', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    const container = outcomeBox();
+    expect(container).toBeEmptyDOMElement();
+    await closeTwo(user);
+    expect(outcomeBox()).toBe(container);
+    expect(container).toHaveTextContent('Сделано: 2. Не удалось: 0.');
+    expect(document.activeElement).toBe(container);
+  });
+
+  it('«Скрыть итог» очищает контейнер, оставляет его в DOM и фокус на нём', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    await closeTwo(user);
+    await user.click(screen.getByRole('button', { name: 'Скрыть итог' }));
+    const container = outcomeBox();
+    expect(container).toBeEmptyDOMElement();
+    expect(document.activeElement).toBe(container);
+  });
+
+  it('итог не гаснет при выборе строк и убирается «Снять выбор»; фокус на «Выбрать все»', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    await closeTwo(user);
+    await user.click(box(1042));
+    expect(outcomeBox()).toHaveTextContent('Сделано: 2.');
+    await user.click(screen.getByRole('button', { name: 'Снять выбор' }));
+    expect(outcomeBox()).toBeEmptyDOMElement();
+    expect(document.activeElement).toBe(selectAll());
+  });
+
+  it('вернувшаяся после перезапроса строка не выбрана', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    await user.click(box(1045));
+    await user.click(box(1039));
+    const gone = TICKETS.find((row) => row.number === 1039);
+    if (!gone) {
+      throw new Error('нет 1039');
+    }
+    const company = gone.companyId;
+    gone.companyId = 'x1';
+    const bar = screen.getByRole('region', { name: 'Групповое действие' });
+    await user.selectOptions(within(bar).getByLabelText('Новый статус'), 'in_progress');
+    await user.click(within(bar).getByRole('button', { name: /Применить к/ }));
+    await user.click(screen.getByRole('button', { name: 'Да, применить' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('checkbox', { name: 'Выбрать № 1039' })).toBeNull();
+    });
+    // Строка вернулась в область сотрудника; следующий перезапрос её покажет — невыбранной.
+    gone.companyId = company;
+    await user.click(box(1045));
+    const again = screen.getByRole('region', { name: 'Групповое действие' });
+    await user.selectOptions(within(again).getByLabelText('Новый статус'), 'waiting_user');
+    await user.click(within(again).getByRole('button', { name: /Применить к/ }));
+    await user.click(screen.getByRole('button', { name: 'Да, применить' }));
+    expect(await screen.findByRole('checkbox', { name: 'Выбрать № 1039' })).not.toBeChecked();
+  });
+
+  it('возврат к прежнему фильтру не возвращает выбор', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    await user.click(box(1045));
+    await user.selectOptions(screen.getByLabelText('Статус'), 'new');
+    await screen.findByRole('table');
+    await user.selectOptions(screen.getByLabelText('Статус'), '');
+    expect(await screen.findByRole('checkbox', { name: 'Выбрать № 1045' })).not.toBeChecked();
+  });
+
+  it('заметка «кого ждём» ограничена как на сервере', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    await user.click(box(1045));
+    const bar = screen.getByRole('region', { name: 'Групповое действие' });
+    await user.selectOptions(within(bar).getByLabelText('Новый статус'), 'waiting_staff');
+    expect(within(bar).getByLabelText(/Заметка, кого ждём/)).toHaveAttribute(
+      'maxLength',
+      String(WAITING_NOTE_MAX),
+    );
+  });
+});
+
+describe('BulkBar: действия по правам (#280)', () => {
+  function bar(canLink: { incident: boolean; problem: boolean }) {
+    render(
+      <Provider store={createStore()}>
+        <BulkBar
+          ids={['a']}
+          canLink={canLink}
+          onDone={() => {}}
+          onRun={() => {}}
+          onClear={() => {}}
+        />
+      </Provider>,
+    );
+    return screen
+      .getAllByRole('option')
+      .filter((option) => option.closest('label')?.textContent.startsWith('Действие'))
+      .map((option) => option.textContent);
+  }
+
+  it('без прав на привязки — только «Сменить статус»', () => {
+    expect(bar({ incident: false, problem: false })).toEqual(['Сменить статус']);
+  });
+
+  it('с правом только на проблемы — статус и проблема', () => {
+    expect(bar({ incident: false, problem: true })).toEqual([
+      'Сменить статус',
+      'Привязать к проблеме',
+    ]);
   });
 });

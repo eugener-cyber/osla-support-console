@@ -88,6 +88,7 @@ from support.api.tickets import (
     TicketQueueView,
     TicketReplyView,
     TicketSectionView,
+    TicketUnmergeView,
 )
 from support.api.work_hours import WorkHoursNowView, WorkHoursView
 
@@ -173,6 +174,7 @@ urlpatterns = [
     path(
         "tickets/<uuid:ticket_id>/incident/", TicketIncidentView.as_view(), name="ticket-incident"
     ),
+    path("tickets/<uuid:ticket_id>/unmerge/", TicketUnmergeView.as_view(), name="ticket-unmerge"),
     path("incidents/", IncidentsView.as_view(), name="incidents"),
     path("incidents/active/", ActiveIncidentsView.as_view(), name="incidents-active"),
     path("incidents/<uuid:incident_id>/", IncidentView.as_view(), name="incident"),
