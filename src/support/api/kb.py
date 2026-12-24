@@ -122,9 +122,9 @@ class KbArticleView(APIView):
                 .first()
             )
             article = visible_articles().filter(id=main).first() if main else None
+            if article is None:
+                raise Http404
             replaced_from = article_id
-        if article is None:
-            raise Http404
         context = {"replaced_from": replaced_from}
         return Response(KbArticleSerializer(article, context=context).data)
 
