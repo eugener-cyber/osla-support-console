@@ -166,25 +166,32 @@ def test_lead_sees_all_companies_in_filters(board: dict[str, Any]) -> None:
 def test_assignees_for_lead_only_active_working_roles() -> None:
     lead = staff(StaffRole.LEAD)
     am, engineer = staff(StaffRole.OPERATOR), staff(StaffRole.ENGINEER)
+    commercial = staff(StaffRole.COMMERCIAL)
+    blocked_commercial = staff(StaffRole.COMMERCIAL)
     staff(StaffRole.ADMIN)
     staff(StaffRole.AUDITOR)
     blocked = staff(StaffRole.OPERATOR)
-    blocked.is_blocked, blocked.blocked_at = True, timezone.now()
-    with acting_as(lead):
-        blocked.save()
+    for person in (blocked, blocked_commercial):
+        person.is_blocked, person.blocked_at = True, timezone.now()
+        with acting_as(lead):
+            person.save()
 
     response = client_for(lead).get(ASSIGNEES)
 
     assert response.status_code == 200
     body = response.json()
-    assert {row["id"] for row in body} == {str(lead.id), str(am.id), str(engineer.id)}
+    assert {row["id"] for row in body} == {
+        str(lead.id), str(am.id), str(engineer.id), str(commercial.id)
+    }  # fmt: skip
     assert all(set(row) == {"id", "fullName"} for row in body)
     assert [row["fullName"] for row in body] == sorted(row["fullName"] for row in body)
 
 
 @pytest.mark.parametrize(
-    "role", [StaffRole.OPERATOR, StaffRole.ENGINEER, StaffRole.ADMIN, StaffRole.AUDITOR]
-)
+    "role",
+    [StaffRole.OPERATOR, StaffRole.ENGINEER, StaffRole.COMMERCIAL, StaffRole.ADMIN,
+     StaffRole.AUDITOR],
+)  # fmt: skip
 def test_assignees_forbidden_to_others(role: StaffRole) -> None:
     assert client_for(staff(role)).get(ASSIGNEES).status_code == 403
 

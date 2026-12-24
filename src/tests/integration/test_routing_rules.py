@@ -114,15 +114,13 @@ def test_blocked_lead_is_refused_under_the_lock() -> None:
 
 def test_bad_rules_are_400() -> None:
     api = client_of(staff(StaffRole.LEAD))
-    commercial = api.put(URL, body(DEFAULTS | {"commercial": "commercial"}), format="json")
     twice = api.put(
         URL, {"routes": body(DEFAULTS)["routes"] + [{"type": "proposal", "queue": "technical"}]},
         format="json",
     )  # fmt: skip
     short = api.put(URL, {"routes": body(DEFAULTS)["routes"][:4]}, format="json")
 
-    assert commercial.status_code == twice.status_code == short.status_code == 400
-    assert "Коммерческая" in commercial.json()["detail"]
+    assert twice.status_code == short.status_code == 400
     assert "один раз" in twice.json()["detail"] and "каждого типа" in short.json()["detail"]
 
 

@@ -162,7 +162,7 @@ def test_substitution_only_between_operators(
     people = {"absent": make_staff(), "substitute": make_staff()}
     people[side] = make_staff(StaffRole.LEAD)
 
-    with pytest.raises(ValidationError, match="аккаунт-менеджеры и инженеры"):
+    with pytest.raises(ValidationError, match="аккаунт-менеджеры, инженеры и коммерческие"):
         Substitution.objects.create(**people, starts_at=now, ends_at=now + HOUR)
 
 

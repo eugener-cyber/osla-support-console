@@ -35,6 +35,7 @@ class StaffRole(StrEnum):
     ADMIN = "admin"
     AUDITOR = "auditor"
     SALES = "sales"  # Менеджер продаж: только сделки CRM (#193, ADR-0018)
+    COMMERCIAL = "commercial"  # Коммерческий специалист: только свои обращения (#285)
 
 
 @final

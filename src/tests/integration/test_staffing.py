@@ -112,7 +112,8 @@ def test_substitution_rules() -> None:
         ((a, b, now - DAY, now + DAY), "задним числом"),
         ((a, staff(StaffRole.ENGINEER), now, now + DAY), "той же роли"),
         ((staff(StaffRole.ENGINEER), a, now, now + DAY), "той же роли"),
-        ((lead, staff(StaffRole.LEAD), now, now + DAY), "аккаунт-менеджеры и инженеры"),
+        ((staff(StaffRole.COMMERCIAL), a, now, now + DAY), "той же роли"),
+        ((lead, staff(StaffRole.LEAD), now, now + DAY), "аккаунт-менеджеры, инженеры и коммерческие"),
         ((staff(StaffRole.ENGINEER), staff(StaffRole.ENGINEER, is_blocked=True), now, now + DAY),
          "действующий сотрудник"),
     ]  # fmt: skip
@@ -121,12 +122,9 @@ def test_substitution_rules() -> None:
             ops.create_substitution(lead, absent.pk, substitute.pk, start, end)
 
 
-def test_engineers_substitute_each_other() -> None:
-    lead, absent, substitute = (
-        staff(StaffRole.LEAD),
-        staff(StaffRole.ENGINEER),
-        staff(StaffRole.ENGINEER),
-    )
+@pytest.mark.parametrize("role", [StaffRole.ENGINEER, StaffRole.COMMERCIAL])
+def test_engineers_substitute_each_other(role: StaffRole) -> None:
+    lead, absent, substitute = staff(StaffRole.LEAD), staff(role), staff(role)
     now = timezone.now()
 
     made = ops.create_substitution(lead, absent.pk, substitute.pk, now, now + DAY)

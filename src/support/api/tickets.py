@@ -972,14 +972,15 @@ class TicketAssigneesView(APIView):
     @extend_schema(
         operation_id="tickets_assignees",
         summary="Исполнители обращений",
-        description="Руководитель. Активные аккаунт-менеджеры, инженеры и руководители.",
+        description="Руководитель. Активные аккаунт-менеджеры, инженеры, коммерческие "
+        "специалисты и руководители.",
         tags=["tickets"],
         responses=AssigneeSerializer(many=True),
     )
     def get(self, request: Request) -> Response:
         staff = StaffMember.objects.filter(
             is_blocked=False,
-            role__in=[StaffRole.OPERATOR, StaffRole.ENGINEER, StaffRole.LEAD],
+            role__in=[StaffRole.OPERATOR, StaffRole.ENGINEER, StaffRole.COMMERCIAL, StaffRole.LEAD],
         ).order_by("full_name", "id")
         return Response(AssigneeSerializer(staff, many=True).data)  # type: ignore[arg-type]
 
