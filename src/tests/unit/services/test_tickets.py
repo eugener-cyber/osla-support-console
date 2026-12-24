@@ -19,6 +19,7 @@ from support.services.tickets import (
     after_hours_reply,
     check_operator_transition,
     check_rating,
+    check_status_fields,
     client_status,
     due_after_type_change,
     first_response_due,
@@ -259,3 +260,29 @@ def test_after_hours_reply_names_the_start_of_work() -> None:
 
     assert text.endswith("ответим 11.01.2027 с 10:00 (MSK).")
     assert after_hours_reply(None).endswith("ответим в ближайшее рабочее время.")
+
+
+class TestCheckStatusFields:
+    """Поля формы смены статуса без текущего статуса (#267)."""
+
+    def test_final_with_reason_passes(self) -> None:
+        check_status_fields(TicketStatus.RESOLVED, CLOSE_REASONS[0])
+
+    def test_waiting_staff_with_note_passes(self) -> None:
+        check_status_fields(TicketStatus.WAITING_STAFF, None, "Ждём инженера")
+
+    @pytest.mark.parametrize(
+        ("target", "reason", "note", "message"),
+        [
+            (TicketStatus.CLOSED, None, "", "Укажите причину"),
+            (TicketStatus.CLOSED, "Своя причина", "", "Укажите причину"),
+            (TicketStatus.IN_PROGRESS, CLOSE_REASONS[0], "", "Причина указывается только"),
+            (TicketStatus.WAITING_STAFF, None, "  ", "Укажите, кого"),
+            (TicketStatus.IN_PROGRESS, None, "заметка", "Заметка указывается только"),
+        ],
+    )
+    def test_rejects_mismatched_fields(
+        self, target: TicketStatus, reason: str | None, note: str, message: str
+    ) -> None:
+        with pytest.raises(TicketRuleError, match=message):
+            check_status_fields(target, reason, note)
