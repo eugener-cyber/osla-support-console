@@ -2,7 +2,12 @@ import { Link } from 'react-router';
 
 import { dateTime } from '../../shared/lib/format';
 import { StatusChip } from '../../shared/ui/StatusChip';
-import { APPLICATION_STATUS_LABELS, APPLICATION_STATUS_TONES, type ApplicationItem } from './model';
+import {
+  APPLICATION_STATUS_LABELS,
+  APPLICATION_STATUS_TONES,
+  type ApplicationItem,
+  OPEN_STATUSES,
+} from './model';
 
 /** Срок первого контакта: просрочен, не рассчитан (нет календаря) или до какого времени. */
 export function DueLabel({ app }: { app: ApplicationItem }) {
@@ -14,6 +19,14 @@ export function DueLabel({ app }: { app: ApplicationItem }) {
   }
   const due = dateTime.format(new Date(app.firstContactDueAt));
   return app.overdue ? <strong>просрочено, срок был {due}</strong> : <>до {due}</>;
+}
+
+/**
+ * Подсветка строки заявки (#266): только открытая заявка с просроченным первым контактом.
+ * Связанные, отклонённые, дубли и спам не подсвечиваются, даже если контакта так и не было.
+ */
+export function applicationNorm(app: ApplicationItem): 'danger' | undefined {
+  return app.overdue && OPEN_STATUSES.has(app.status) ? 'danger' : undefined;
 }
 
 /** Таблица заявок: порядок задаёт сервер (без первого контакта — первыми). */
@@ -37,7 +50,7 @@ export function ApplicationsTable({
       </thead>
       <tbody>
         {rows.map((app) => (
-          <tr key={app.id}>
+          <tr key={app.id} data-norm={applicationNorm(app)}>
             <td>
               <Link to={`/applications/${app.id}`}>№{app.number}</Link>
             </td>

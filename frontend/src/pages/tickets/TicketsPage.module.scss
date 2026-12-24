@@ -22,6 +22,11 @@
   font-size: 13px;
 }
 
+// Вторичный текст на фоне подсветки (#266) не держит 4,5:1 (3,3:1 на красном) — там он основного цвета.
+tr[data-norm] .sub {
+  color: var(--osla-semantic-text-primary);
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;

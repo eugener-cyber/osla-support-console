@@ -45,6 +45,16 @@ describe('очередь обращений', () => {
     expect(within(night).getByTitle(/Ответить до 16\.12/)).toHaveTextContent(/осталось/);
   });
 
+  it('подсвечивает строки по нормативу и не снимает подсветку у решённых (#266)', async () => {
+    renderAt('/tickets');
+    const row = (no: number) =>
+      screen.getByRole('link', { name: new RegExp(`№ ${String(no)}`) }).closest('tr');
+    await screen.findByRole('table');
+    expect(row(1039)).toHaveAttribute('data-norm', 'danger'); // просрочено на 40м
+    expect(row(1045)).toHaveAttribute('data-norm', 'warning'); // осталось 83 из 240
+    expect(row(1042)).not.toHaveAttribute('data-norm'); // ответ дан
+  });
+
   it('фильтр по статусу — параметр запроса к серверу', async () => {
     const router = renderAt('/tickets');
     await userEvent.selectOptions(await screen.findByLabelText('Статус'), 'Новое');
