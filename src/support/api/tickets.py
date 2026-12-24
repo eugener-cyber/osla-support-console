@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -29,6 +30,7 @@ from support import tickets
 from support.api.kb import KbListItemSerializer
 from support.api.permissions import IsLead, IsProblemStaff
 from support.audit import acting_as, record
+from support.catalog.calendar import StoredCalendar
 from support.kb_suggest import suggest
 from support.models import (
     AuditAction,
@@ -50,9 +52,11 @@ from support.services.tickets import (
     TicketRuleError,
     TicketStatus,
     TicketType,
+    norm_progress,
     queue_key,
 )
 from support.services.visibility import StaffRole
+from support.work_hours import current_schedule
 
 MAX_TEXT = 10_000
 SYSTEM_AUTHOR = "OSLA"
@@ -64,9 +68,25 @@ class FirstResponseSerializer(serializers.Serializer[Any]):
     state = serializers.ChoiceField(choices=["running", "overdue", "met", "unknown"])
     dueAt = serializers.DateTimeField(allow_null=True)
     respondedAt = serializers.DateTimeField(allow_null=True)
+    workMinutesLeft = serializers.IntegerField(
+        allow_null=True,
+        help_text="Рабочих минут до срока; после срока — отрицательное (#265)",
+    )
+    workMinutesTotal = serializers.IntegerField(
+        allow_null=True, help_text="Рабочих минут от создания до срока"
+    )
+    workMinutesSpent = serializers.IntegerField(
+        allow_null=True, help_text="За сколько рабочих минут дан первый ответ"
+    )
 
 
-def first_response(ticket: Ticket, now: datetime) -> dict[str, Any]:
+def timer_context(now: datetime) -> dict[str, Any]:
+    """Контекст сериализаторов с нормативом: график и календарь читаются раз на запрос."""
+    return {"now": now, "schedule": current_schedule(), "calendar": StoredCalendar()}
+
+
+def first_response(ticket: Ticket, context: Mapping[str, Any]) -> dict[str, Any]:
+    now: datetime = context["now"]
     due, responded = ticket.first_response_due_at, ticket.first_responded_at
     if responded is not None:
         state = "met"
@@ -74,7 +94,17 @@ def first_response(ticket: Ticket, now: datetime) -> dict[str, Any]:
         state = "unknown"
     else:
         state = "overdue" if due <= now else "running"
-    return {"state": state, "dueAt": due, "respondedAt": responded}
+    progress = norm_progress(
+        ticket.created_at, due, responded, now, context["schedule"], context["calendar"]
+    )
+    return {
+        "state": state,
+        "dueAt": due,
+        "respondedAt": responded,
+        "workMinutesLeft": progress.left,
+        "workMinutesTotal": progress.total,
+        "workMinutesSpent": progress.spent,
+    }
 
 
 class SectionRefSerializer(serializers.Serializer[Any]):
@@ -116,7 +146,7 @@ class QueueItemSerializer(serializers.Serializer[Ticket]):
 
     @extend_schema_field(FirstResponseSerializer)
     def get_firstResponse(self, ticket: Ticket) -> dict[str, Any]:
-        return first_response(ticket, self.context["now"])
+        return first_response(ticket, self.context)
 
 
 class MessageSerializer(serializers.Serializer[TicketMessage]):
@@ -274,7 +304,9 @@ def _detail(ticket_id: UUID) -> Ticket:
 
 
 def _respond(ticket_id: UUID) -> Response:
-    return Response(TicketSerializer(_detail(ticket_id), context={"now": timezone.now()}).data)
+    return Response(
+        TicketSerializer(_detail(ticket_id), context=timer_context(timezone.now())).data
+    )
 
 
 class QueueCountsSerializer(serializers.Serializer[Any]):
@@ -374,7 +406,7 @@ class TicketQueueView(APIView):
                     "limit": paginator.limit, "offset": paginator.offset,
                 },
             )  # fmt: skip
-        data = QueueItemSerializer(page, many=True, context={"now": now}).data  # type: ignore[arg-type]
+        data = QueueItemSerializer(page, many=True, context=timer_context(now)).data  # type: ignore[arg-type]
         response = paginator.get_paginated_response(data)
         response.data["counts"] = counts
         return response

@@ -10,6 +10,7 @@ import {
 } from '../../app/api/consoleApi';
 import { StatusChip } from '../../shared/ui/StatusChip';
 import { NormTimer } from '../../entities/ticket/NormTimer';
+import { StaleNote, useStale } from '../../entities/ticket/StaleNote';
 import {
   QUEUE_CREATED,
   QUEUE_MAX_LIMIT,
@@ -82,15 +83,15 @@ export function TicketsPage() {
     isLoading,
     isFetching,
     isError,
-  } = useGetTicketQueueQuery({
-    status,
-    view,
-    company,
-    assignee,
-    section,
-    created,
-    limit,
-  });
+    fulfilledTimeStamp,
+    refetch,
+  } = useGetTicketQueueQuery(
+    { status, view, company, assignee, section, created, limit },
+    // Остаток норматива считается на момент ответа сервера (#265): при каждом заходе
+    // на страницу берём свежий список, а не кеш. Опроса нет — каждый GET пишется в журнал.
+    { refetchOnMountOrArgChange: true },
+  );
+  const stale = useStale(fulfilledTimeStamp);
   const data = page?.results;
   const more = page === undefined ? 0 : page.count - page.results.length;
 
@@ -206,6 +207,9 @@ export function TicketsPage() {
       {isLoading && <p role="status">Загрузка…</p>}
       {isError && <p role="alert">Не удалось загрузить обращения.</p>}
       {data && data.length === 0 && <p>Обращений нет.</p>}
+      {data && data.length > 0 && stale && fulfilledTimeStamp !== undefined && (
+        <StaleNote at={fulfilledTimeStamp} onRefresh={() => void refetch()} />
+      )}
       {data && data.length > 0 && (
         <table className={styles.table} aria-busy={isFetching}>
           <thead>
@@ -245,7 +249,7 @@ export function TicketsPage() {
                   />
                 </td>
                 <td>
-                  <NormTimer firstResponse={ticket.firstResponse} />
+                  <NormTimer firstResponse={ticket.firstResponse} asOf={fulfilledTimeStamp} />
                 </td>
               </tr>
             ))}

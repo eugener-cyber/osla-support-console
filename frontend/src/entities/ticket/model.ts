@@ -71,11 +71,27 @@ export const FIRST_RESPONSE_NORM: Record<TicketType, string> = {
  * Норматив первого ответа: срок считает сервер по графику службы и производственному календарю.
  * unknown — в календаре нет нужных дат, срок не рассчитан (ADR-0009).
  */
+/**
+ * Норматив первого ответа. Рабочие минуты (#265) считает сервер по графику и календарю:
+ * null — календарь не знает нужных дат, тогда показывается только срок.
+ */
 export type FirstResponse =
   | { state: 'unknown'; dueAt: null }
-  | { state: 'running'; dueAt: string }
-  | { state: 'overdue'; dueAt: string }
-  | { state: 'met'; dueAt: string | null; respondedAt: string };
+  | {
+      state: 'running' | 'overdue';
+      dueAt: string;
+      /** Рабочих минут до срока; после срока — отрицательное или 0 (ночь не тикает). */
+      workMinutesLeft: number | null;
+      /** Рабочих минут от создания до срока. */
+      workMinutesTotal: number | null;
+    }
+  | {
+      state: 'met';
+      dueAt: string | null;
+      respondedAt: string;
+      /** За сколько рабочих минут дан первый ответ. */
+      workMinutesSpent: number | null;
+    };
 
 export interface TicketMessage {
   id: string;

@@ -40,9 +40,9 @@ describe('очередь обращений', () => {
     renderAt('/tickets');
     const row = (await screen.findByRole('link', { name: /№ 1039/ })).closest('tr') as HTMLElement;
     expect(within(row).getByText('Консультация')).toBeInTheDocument();
-    expect(within(row).getByText(/Просрочено: срок был 15\.12/)).toBeInTheDocument();
+    expect(within(row).getByTitle(/Срок был 15\.12/)).toHaveTextContent(/Просрочено на 40м/);
     const night = screen.getByRole('link', { name: /№ 1045/ }).closest('tr') as HTMLElement;
-    expect(within(night).getByText(/Ответить до 16\.12/)).toBeInTheDocument();
+    expect(within(night).getByTitle(/Ответить до 16\.12/)).toHaveTextContent(/осталось/);
   });
 
   it('фильтр по статусу — параметр запроса к серверу', async () => {

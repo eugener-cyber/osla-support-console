@@ -30,3 +30,11 @@ export function fromMoscowInput(value: string): Date {
   const withSeconds = value.length === 16 ? `${value}:00` : value;
   return new Date(`${withSeconds}+03:00`);
 }
+
+/** Длительность в минутах: «1ч 23м», «15м», «0м»; больше суток — тоже часами («18ч 5м»). */
+export function workDuration(minutes: number): string {
+  const value = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(value / 60);
+  const rest = value % 60;
+  return hours === 0 ? `${String(rest)}м` : `${String(hours)}ч ${String(rest)}м`;
+}

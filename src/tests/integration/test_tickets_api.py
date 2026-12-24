@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -14,6 +14,8 @@ from rest_framework.test import APIClient
 from support.models import (
     AuditAction,
     AuditEntry,
+    CalendarDayCopy,
+    CalendarYear,
     ClientCompany,
     ClientUser,
     CompanyAssignment,
@@ -317,3 +319,52 @@ def test_reply_to_closed_ticket_is_refused(
 
     assert response.status_code == 400 and "через контакт" in response.json()["detail"]
     assert not audit(AuditAction.TICKET_REPLIED)
+
+
+# --- остаток норматива (#265) -------------------------------------------------------------
+
+
+def _all_working_calendar(*years: int) -> None:
+    for year in years:
+        CalendarYear.objects.create(year=year, calendar_id=uuid4(), version=1)
+        start = date(year, 1, 1)
+        CalendarDayCopy.objects.bulk_create(
+            CalendarDayCopy(day=start + timedelta(days=i), is_working=True)
+            for i in range((date(year + 1, 1, 1) - start).days)
+        )
+
+
+def test_queue_and_card_give_work_minutes(
+    operator: StaffMember, own: ClientCompany, make_ticket: Callable[..., Ticket]
+) -> None:
+    now = timezone.now()
+    _all_working_calendar(now.year - 1, now.year, now.year + 1)
+    ticket = make_ticket(own, first_response_due_at=now + timedelta(days=3))
+    client = client_for(operator)
+
+    (item,) = queue(client)
+    card = client.get(url(ticket)).json()
+
+    for fr in (item["firstResponse"], card["firstResponse"]):
+        assert fr["state"] == "running"
+        assert fr["workMinutesLeft"] > 0 and fr["workMinutesTotal"] >= fr["workMinutesLeft"]
+        assert fr["workMinutesSpent"] is None
+    assert len(audit(AuditAction.TICKET_QUEUE_VIEWED)) == 1
+
+
+def test_work_minutes_null_without_calendar(
+    operator: StaffMember, own: ClientCompany, make_ticket: Callable[..., Ticket]
+) -> None:
+    make_ticket(own, first_response_due_at=timezone.now() + timedelta(hours=3))
+
+    (item,) = queue(client_for(operator))
+
+    fr = item["firstResponse"]
+    assert (fr["state"], fr["workMinutesLeft"], fr["workMinutesTotal"]) == ("running", None, None)
+
+
+def test_schema_describes_work_minutes(operator: StaffMember) -> None:
+    schema = client_for(operator).get("/api/v1/schema/?format=json").json()
+    props = schema["components"]["schemas"]["FirstResponse"]["properties"]
+    assert {"workMinutesLeft", "workMinutesTotal", "workMinutesSpent"} <= props.keys()
+    assert all(props[k].get("nullable") for k in ("workMinutesLeft", "workMinutesTotal"))

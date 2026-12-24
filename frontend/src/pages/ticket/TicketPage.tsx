@@ -117,7 +117,12 @@ function AuthorFeed({ companyId, userId }: { companyId: string; userId: string }
 
 export function TicketPage() {
   const { ticketId = '' } = useParams();
-  const { currentData: ticket, error, isFetching } = useGetTicketQuery(ticketId);
+  const {
+    currentData: ticket,
+    error,
+    isFetching,
+    fulfilledTimeStamp,
+  } = useGetTicketQuery(ticketId, { refetchOnMountOrArgChange: true });
   // Черновик ответа — своего обращения: при переходе к другому обращению поле пустое.
   const [draft, setDraft] = useState({ ticketId, text: '' });
   const reply = draft.ticketId === ticketId ? draft.text : '';
@@ -145,7 +150,8 @@ export function TicketPage() {
       {/* Живая область: после сохранения экранный диктор зачитает новый тип и статус. */}
       <p aria-live="polite">
         {TICKET_TYPE_LABELS[ticket.type]} · {TICKET_STATUS_LABELS[ticket.status]} · норматив{' '}
-        {FIRST_RESPONSE_NORM[ticket.type]}: <NormTimer firstResponse={ticket.firstResponse} />
+        {FIRST_RESPONSE_NORM[ticket.type]}:{' '}
+        <NormTimer firstResponse={ticket.firstResponse} asOf={fulfilledTimeStamp} />
       </p>
       <p className={styles.sub}>
         Оценка пользователя: {ticket.rating === null ? 'ещё нет' : `${String(ticket.rating)} из 5`}
