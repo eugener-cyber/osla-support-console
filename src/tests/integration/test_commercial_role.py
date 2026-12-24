@@ -145,6 +145,7 @@ def test_specialist_changes_ticket_type(specialist: StaffMember, own: Ticket) ->
     changed = api(specialist).patch(f"{URL}{own.id}/", {"type": "consultation"}, format="json")
 
     assert changed.status_code == 200 and changed.json()["type"] == "consultation"
+    assert changed.json()["assigneeId"] == str(specialist.pk)  # исполнитель прежний до П4
 
 
 def company_urls(ticket: Ticket) -> list[tuple[str, str]]:
