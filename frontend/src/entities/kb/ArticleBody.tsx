@@ -4,14 +4,26 @@ import styles from './ArticleBody.module.scss';
 
 /**
  * Тело статьи из узкого Markdown (ADR-0017): `#`/`##`, цитата `>`, `**жирный**`, списки `-` и
- * `1.`, абзацы, перенос строки двумя пробелами, снимок `![подпись](img/<имя>)` отдельной строкой
- * (#263). Только элементы React из строк: без HTML, без стилей из текста; адрес снимка строится
+ * `1.` с одним уровнем вложенности (#281), экранирование `\*`, абзацы, перенос строки двумя
+ * пробелами, снимок `![подпись](img/<имя>)` отдельной строкой (#263). Только элементы React из строк: без HTML, без стилей из текста; адрес снимка строится
  * из имени, совпавшего с шаблоном, а не берётся из текста. Неизвестное показывается как текст.
  */
+/** Вложенный список пункта (#281): один уровень, тип — по маркеру первой строки. */
+export interface SubList {
+  kind: 'ul' | 'ol';
+  items: string[];
+  start: number;
+}
+
+export interface ListItem {
+  text: string;
+  children?: SubList;
+}
+
 type Block =
   | { kind: 'h1' | 'h2' | 'p' | 'quote'; lines: string[] }
-  | { kind: 'ul'; items: string[] }
-  | { kind: 'ol'; items: string[]; start: number }
+  | { kind: 'ul'; items: ListItem[] }
+  | { kind: 'ol'; items: ListItem[]; start: number }
   | { kind: 'image'; name: string; caption: string };
 
 type ImageBlock = Extract<Block, { kind: 'image' }>;
@@ -24,6 +36,8 @@ export type Item =
 
 const ORDERED = /^\d+\.\s+/;
 const ORDERED_START = /^(\d{1,4})\.\s/;
+/** Пункт вложенного списка: отступ от 2 пробелов (табуляция — не отступ) и маркер `- ` или `N. `. */
+const NESTED = /^ {2,}(?:(- )|(\d+)\.\s+)(.*)$/;
 /** Тот же шаблон, что `support/kb_images.py:IMAGE_LINE`; сверяется со всей строкой. Флаг `u`:
  * длина подписи — в символах, как на сервере, а не в единицах UTF-16. */
 export const IMAGE_LINE =
@@ -68,21 +82,39 @@ export function parseBlocks(text: string): Block[] {
       blocks.push({ kind: 'image', name: image[2] ?? '', caption: image[1] ?? '' });
       continue;
     }
+    const last = blocks.at(-1);
+    const nested = NESTED.exec(raw);
+    const parent = last?.kind === 'ul' || last?.kind === 'ol' ? last.items.at(-1) : undefined;
+    if (nested && parent) {
+      // Вложенный пункт — только под пунктом списка; без него строка остаётся абзацем.
+      const text = nested[3] ?? '';
+      if (parent.children) {
+        parent.children.items.push(text);
+      } else {
+        parent.children = nested[1]
+          ? { kind: 'ul', items: [text], start: 1 }
+          : { kind: 'ol', items: [text], start: Number(nested[2] ?? 1) };
+      }
+      continue;
+    }
     const kind = blockOf(raw);
     const value = content(kind, raw);
-    const last = blocks.at(-1);
     if (kind === 'ul') {
       if (last?.kind === 'ul') {
-        last.items.push(value);
+        last.items.push({ text: value });
       } else {
-        blocks.push({ kind, items: [value] });
+        blocks.push({ kind, items: [{ text: value }] });
       }
     } else if (kind === 'ol') {
       if (last?.kind === 'ol') {
-        last.items.push(value);
+        last.items.push({ text: value });
       } else {
         // Список после снимка продолжает счёт шагов: номер — из его первого пункта.
-        blocks.push({ kind, items: [value], start: Number(ORDERED_START.exec(raw)?.[1] ?? 1) });
+        blocks.push({
+          kind,
+          items: [{ text: value }],
+          start: Number(ORDERED_START.exec(raw)?.[1] ?? 1),
+        });
       }
     } else if ((kind === 'p' || kind === 'quote') && last?.kind === kind && last.lines.length > 0) {
       last.lines.push(value);
@@ -122,16 +154,27 @@ export function groupBlocks(blocks: Block[]): Item[] {
   return items;
 }
 
-/** `**жирный**`; незакрытые звёздочки остаются текстом. */
+/** Место экранированной звёздочки на время разбора `**`: символ из области частного пользования. */
+const ESCAPED_STAR = '\uE000';
+
+/**
+ * `**жирный**`; незакрытые звёздочки остаются текстом. `\*` — буквальная звёздочка (#281): она не
+ * открывает и не закрывает жирный. Другие обратные косые остаются как есть.
+ */
 export function inline(text: string): ReactNode[] {
-  const parts = text.split('**');
+  const unescape = (part: string) => part.replaceAll(ESCAPED_STAR, '*');
+  const parts = text.replaceAll('\\*', ESCAPED_STAR).split('**');
   if (parts.length % 2 === 0) {
     // Нечётное число «**»: последнюю пару закрыть нечем — хвост остаётся как есть.
     const tail = parts.splice(-2).join('**');
     parts.push(tail);
   }
   return parts.map((part, index) =>
-    index % 2 === 1 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>,
+    index % 2 === 1 ? (
+      <strong key={index}>{unescape(part)}</strong>
+    ) : (
+      <Fragment key={index}>{unescape(part)}</Fragment>
+    ),
   );
 }
 
@@ -170,6 +213,24 @@ function ArticleImage({ name, caption }: { name: string; caption: string }) {
   );
 }
 
+function subList(list: SubList): ReactNode {
+  const items = list.items.map((item, at) => <li key={at}>{inline(item)}</li>);
+  return list.kind === 'ul' ? (
+    <ul>{items}</ul>
+  ) : (
+    <ol start={list.start === 1 ? undefined : list.start}>{items}</ol>
+  );
+}
+
+function listItem(item: ListItem, at: number): ReactNode {
+  return (
+    <li key={at}>
+      {inline(item.text)}
+      {item.children && subList(item.children)}
+    </li>
+  );
+}
+
 function renderBlock(block: Block, index: number): ReactNode {
   switch (block.kind) {
     case 'h1':
@@ -187,19 +248,11 @@ function renderBlock(block: Block, index: number): ReactNode {
         />
       );
     case 'ul':
-      return (
-        <ul key={index}>
-          {block.items.map((item, at) => (
-            <li key={at}>{inline(item)}</li>
-          ))}
-        </ul>
-      );
+      return <ul key={index}>{block.items.map(listItem)}</ul>;
     case 'ol':
       return (
         <ol key={index} start={block.start === 1 ? undefined : block.start}>
-          {block.items.map((item, at) => (
-            <li key={at}>{inline(item)}</li>
-          ))}
+          {block.items.map(listItem)}
         </ol>
       );
     default:

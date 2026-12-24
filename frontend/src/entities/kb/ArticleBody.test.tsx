@@ -236,3 +236,76 @@ describe('снимок справа от шага (#268)', () => {
     expect(steps(body)).toHaveLength(0);
   });
 });
+
+describe('вложенные списки и экранирование (#281)', () => {
+  const liText = (li: Element) => li.firstChild?.textContent;
+
+  it('- под 2. и затем 3. — один внешний ol, во втором пункте вложенный ul', () => {
+    const body = renderBody(
+      ['1. Первый', '2. Вкладка:', '   - поле а', '   - поле б', '3. Третий'].join('\n'),
+    );
+    const outer = body.querySelectorAll(':scope > div > ol');
+    expect(outer).toHaveLength(1);
+    const items = outer[0]?.querySelectorAll(':scope > li') ?? [];
+    expect([...items].map(liText)).toEqual(['Первый', 'Вкладка:', 'Третий']);
+    expect(outer[0]?.getAttribute('start')).toBeNull();
+    const nested = items[1]?.querySelector(':scope > ul');
+    expect([...(nested?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
+      'поле а',
+      'поле б',
+    ]);
+    expect(body.textContent).not.toMatch(/- поле/);
+  });
+
+  it('1. под - ; смешанные маркеры и отступ 4 — пункты того же вложенного списка', () => {
+    const [block] = parseBlocks(
+      ['- Шахматка:', '  1. Разметить', '    2. Задать', '  - Сохранить'].join('\n'),
+    );
+    expect(block).toEqual({
+      kind: 'ul',
+      items: [
+        {
+          text: 'Шахматка:',
+          children: { kind: 'ol', items: ['Разметить', 'Задать', 'Сохранить'], start: 1 },
+        },
+      ],
+    });
+  });
+
+  it('отступ без пункта сверху, табуляция и снимок с отступом — как раньше', () => {
+    expect(parseBlocks('Абзац\n  - не вложенный').map((b) => b.kind)).toEqual(['p']);
+    expect(parseBlocks('- пункт\n\t- табуляция')).toEqual([
+      { kind: 'ul', items: [{ text: 'пункт' }] },
+      { kind: 'p', lines: ['\t- табуляция'] },
+    ]);
+    expect(parseBlocks('- пункт\n  ![](img/a.png)').map((b) => b.kind)).toEqual(['ul', 'p']);
+  });
+
+  it('снимок после списка с вложенным — справа от этого списка', () => {
+    const items = groupBlocks(parseBlocks(['1. Шаг:', '   - деталь', '![](img/a.png)'].join('\n')));
+    expect(items.map((item) => item.kind)).toEqual(['step']);
+  });
+
+  it('\\* — буквальная звёздочка, не открывает жирный; другие косые — как есть', () => {
+    renderBody(
+      [
+        '- **Наименование**\\* и описание',
+        '',
+        '\\*\\*не жирный\\*\\*',
+        '',
+        'путь \\\\сервер и \\_',
+      ].join('\n'),
+    );
+    expect(screen.getByText('Наименование').tagName).toBe('STRONG');
+    expect(screen.getByText(/^\* и описание$/)).toBeInTheDocument();
+    expect(screen.getByText('**не жирный**').tagName).toBe('P');
+    expect(screen.getByText('путь \\\\сервер и \\_')).toBeInTheDocument();
+  });
+
+  it('во вложенных пунктах HTML и ссылки остаются текстом', () => {
+    const body = renderBody(['- пункт', '  - <b>жир</b> [ссылка](https://example.com)'].join('\n'));
+    expect(body.querySelector('b')).toBeNull();
+    expect(body.querySelector('a')).toBeNull();
+    expect(screen.getByText('<b>жир</b> [ссылка](https://example.com)').tagName).toBe('LI');
+  });
+});
