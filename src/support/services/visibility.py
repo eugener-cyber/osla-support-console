@@ -23,7 +23,7 @@ from enum import StrEnum
 from typing import Final, final
 from uuid import UUID
 
-from support.services.tickets import FINAL_STATUSES
+from support.services.tickets import FINAL_STATUSES, TicketStatus
 
 
 class StaffRole(StrEnum):
@@ -99,7 +99,7 @@ class OpenTicket:
     company_id: UUID
     assignee_id: UUID
     number: int
-    status: str
+    status: TicketStatus
 
 
 @dataclass(frozen=True, slots=True)

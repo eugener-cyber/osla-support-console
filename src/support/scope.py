@@ -14,7 +14,7 @@ from django.http import Http404
 
 from support.models import CompanyAssignment, Escalation, StaffMember, Substitution, Ticket
 from support.services.audit_chain import JsonValue
-from support.services.tickets import FINAL_STATUSES
+from support.services.tickets import FINAL_STATUSES, TicketStatus
 from support.services.visibility import (
     ALL_COMPANIES,
     NOTHING,
@@ -68,7 +68,7 @@ def access_for(staff: object, now: datetime) -> Access:
     ]
     open_tickets = (
         [
-            OpenTicket(company_id, staff.id, number, status)
+            OpenTicket(company_id, staff.id, number, TicketStatus(status))
             for company_id, number, status in Ticket.objects.filter(assignee=staff)
             .exclude(status__in=FINAL_STATUSES)
             .values_list("company_id", "number", "status")

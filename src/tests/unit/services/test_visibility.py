@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from support.services.tickets import TicketStatus
 from support.services.visibility import (
     ALL_COMPANIES,
     NOTHING,
@@ -270,7 +271,10 @@ def test_operator_escalations_give_nothing() -> None:
 
 
 def ticket(
-    company: UUID, assignee: Staff, number: int = 1, status: str = "in_progress"
+    company: UUID,
+    assignee: Staff,
+    number: int = 1,
+    status: TicketStatus = TicketStatus.IN_PROGRESS,
 ) -> OpenTicket:
     return OpenTicket(company, assignee.id, number, status)
 
@@ -284,8 +288,8 @@ def test_engineer_sees_company_of_open_ticket_and_basis() -> None:
     assert access.by_tickets == {A: (3, 7)}
 
 
-@pytest.mark.parametrize("status", ["resolved", "closed"])
-def test_final_ticket_gives_nothing(status: str) -> None:
+@pytest.mark.parametrize("status", [TicketStatus.RESOLVED, TicketStatus.CLOSED])
+def test_final_ticket_gives_nothing(status: TicketStatus) -> None:
     me = staff(StaffRole.ENGINEER)
 
     access = visible_access(me, NOW, open_tickets=[ticket(A, me, status=status)])
