@@ -222,12 +222,15 @@ main table {
 
   // Полоса слева — у «горящих» строк. Её контраст с фоном ~2,8:1, смысл дублирует текст
   // в ячейке норматива («Просрочено…»), полоса — только дополнительный признак без цвета.
-  tbody tr[data-norm='danger'] td:first-child {
+  // Ячейка флажка группового выбора (#267) помечена data-select: полоса — у следующей ячейки.
+  tbody tr[data-norm='danger'] td:first-child:not([data-select]),
+  tbody tr[data-norm='danger'] td[data-select] + td {
     box-shadow: inset 4px 0 0 var(--osla-semantic-status-danger);
   }
 
   @media (forced-colors: active) {
-    tbody tr[data-norm='danger'] td:first-child {
+    tbody tr[data-norm='danger'] td:first-child:not([data-select]),
+    tbody tr[data-norm='danger'] td[data-select] + td {
       border-left: 4px solid CanvasText;
     }
   }
