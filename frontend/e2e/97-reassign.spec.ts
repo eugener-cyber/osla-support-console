@@ -36,7 +36,9 @@ test('руководитель передаёт обращение инжене�
 
   await page.goto('/tickets');
   await page.getByLabel(`Выбрать № ${String(created.number)}`, { exact: true }).check();
-  await page.getByLabel('Действие').selectOption({ label: 'Назначить исполнителя' });
+  await page
+    .getByRole('combobox', { name: 'Действие' })
+    .selectOption({ label: 'Назначить исполнителя' });
   await page
     .getByLabel('Новый исполнитель')
     .selectOption({ label: `${STAFF.olga} (аккаунт-менеджер)` });
