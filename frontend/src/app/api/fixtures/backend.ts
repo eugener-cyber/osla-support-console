@@ -508,10 +508,6 @@ export function replyTicket(id: string, text: string, at: Date = new Date()): Ti
   return present(ticket);
 }
 
-/**
- * Смена статуса и типа. Перевод в «Решено» или «Закрыто» — только с причиной из списка.
- * Срок норматива при смене типа настоящий сервер пересчитает по business_time; имитация его не меняет.
- */
 /** Кому очередь отдаёт обращение: упрощение — первый сотрудник роли, без нагрузки. */
 function candidateOf(ticket: Ticket, queue: TicketQueue): Person {
   if (queue === 'technical') {
@@ -558,6 +554,10 @@ export function getTicketTransfer(id: string, type: TicketType): TicketTransfer 
   };
 }
 
+/**
+ * Смена статуса и типа. Перевод в «Решено» или «Закрыто» — только с причиной из списка.
+ * Срок норматива при смене типа настоящий сервер пересчитает по business_time; имитация его не меняет.
+ */
 export function updateTicket(update: TicketUpdate): Ticket | null {
   const ticket = findTicket(update.id);
   if (!ticket) {
@@ -566,6 +566,12 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
   // Переходы и отказы — по той же таблице и с теми же текстами, что на сервере (#236).
   if (update.status !== undefined && !OPERATOR_TARGETS[ticket.status].includes(update.status)) {
     throw new ValidationError('Нельзя перевести обращение в этот статус');
+  }
+  if (
+    update.type === undefined &&
+    (update.transferNote !== undefined || update.transferQueue !== undefined)
+  ) {
+    throw new ValidationError('Передача указывается вместе с типом');
   }
   const queue = update.type === undefined ? ticket.queue : queueAfter(ticket, update.type);
   const moves = queue !== ticket.queue;
@@ -598,8 +604,9 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
   }
   const at = new Date().toISOString();
   for (const [kind, before, after] of [
-    ['status', ticket.status, update.status ?? ticket.status],
+    // Порядок — как на сервере: сначала тип.
     ['type', ticket.type, update.type ?? ticket.type],
+    ['status', ticket.status, update.status ?? ticket.status],
   ] as const) {
     if (before !== after) {
       const remark = kind === 'status' ? note : moves ? '' : reason;
