@@ -454,6 +454,17 @@ function reassignRefusal(ticket: Ticket, person: TicketAssignee): string | null 
     : null;
 }
 
+/** Сотрудник, которому можно передавать обращения, или отказ на весь запрос. */
+function assignablePerson(id: string): TicketAssignee {
+  const person = getTicketAssignees()?.find((row) => row.id === id);
+  if (!person || person.role === 'lead') {
+    throw new ValidationError(
+      'Нужен действующий аккаунт-менеджер, инженер или коммерческий специалист',
+    );
+  }
+  return person;
+}
+
 /** Сменить исполнителя (#285, П5); null — обращение не видно (404). */
 export function reassignTicket(change: TicketReassign): Ticket | null {
   if (operatorLevel() !== 'lead') {
@@ -463,12 +474,7 @@ export function reassignTicket(change: TicketReassign): Ticket | null {
   if (!ticket) {
     return null;
   }
-  const person = getTicketAssignees()?.find((row) => row.id === change.assignee);
-  if (!person || person.role === 'lead') {
-    throw new ValidationError(
-      'Нужен действующий аккаунт-менеджер, инженер или коммерческий специалист',
-    );
-  }
+  const person = assignablePerson(change.assignee);
   const refusal = reassignRefusal(ticket, person);
   if (refusal !== null) {
     throw new ValidationError(refusal);
@@ -709,6 +715,9 @@ export function bulkTickets(request: BulkRequest): BulkResult {
   }
   if (request.action === 'merge') {
     return mergeTickets(request.main, request.ids);
+  }
+  if (request.action === 'assignee') {
+    assignablePerson(request.assignee);
   }
   const result: BulkResult = { operation: crypto.randomUUID(), done: [], failed: [] };
   for (const id of request.ids) {

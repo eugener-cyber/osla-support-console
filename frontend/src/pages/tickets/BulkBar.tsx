@@ -92,7 +92,11 @@ export function BulkBar({
     { open: true },
     { skip: action !== 'problem' },
   );
-  const { data: staff } = useGetTicketAssigneesQuery(undefined, {
+  const {
+    data: staff,
+    isError: staffFailed,
+    refetch: reloadStaff,
+  } = useGetTicketAssigneesQuery(undefined, {
     skip: action !== 'assignee',
     refetchOnMountOrArgChange: true,
   });
@@ -120,6 +124,10 @@ export function BulkBar({
           : action === 'assignee'
             ? chosenPerson !== undefined
             : main !== undefined && ids.length >= 2;
+  if (confirming && !ready) {
+    // Выбранное пропало из свежего списка: спрашивать уже не о чем.
+    setConfirming(false);
+  }
 
   function request(): BulkRequest {
     if (action === 'incident') {
@@ -328,6 +336,14 @@ export function BulkBar({
                   ))}
                 </select>
               </label>
+              {staffFailed && (
+                <>
+                  <span role="alert">Не удалось загрузить список сотрудников.</span>
+                  <button type="button" onClick={() => void reloadStaff()}>
+                    Загрузить ещё раз
+                  </button>
+                </>
+              )}
               <label>
                 Заметка исполнителю, необязательно{' '}
                 <input

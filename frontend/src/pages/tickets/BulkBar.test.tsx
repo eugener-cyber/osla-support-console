@@ -1,10 +1,12 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
-import { reassignTicket } from '../../app/api/fixtures/backend';
+import { consoleApi } from '../../app/api/consoleApi';
+import * as backend from '../../app/api/fixtures/backend';
+import { ValidationError } from '../../app/api/fixtures/errors';
 import { createIncident } from '../../app/api/fixtures/incidents';
 import { type OperatorLevel, setOperatorLevel } from '../../app/api/fixtures/session';
 import { resetTickets, TICKETS } from '../../app/api/fixtures/tickets';
@@ -16,8 +18,9 @@ import { BulkBar } from './BulkBar';
 function renderQueue(level: OperatorLevel = 'L2') {
   setOperatorLevel(level);
   const router = createMemoryRouter(routes, { initialEntries: ['/tickets'] });
-  render(<App store={createStore()} router={router} />);
-  return router;
+  const store = createStore();
+  render(<App store={store} router={router} />);
+  return { router, store };
 }
 
 function box(number: number): HTMLInputElement {
@@ -40,6 +43,7 @@ function addTickets(count: number) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   resetTickets();
   setOperatorLevel('L2');
 });
@@ -411,12 +415,82 @@ describe('исполнитель группе (#285, П5)', () => {
     expect(screen.queryByRole('option', { name: 'Назначить исполнителя' })).toBeNull();
   });
 
+  /** Выбрать одно обращение и действие «Назначить исполнителя». */
+  async function begin() {
+    const user = userEvent.setup();
+    const { store } = renderQueue('lead');
+    await screen.findByRole('table');
+    await user.click(box(1045));
+    const bar = screen.getByRole('region', { name: 'Групповое действие' });
+    await user.selectOptions(within(bar).getByLabelText('Действие'), 'Назначить исполнителя');
+    return { user, bar, store };
+  }
+
+  async function ask({ user, bar }: Awaited<ReturnType<typeof begin>>) {
+    await within(bar).findByRole('option', { name: 'Инженер Пётр (инженер)' });
+    await user.selectOptions(
+      within(bar).getByLabelText('Новый исполнитель'),
+      'Инженер Пётр (инженер)',
+    );
+    await user.click(within(bar).getByRole('button', { name: /^Применить/ }));
+  }
+
+  it('список не загрузился: сообщение и повтор', async () => {
+    const failing = vi.spyOn(backend, 'getTicketAssignees').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    const { user, bar } = await begin();
+    expect(await within(bar).findByRole('alert')).toHaveTextContent('Не удалось загрузить список');
+    failing.mockRestore();
+    await user.click(within(bar).getByRole('button', { name: 'Загрузить ещё раз' }));
+    await within(bar).findByRole('option', { name: 'Инженер Пётр (инженер)' });
+    expect(within(bar).queryByRole('alert')).toBeNull();
+  });
+
+  it('сотрудник пропал из свежего списка: подтверждение закрывается', async () => {
+    const started = await begin();
+    await ask(started);
+    const { bar } = started;
+    expect(within(bar).getByRole('alertdialog')).toHaveTextContent('Инженер Пётр');
+    const rest = (backend.getTicketAssignees() ?? []).filter((row) => row.id !== 'st3');
+    vi.spyOn(backend, 'getTicketAssignees').mockReturnValue(rest);
+    // Второй потребитель того же списка — отбор очереди: его обновление приходит и сюда.
+    act(() => {
+      void started.store.dispatch(
+        consoleApi.endpoints.getTicketAssignees.initiate(undefined, { forceRefetch: true }),
+      );
+    });
+    await waitFor(() => {
+      expect(within(bar).queryByRole('alertdialog')).toBeNull();
+    });
+    expect(within(bar).getByRole('button', { name: /^Применить/ })).toBeDisabled();
+  });
+
+  it('негодный сотрудник — отказ на весь запрос, выбор остаётся', async () => {
+    const started = await begin();
+    await ask(started);
+    vi.spyOn(backend, 'bulkTickets').mockImplementation(() => {
+      throw new ValidationError('Нужен действующий сотрудник');
+    });
+    await started.user.click(screen.getByRole('button', { name: 'Да, применить' }));
+    expect(await screen.findByText('Нужен действующий сотрудник')).toBeInTheDocument();
+    expect(box(1045)).toBeChecked();
+    expect(screen.queryByText(/^Сделано/)).toBeNull();
+  });
+
+  it('имитация: негодный сотрудник — отказ, а не построчный итог', () => {
+    setOperatorLevel('lead');
+    expect(() =>
+      backend.bulkTickets({ action: 'assignee', ids: ['t4'], assignee: 'lead1', assigneeNote: '' }),
+    ).toThrow('Нужен действующий');
+  });
+
   it('руководитель передаёт группу; прежнему исполнителю — без изменений', async () => {
     const user = userEvent.setup();
     setOperatorLevel('lead');
     const [first, second] = TICKETS.filter((ticket) => [1045, 1039].includes(ticket.number));
     if (!first || !second) throw new Error('нет обращений');
-    reassignTicket({ id: first.id, assignee: 'st3', assigneeNote: '' });
+    backend.reassignTicket({ id: first.id, assignee: 'st3', assigneeNote: '' });
     renderQueue('lead');
     await screen.findByRole('table');
     await user.click(box(1045));
