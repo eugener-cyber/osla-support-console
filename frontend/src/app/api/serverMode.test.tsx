@@ -1189,7 +1189,7 @@ describe('консоль на настоящем API', () => {
     ]);
   });
 
-  it('макросы: пути и тела списка и архива (#331)', async () => {
+  it('макросы: пути и тела создания, правки и архива (#331)', async () => {
     const macro = {
       id: 'm-1',
       title: 'Вход',
@@ -1205,6 +1205,8 @@ describe('консоль на настоящем API', () => {
     serve({
       'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
       'GET /api/v1/macros/': { body: [macro] },
+      'POST /api/v1/macros/': { status: 201, body: macro },
+      'PUT /api/v1/macros/m-1/': { body: macro },
       'POST /api/v1/macros/m-1/archive/': { body: macro },
     });
     renderAt('/macros');
@@ -1212,14 +1214,34 @@ describe('консоль на настоящем API', () => {
       await userEvent.click(await screen.findByRole('button', { name }));
     };
     await press('ВходВход');
+    await press('Копировать');
+    await press('Сохранить');
+    await press('Изменить');
+    await press('Сохранить');
     await press('В архив');
     await waitFor(() => {
-      expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(1);
+      expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(3);
     });
-    expect(calls.find((call) => call.method === 'POST')).toMatchObject({
-      url: '/api/v1/macros/m-1/archive/',
-      body: { archived: true, version: 2 },
-    });
+    const fields = { title: 'Вход', category: 'Вход', text: 'Новый' };
+    expect(calls.filter((call) => call.method !== 'GET')).toEqual(
+      [
+        {
+          method: 'POST',
+          url: '/api/v1/macros/',
+          body: { ...fields, title: 'Вход (копия)', shared: false },
+        },
+        {
+          method: 'PUT',
+          url: '/api/v1/macros/m-1/',
+          body: { ...fields, shared: true, version: 2 },
+        },
+        {
+          method: 'POST',
+          url: '/api/v1/macros/m-1/archive/',
+          body: { archived: true, version: 2 },
+        },
+      ].map((call) => expect.objectContaining(call) as unknown),
+    );
   });
 
   it('закрепления и замещения руководителя: пути, тела и тексты отказов', async () => {

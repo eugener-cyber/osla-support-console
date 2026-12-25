@@ -8,7 +8,7 @@ import type {
   IncidentQuery,
 } from '../../entities/incident/model';
 import type { KbArticle, KbListItem, KbQuery } from '../../entities/kb/model';
-import type { Macro } from '../../entities/macro/model';
+import type { Macro, MacroEdit, MacroFields } from '../../entities/macro/model';
 import type {
   NotifyResult,
   Problem,
@@ -1021,6 +1021,21 @@ export const consoleApi = createApi({
       ),
       providesTags: ['Macros'],
     }),
+    createMacro: build.mutation<Macro, MacroFields>({
+      queryFn: endpoint(
+        (backend, fields) => backend.createMacro(fields),
+        (body) => ({ url: 'macros/', method: 'POST', body }),
+      ),
+      invalidatesTags: ['Macros'],
+    }),
+    // Отказ 409 тоже перечитывает список: форма показывает новый текст коллеги (#331).
+    editMacro: build.mutation<Macro, MacroEdit>({
+      queryFn: endpoint(
+        (backend, edit) => backend.editMacro(edit),
+        ({ id, ...body }) => ({ url: `macros/${id}/`, method: 'PUT', body }),
+      ),
+      invalidatesTags: ['Macros'],
+    }),
     archiveMacro: build.mutation<Macro, { id: string; archived: boolean; version: number }>({
       queryFn: endpoint(
         (backend, arg) => backend.archiveMacro(arg),
@@ -1247,5 +1262,7 @@ export const {
   useGetAuditViewQuery,
   useLazyCheckAuditChainQuery,
   useArchiveMacroMutation,
+  useCreateMacroMutation,
+  useEditMacroMutation,
   useGetMacrosQuery,
 } = consoleApi;

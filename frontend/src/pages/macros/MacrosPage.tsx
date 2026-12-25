@@ -1,12 +1,23 @@
 import { useState } from 'react';
 
 import { useArchiveMacroMutation, useGetMacrosQuery } from '../../app/api/consoleApi';
-import { categoriesOf, findMacros, type Macro } from '../../entities/macro/model';
+import { categoriesOf, findMacros, type Macro, type MacroFields } from '../../entities/macro/model';
 import { failure, SERVER_DOWN } from '../../shared/lib/failure';
 import { dateTime } from '../../shared/lib/format';
+import { MacroForm } from './MacroForm';
 import styles from './MacrosPage.module.scss';
 
-function MacroCard({ macro }: { macro: Macro }) {
+const EMPTY: MacroFields = { title: '', category: '', text: '', shared: true };
+
+function MacroCard({
+  macro,
+  onEdit,
+  onCopy,
+}: {
+  macro: Macro;
+  onEdit: () => void;
+  onCopy: () => void;
+}) {
   const [archive, { isLoading, error }] = useArchiveMacroMutation();
   return (
     <article className={styles.card} aria-label={macro.title}>
@@ -19,6 +30,14 @@ function MacroCard({ macro }: { macro: Macro }) {
       </p>
       <p className={styles.text}>{macro.text}</p>
       <div className={styles.actions}>
+        {macro.canEdit && !macro.archived && (
+          <button type="button" onClick={onEdit}>
+            Изменить
+          </button>
+        )}
+        <button type="button" onClick={onCopy}>
+          Копировать
+        </button>
         {macro.canEdit && (
           <button
             type="button"
@@ -36,20 +55,28 @@ function MacroCard({ macro }: { macro: Macro }) {
   );
 }
 
-/** Макросы — заготовленные ответы (#331, ADR-0026): поиск и архив. */
+type Mode = { kind: 'view' } | { kind: 'edit' } | { kind: 'new'; initial: MacroFields };
+
+/** Макросы — заготовленные ответы (#331, ADR-0026): поиск, правка, архив. */
 export function MacrosPage() {
   const { data, isError, error } = useGetMacrosQuery(undefined);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [archived, setArchived] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>({ kind: 'view' });
   const macros = data ?? [];
   const categories = categoriesOf(macros);
   const shown = findMacros(macros, query).filter(
     (macro) => macro.archived === archived && (category === '' || macro.category === category),
   );
-  // Из всего списка: убранный в архив можно сразу вернуть.
+  // Из всего списка: открытая форма не должна пропасть, если макрос убрали в архив.
   const selected = macros.find((macro) => macro.id === selectedId);
+
+  function view(id: string | null) {
+    setSelectedId(id);
+    setMode({ kind: 'view' });
+  }
 
   return (
     <section aria-label="Макросы">
@@ -61,40 +88,82 @@ export function MacrosPage() {
       {isError && (
         <p role="alert">{failure(error, `Не удалось загрузить макросы: ${SERVER_DOWN}`)}</p>
       )}
-      <div className={styles.filters}>
-        <input
-          type="search"
-          aria-label="Поиск макросов"
-          placeholder="Название или текст"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-          }}
-        />
-        <select
-          aria-label="Категория"
-          value={category}
-          onChange={(e) => {
-            setCategory(e.target.value);
-          }}
-        >
-          <option value="">Все категории</option>
-          {categories.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
-        <label>
+      {mode.kind === 'view' && (
+        <div className={styles.filters}>
           <input
-            type="checkbox"
-            checked={archived}
+            type="search"
+            aria-label="Поиск макросов"
+            placeholder="Название или текст"
+            value={query}
             onChange={(e) => {
-              setArchived(e.target.checked);
+              setQuery(e.target.value);
             }}
-          />{' '}
-          Архив
-        </label>
-      </div>
-      {data && (
+          />
+          <select
+            aria-label="Категория"
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+            }}
+          >
+            <option value="">Все категории</option>
+            {categories.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+          <label>
+            <input
+              type="checkbox"
+              checked={archived}
+              onChange={(e) => {
+                setArchived(e.target.checked);
+              }}
+            />{' '}
+            Архив
+          </label>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              setMode({ kind: 'new', initial: EMPTY });
+            }}
+          >
+            Новый макрос
+          </button>
+        </div>
+      )}
+      {mode.kind === 'new' && (
+        <div className={styles.card}>
+          <h2>Новый макрос</h2>
+          <MacroForm
+            initial={mode.initial}
+            categories={categories}
+            onSaved={(macro) => {
+              view(macro.id);
+            }}
+            onCancel={() => {
+              view(selectedId);
+            }}
+          />
+        </div>
+      )}
+      {mode.kind === 'edit' && selected && (
+        <div className={styles.card}>
+          <h2>Правка макроса</h2>
+          <MacroForm
+            macro={selected}
+            initial={selected}
+            categories={categories}
+            onSaved={(macro) => {
+              view(macro.id);
+            }}
+            onCancel={() => {
+              view(selected.id);
+            }}
+          />
+        </div>
+      )}
+      {mode.kind === 'view' && data && (
         <div className={styles.layout}>
           {shown.length === 0 ? (
             <p>{archived ? 'В архиве ничего не нашлось.' : 'Макросов не нашлось.'}</p>
@@ -106,7 +175,7 @@ export function MacrosPage() {
                     type="button"
                     aria-pressed={macro.id === selectedId}
                     onClick={() => {
-                      setSelectedId(macro.id);
+                      view(macro.id);
                     }}
                   >
                     <span className={styles.name}>{macro.title}</span>
@@ -118,7 +187,23 @@ export function MacrosPage() {
               ))}
             </ul>
           )}
-          {selected && <MacroCard key={selected.id} macro={selected} />}
+          {selected && (
+            <MacroCard
+              key={selected.id}
+              macro={selected}
+              onEdit={() => {
+                setMode({ kind: 'edit' });
+              }}
+              onCopy={() => {
+                const { title, category: from, text } = selected;
+                const copy = `${title} (копия)`.slice(0, 200);
+                setMode({
+                  kind: 'new',
+                  initial: { title: copy, category: from, text, shared: false },
+                });
+              }}
+            />
+          )}
         </div>
       )}
     </section>

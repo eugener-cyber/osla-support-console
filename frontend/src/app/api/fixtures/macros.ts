@@ -1,6 +1,6 @@
 // Макросы в имитации сервера: те же правила, что в support/macros.py (#331).
-import type { Macro, MacroAuthor, MacroFields } from '../../../entities/macro/model';
-import { ConflictError, ForbiddenError } from './errors';
+import type { Macro, MacroAuthor, MacroEdit, MacroFields } from '../../../entities/macro/model';
+import { ConflictError, ForbiddenError, ValidationError } from './errors';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
 type Stored = Omit<Macro, 'canEdit'>;
@@ -114,12 +114,39 @@ function save(macro: Stored): Macro {
   return view(macro);
 }
 
+function notArchived(macro: Stored): void {
+  if (macro.archived) {
+    throw new ValidationError('Макрос в архиве: сначала верните его');
+  }
+}
+
 export function getMacros(): Macro[] {
   onlyMacroStaff();
   return macros
     .filter((macro) => macro.shared || mine(macro))
     .map(view)
     .sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+}
+
+export function createMacro(fields: MacroFields): Macro {
+  onlyMacroStaff();
+  const macro = stored(`m${String(macros.length + 1)}`, ANNA, fields);
+  macros = [...macros, macro];
+  return view(macro);
+}
+
+export function editMacro({ id, version, ...fields }: MacroEdit): Macro | null {
+  onlyMacroStaff();
+  const macro = toChange(id, version);
+  if (macro === undefined) {
+    return null;
+  }
+  notArchived(macro);
+  if (macro.shared && !fields.shared) {
+    throw new ValidationError('Общий макрос нельзя сделать личным: он пропадёт у коллег');
+  }
+  const same = (Object.keys(fields) as (keyof MacroFields)[]).every((k) => fields[k] === macro[k]);
+  return same ? view(macro) : save(next(macro, fields));
 }
 
 export function archiveMacro(arg: {
