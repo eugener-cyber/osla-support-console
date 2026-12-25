@@ -11,9 +11,11 @@ import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from threading import Event
 from types import SimpleNamespace
 from typing import Any
+from uuid import UUID
 
 import pytest
 from django.db import connection, transaction
@@ -35,6 +37,7 @@ from support.models import (
     StaffMember,
     Ticket,
 )
+from support.services.deals import DealClosedError
 from support.services.tickets import TicketType
 from support.services.visibility import StaffRole
 from support.staff_admin import StaffChanges
@@ -46,6 +49,12 @@ from tests.integration.test_ticket_routing import client_of, new
 Gate = Callable[[], None]
 WAITING_FOR_ME = (
     "SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+)
+
+# Без pg_stat_activity: внутри транзакции Postgres отдаёт его первый снимок, без новых соединений.
+WAITING = (
+    "SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted AND pid IN (SELECT pid FROM "
+    "pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()))"
 )
 
 
@@ -72,7 +81,7 @@ def world(restore_truncate_guard: None, allow_test_flush: None) -> World:
 def race(first: Callable[[Gate], object], second: Callable[[], object]) -> None:
     """``first`` зовёт переданную ей функцию там, где должна подождать ``second``."""
     paused = Event()
-    results: list[Future[None]] = []
+    results: list[Future[Any]] = []
 
     def gate() -> None:
         paused.set()
@@ -85,20 +94,39 @@ def race(first: Callable[[Gate], object], second: Callable[[], object]) -> None:
                 time.sleep(0.01)
         raise AssertionError("Вторая операция не дошла до замка")
 
-    def run(operation: Callable[[], object]) -> None:
-        try:
-            operation()
-        finally:
-            connection.close()
-
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results.append(pool.submit(run, lambda: first(gate)))
+        results.append(pool.submit(alone, lambda: first(gate)))
         if not paused.wait(5):
             results[0].result(5)
             raise AssertionError("Первая операция не остановилась")
-        results.append(pool.submit(run, second))
+        results.append(pool.submit(alone, second))
         for result in results:
             result.result(15)
+
+
+def alone(operation: Callable[[], Any]) -> Any:
+    """Выполнить операцию в потоке и закрыть его соединение."""
+    try:
+        return operation()
+    finally:
+        connection.close()
+
+
+def stopped(*operations: Future[Any]) -> None:
+    """Дождаться, пока каждая операция закончит или встанет в очередь за замком."""
+    until = time.monotonic() + 5
+    with connection.cursor() as db:
+        while time.monotonic() < until:
+            db.execute(WAITING)
+            waiting = db.fetchone()[0]
+            if waiting + sum(operation.done() for operation in operations) >= len(operations):
+                return
+            time.sleep(0.01)
+    raise AssertionError("Операции не дошли до замка")
+
+
+def long_ago() -> datetime:
+    return timezone.now() - timedelta(days=5000)
 
 
 def _journal(ticket: Ticket, who: StaffMember) -> None:
@@ -319,6 +347,115 @@ def test_incident_declaration_and_problem_edit(world: World) -> None:
 
     race(declaring, editing)
     assert Problem.objects.get(pk=problem.pk).title == "Новое название"
+
+
+# --- сделки и их задачи (#328) ---
+
+
+def pausing_before_deal(monkeypatch: pytest.MonkeyPatch, gate: Gate) -> None:
+    """Остановить операцию перед блокировкой сделки."""
+    locked = deals._locked
+
+    def paused(deal_id: UUID) -> Deal:
+        gate()
+        return locked(deal_id)
+
+    monkeypatch.setattr(deals, "_locked", paused)
+
+
+def test_task_done_and_reminders(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    today = timezone.localdate()
+    deal = new_deal(staff(StaffRole.SALES))
+    task = deals.add_task(world.lead, deal.pk, "Позвонить", today, today)
+
+    def marking(gate: Gate) -> None:
+        pausing_before_deal(monkeypatch, gate)
+        deals.set_task_done(world.lead, task.pk, True, timezone.now())
+
+    race(marking, lambda: deals.due_reminders(today, timezone.now()))
+    task.refresh_from_db()
+    assert task.done_at is not None and task.reminded_due_at is not None
+
+
+def test_task_done_twice_at_once_gives_one_event(world: World) -> None:
+    today = timezone.localdate()
+    deal = new_deal(staff(StaffRole.SALES))
+    task = deals.add_task(world.lead, deal.pk, "Позвонить", today, today)
+
+    def mark() -> None:
+        deals.set_task_done(world.lead, task.pk, True, timezone.now())
+
+    def marking(gate: Gate) -> None:
+        with transaction.atomic():
+            mark()
+            gate()
+
+    race(marking, mark)
+    assert deal.events.filter(kind="task", details__action="done").count() == 1
+
+
+def test_busy_deal_and_reminders(world: World) -> None:
+    """Напоминания не ждут сделку, занятую другой операцией."""
+    today = timezone.localdate()
+    deal = new_deal(staff(StaffRole.SALES))
+    task = deals.add_task(world.lead, deal.pk, "Позвонить", today, today)
+
+    def marking(gate: Gate) -> None:
+        with transaction.atomic():
+            deals.update_fields(world.lead, deal.pk, {"title": "Новое название"})
+            gate()
+            deals.set_task_done(world.lead, task.pk, True, timezone.now())
+
+    race(marking, lambda: deals.due_reminders(today, timezone.now()))
+    task.refresh_from_db()
+    assert task.done_at is not None and task.reminded_due_at is not None
+
+
+def test_task_done_and_anonymization(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    today = timezone.localdate()
+    deal = new_deal(staff(StaffRole.SALES))
+    task = deals.add_task(world.lead, deal.pk, "Позвонить", today, today)
+    deals.lose(world.lead, deal.pk, "timing", "Позже", now=long_ago())
+
+    def marking(gate: Gate) -> None:
+        pausing_before_deal(monkeypatch, gate)
+        with pytest.raises(DealClosedError):
+            deals.set_task_done(world.lead, task.pk, True, timezone.now())
+
+    race(marking, lambda: deals.anonymize_expired(timezone.now()))
+    task.refresh_from_db()
+    assert (task.text, task.done_at) == ("", None)
+
+
+def test_anonymization_and_deletion_of_old_applications(world: World) -> None:
+    """Обе стороны держат много сделок. Третья операция занимает среднюю: обезличивание её
+    пропускает, а не ждёт, и стирает при следующем запуске."""
+    # Удаление заявок идёт по индексу заявки, обезличивание — по порядку создания сделок.
+    apps = sorted((create() for _ in range(3)), key=lambda app: app.pk, reverse=True)
+    lost = []
+    for app in apps:
+        deal = new_deal(staff(StaffRole.SALES))
+        deals.lose(world.lead, deal.pk, "timing", "Позже", now=long_ago())
+        Deal.objects.filter(pk=deal.pk).update(application=app)
+        lost.append(deal)
+    Application.objects.update(status="rejected", reject_reason="Не подходит", closed_at=long_ago())
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        with transaction.atomic():
+            deals._locked(lost[1].pk)
+            erasing = pool.submit(alone, lambda: deals.anonymize_expired(timezone.now()))
+            stopped(erasing)
+            deleting = pool.submit(
+                alone, lambda: applications.delete_expired_applications(timezone.now())
+            )
+            stopped(erasing, deleting)
+        assert deleting.result(15)["rejected"] == 3
+        assert erasing.result(15) == 2
+    left = Deal.objects.filter(anonymized_at=None)
+    assert [deal.pk for deal in left] == [lost[1].pk]
+    assert deals.anonymize_expired(timezone.now()) == 1
+    assert not Deal.objects.exclude(contact_name="").exists()
+    assert not Deal.objects.exclude(application=None).exists()
 
 
 # --- остальные пары ---

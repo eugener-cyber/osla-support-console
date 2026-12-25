@@ -214,12 +214,12 @@ def anonymize_expired(now: datetime) -> int:
     """Стереть контакт, пояснение и ИНН предпринимателя у отказов старше ``DEAL_LOST_RETENTION_DAYS`` после закрытия.
 
     Сделка остаётся для аналитики. Работает и при выключенном модуле: это защита данных, а не
-    функция раздела (ADR-0018). Если что-то стёрто — одна запись журнала с числом от SYSTEM.
+    функция раздела (ADR-0018). Занятую сделку сотрёт следующий запуск. Если что-то стёрто — одна запись журнала с числом от SYSTEM.
     """
     cutoff = now - timedelta(days=settings.DEAL_LOST_RETENTION_DAYS)
     with acting_as(SYSTEM), transaction.atomic():
         expired = list(
-            Deal.objects.select_for_update()
+            Deal.objects.select_for_update(skip_locked=True)
             .filter(stage=LOST, closed_at__lt=cutoff, anonymized_at__isnull=True)
             .values_list("pk", flat=True)
         )
@@ -301,8 +301,9 @@ def add_task(staff: StaffMember, deal_id: UUID, text: str, due: date, today: dat
 def set_task_done(staff: StaffMember, task_id: UUID, done: bool, now: datetime) -> DealTask:
     """Отметить задачу выполненной или вернуть в работу; у закрытой сделки задачи не меняются."""
     with acting_as(staff), transaction.atomic():
+        # Сначала сделка, потом задача (ADR-0003); сделка у задачи не меняется.
+        deal = _locked(DealTask.objects.only("deal_id").get(pk=task_id).deal_id)
         task = DealTask.objects.select_for_update().get(pk=task_id)
-        deal = _locked(task.deal_id)
         check_open(deal.stage)
         if (task.done_at is not None) == done:
             return task
@@ -328,7 +329,8 @@ def due_reminders(today: date, now: datetime) -> list[tuple[UUID, str]]:
     with transaction.atomic():
         tasks = (
             open_tasks()
-            .select_for_update()
+            .select_for_update(of=("self",))
+            .order_by("pk")
             .filter(
                 Q(due_date=today + timedelta(days=1), reminded_before_at=None)
                 | Q(due_date=today, reminded_due_at=None)
