@@ -40,9 +40,9 @@ describe('стартовый раздел роли', () => {
   });
 });
 
-it('коммерческий специалист: обращения и база знаний, без карточек и групповых действий (#285)', () => {
+it('коммерческий специалист: обращения, макросы и база знаний, без карточек и групповых действий (#285)', () => {
   expect(homeFor('commercial')?.to).toBe('/tickets');
-  expect(sectionsFor('commercial', { crm: true }).map((s) => s.key)).toEqual(['tickets', 'kb']);
+  expect(sectionsFor('commercial', { crm: true }).map((s) => s.key)).toEqual(['tickets', 'macros', 'kb']);
   expect(roleLabel('commercial')).toBe('коммерческий специалист');
   expect([seesCompanies('commercial'), managesTicketsInBulk('commercial')]).toEqual([false, false]);
   expect([seesCompanies('operator'), managesTicketsInBulk('operator')]).toEqual([true, true]);
