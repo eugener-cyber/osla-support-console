@@ -45,7 +45,9 @@ describe('очереди обращений', () => {
     expect(options.map((option) => option.textContent)).toEqual([
       'Аккаунт-менеджер компании',
       'Техническая',
+      'Коммерческая',
     ]);
+    expect(region).toHaveTextContent('Пока их нет, обращения попадают руководителю');
   });
 
   it('администратор переносит предложения в техническую очередь', async () => {
@@ -71,6 +73,17 @@ describe('очереди обращений', () => {
     });
     await user.selectOptions(within(region).getByLabelText('Очередь: Консультация'), 'technical');
     expect(within(region).queryByRole('status')).toBeNull();
+  });
+
+  it('руководитель включает коммерческую очередь (#285)', async () => {
+    const user = userEvent.setup();
+    renderAdmin('lead');
+    const region = await section();
+    const field = await within(region).findByLabelText('Очередь: Коммерческий вопрос');
+    await user.selectOptions(field, 'commercial');
+    await user.click(within(region).getByRole('button', { name: 'Сохранить' }));
+    expect(await within(region).findByRole('status')).toHaveTextContent('Сохранено.');
+    expect(within(region).getByLabelText('Очередь: Коммерческий вопрос')).toHaveValue('commercial');
   });
 
   it('отказ сервера показан текстом', async () => {

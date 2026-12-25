@@ -157,11 +157,30 @@ describe('администрирование руководителя: заме�
     expect(row(table, 'Инженер Пётр')).toHaveTextContent('Инженер Ольга');
   });
 
+  it('замещение коммерческих специалистов: свой список (#285)', async () => {
+    const { user, section, form } = await openTab();
+    await user.click(within(form).getByLabelText('Коммерческого специалиста'));
+    await waitFor(() => {
+      expect(within(form).getAllByRole('option', { name: 'Кира Лебедева' })).toHaveLength(2);
+    });
+    expect(within(form).queryByRole('option', { name: 'Анна Смирнова' })).toBeNull();
+    await user.selectOptions(within(form).getByLabelText('Отсутствует'), 'cs1');
+    await user.selectOptions(within(form).getByLabelText('Замещает'), 'cs2');
+    await user.type(within(form).getByLabelText('С (МСК)'), moscowIn(1));
+    await user.type(within(form).getByLabelText('По (МСК)'), moscowIn(3));
+    await user.click(within(form).getByRole('button', { name: 'Назначить' }));
+    const table = await within(section).findByRole('table');
+    expect(row(table, 'Кира Лебедева')).toHaveTextContent('Марк Юдин');
+  });
+
   it('имитация, как сервер, отказывает паре разных ролей (#285)', () => {
     const start = new Date(Date.now() + 86_400_000).toISOString();
     const end = new Date(Date.now() + 3 * 86_400_000).toISOString();
     expect(() =>
       createSubstitution({ absent: 'am1', substitute: 'st3', startsAt: start, endsAt: end }),
+    ).toThrow('Замещающий должен быть той же роли');
+    expect(() =>
+      createSubstitution({ absent: 'cs1', substitute: 'st3', startsAt: start, endsAt: end }),
     ).toThrow('Замещающий должен быть той же роли');
     expect(() =>
       createSubstitution({ absent: 'nobody', substitute: 'st3', startsAt: start, endsAt: end }),

@@ -6,6 +6,7 @@ import {
   useEndSubstitutionMutation,
   useGetAssignmentsQuery,
   useGetEngineersQuery,
+  useGetSpecialistsQuery,
   useGetManagersQuery,
   useGetSubstitutionsQuery,
 } from '../../app/api/consoleApi';
@@ -146,17 +147,21 @@ function AssignmentsTab({ managers }: { managers: Person[] }) {
   );
 }
 
-type SubstitutedRole = 'operator' | 'engineer';
+type SubstitutedRole = 'operator' | 'engineer' | 'commercial';
 
 /**
  * Новое замещение: время по Москве, как все даты консоли; не задним числом. Замещают внутри
- * роли — аккаунт-менеджеры или инженеры (#285): пару разных ролей с формы не собрать.
+ * роли — аккаунт-менеджеры, инженеры или коммерческие специалисты (#285): пару разных ролей с
+ * формы не собрать.
  */
 function NewSubstitutionForm({ managers }: { managers: Person[] }) {
   const [create, { isLoading, error, reset }] = useCreateSubstitutionMutation();
   const [role, setRole] = useState<SubstitutedRole>('operator');
   const { data: engineers = [] } = useGetEngineersQuery(undefined, { skip: role !== 'engineer' });
-  const people = role === 'engineer' ? engineers : managers;
+  const { data: specialists = [] } = useGetSpecialistsQuery(undefined, {
+    skip: role !== 'commercial',
+  });
+  const people = { operator: managers, engineer: engineers, commercial: specialists }[role];
   const [form, setForm] = useState({ absent: '', substitute: '', startsAt: '', endsAt: '' });
   const ready = Object.values(form).every((value) => value !== '');
 
@@ -196,6 +201,7 @@ function NewSubstitutionForm({ managers }: { managers: Person[] }) {
           [
             ['operator', 'Аккаунт-менеджера'],
             ['engineer', 'Инженера'],
+            ['commercial', 'Коммерческого специалиста'],
           ] as const
         ).map(([value, label]) => (
           <label key={value}>
