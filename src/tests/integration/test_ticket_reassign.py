@@ -117,19 +117,27 @@ def test_only_lead_reassigns(
     assert ticket.assignee == operator
 
 
-def test_lead_demoted_during_the_request(
-    lead: StaffMember, owned: ClientCompany, commercial: StaffMember, mocker: Any
+@pytest.mark.parametrize(
+    "loss", [{"role": StaffRole.OPERATOR}, {"is_blocked": True, "blocked_at": timezone.now()}]
+)
+def test_lead_loses_the_right_during_the_request(
+    loss: dict[str, Any],
+    lead: StaffMember,
+    owned: ClientCompany,
+    commercial: StaffMember,
+    mocker: Any,
 ) -> None:
     ticket = new(owned, TicketType.CONSULTATION)
     original = TicketAssigneeSerializer.is_valid
 
-    def demoted_meanwhile(self: Any, **kwargs: Any) -> bool:
+    def loses_meanwhile(self: Any, **kwargs: Any) -> bool:
         fresh = StaffMember.objects.get(pk=lead.pk)
-        fresh.role = StaffRole.OPERATOR
+        for name, value in loss.items():
+            setattr(fresh, name, value)
         fresh.save()
         return original(self, **kwargs)
 
-    mocker.patch.object(TicketAssigneeSerializer, "is_valid", demoted_meanwhile)
+    mocker.patch.object(TicketAssigneeSerializer, "is_valid", loses_meanwhile)
 
     assert give(lead, ticket, commercial).status_code == 403
     assert changes() == []
