@@ -22,6 +22,15 @@ export interface Macro extends MacroFields {
   canEdit: boolean;
 }
 
+export interface MacroEdit extends MacroFields {
+  id: string;
+  version: number;
+}
+
+export const MACRO_TEXT_MAX = 10_000;
+export const MACRO_HINT =
+  'Без имён, контактов и названий компаний клиентов: история макроса не стирается.';
+
 /** Категории списка по алфавиту, без пустой. */
 export function categoriesOf(macros: Macro[]): string[] {
   return [...new Set(macros.map((macro) => macro.category))]
