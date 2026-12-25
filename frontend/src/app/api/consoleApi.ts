@@ -90,6 +90,8 @@ import type {
   TicketUpdate,
   BulkRequest,
   BulkResult,
+  TicketTransfer,
+  TicketType,
 } from '../../entities/ticket/model';
 import { serverQuery } from './serverQuery';
 
@@ -217,6 +219,7 @@ export const consoleApi = createApi({
     'Staff',
     'Substitutions',
     'Ticket',
+    'TicketTransfer',
     'Sections',
     'TicketQueue',
     'WorkHours',
@@ -399,6 +402,14 @@ export const consoleApi = createApi({
       ),
       providesTags: (_result, _error, id) => [{ type: 'Ticket', id }],
     }),
+    /** Предпросмотр смены типа (#285, П4): куда уйдёт обращение. */
+    getTicketTransfer: build.query<TicketTransfer, { id: string; type: TicketType }>({
+      queryFn: endpoint(
+        (backend, { id, type }) => backend.getTicketTransfer(id, type),
+        ({ id, type }) => ({ url: `tickets/${id}/transfer/`, params: { type } }),
+      ),
+      providesTags: ['TicketTransfer'],
+    }),
     replyTicket: build.mutation<Ticket, { id: string; text: string }>({
       queryFn: endpoint(
         (backend, { id, text }) => backend.replyTicket(id, text),
@@ -415,7 +426,12 @@ export const consoleApi = createApi({
           body: withoutUndefined(change),
         }),
       ),
-      invalidatesTags: (_result, _error, { id }) => [{ type: 'Ticket', id }, 'TicketQueue'],
+      invalidatesTags: (_result, error, { id }) => [
+        { type: 'Ticket', id },
+        'TicketQueue',
+        // Отказ мог быть из-за сменившихся правил: показать, куда обращение уйдёт теперь.
+        ...(error ? (['TicketTransfer'] as const) : []),
+      ],
     }),
     setTicketSection: build.mutation<Ticket, { id: string; section: string | null }>({
       queryFn: endpoint(
@@ -1126,6 +1142,7 @@ export const {
   useMarkStageMutation,
   useGetPortfolioQuery,
   useGetTicketQuery,
+  useGetTicketTransferQuery,
   useGetTicketQueueQuery,
   useGetTicketAssigneesQuery,
   useGetCompanyOptionsQuery,

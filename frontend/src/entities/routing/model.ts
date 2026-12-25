@@ -1,7 +1,6 @@
-import type { TicketType } from '../ticket/model';
+import { TICKET_QUEUE_LABELS, type TicketQueue, type TicketType } from '../ticket/model';
 
-/** Очередь обращения (#285, ADR-0025). `commercial` разбирают коммерческие специалисты. */
-export type TicketQueue = 'owner' | 'technical' | 'commercial';
+export type { TicketQueue };
 
 export interface TicketRoute {
   type: TicketType;
@@ -23,7 +22,7 @@ export interface TicketRoutingChange {
 
 /** Очереди для выбора на экране правил. */
 export const QUEUE_CHOICES: { value: TicketQueue; label: string }[] = [
-  { value: 'owner', label: 'Аккаунт-менеджер компании' },
-  { value: 'technical', label: 'Техническая' },
-  { value: 'commercial', label: 'Коммерческая' },
+  { value: 'owner', label: TICKET_QUEUE_LABELS.owner },
+  { value: 'technical', label: TICKET_QUEUE_LABELS.technical },
+  { value: 'commercial', label: TICKET_QUEUE_LABELS.commercial },
 ];
