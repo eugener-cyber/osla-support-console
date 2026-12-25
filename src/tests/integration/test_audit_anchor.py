@@ -88,7 +88,7 @@ def test_anchor_goes_to_the_log_and_to_every_auditor(
     assert f"seq=3 hash={last.hash}" in caplog.text
     assert [body["email"] for body in mail.sent] == list(AUDITORS)
     body = mail.sent[0]
-    assert body["title"].startswith("Контрольная отметка журнала консоли за ")
+    assert body["title"].startswith("Контрольная отметка журнала SupDesk за ")
     assert f"Отметка: 3:{last.hash}" in body["message"]
     assert "не должен уменьшаться" in body["message"]
     assert f"audit_verify --anchor 3:{last.hash}" in body["message"]
@@ -102,7 +102,7 @@ def test_broken_chain_is_in_the_subject(mail: FakeNotifications) -> None:
     tasks.audit_anchor_task()
 
     body = mail.sent[0]
-    assert body["title"].startswith("Журнал консоли: нарушена цепочка")
+    assert body["title"].startswith("Журнал SupDesk: нарушена цепочка")
     assert "запись 2" in body["message"] and "инцидент" in body["message"]
 
 

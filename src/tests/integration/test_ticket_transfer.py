@@ -28,16 +28,24 @@ from support.services.visibility import StaffRole
 from support.staff_admin import StaffChanges, update_staff
 from support.staffing import assign_company
 from tests.integration.test_applications_service import company_of, create, staff
-from tests.integration.test_ticket_routing import away, client_of, new
+from tests.integration.test_ticket_routing import away, client_of, loaded, new
 
 pytestmark = pytest.mark.django_db
 
 NOTE = "Не входит в систему"
 
 
+def named(name: str, role: StaffRole = StaffRole.OPERATOR) -> StaffMember:
+    """``staff`` даёт всем одно имя, а здесь важно, чьё имя в ответе."""
+    who = staff(role)
+    who.full_name = name
+    who.save(update_fields=["full_name"])
+    return who
+
+
 @pytest.fixture
 def operator() -> StaffMember:
-    return staff()
+    return named("Менеджер Анна")
 
 
 @pytest.fixture
@@ -47,7 +55,7 @@ def owned(operator: StaffMember) -> ClientCompany:
 
 @pytest.fixture
 def engineer() -> StaffMember:
-    return staff(StaffRole.ENGINEER)
+    return named("Инженер Пётр", StaffRole.ENGINEER)
 
 
 def patch(who: StaffMember, ticket: Ticket, **body: Any) -> Any:
@@ -169,6 +177,18 @@ def test_linked_ticket_does_not_go_to_commercial(
     assert moved["queue"] == "technical" and moved[kind] is not None
 
 
+def test_linked_ticket_changes_type_inside_commercial(
+    operator: StaffMember, owned: ClientCompany
+) -> None:
+    """В коммерческую очередь ведут два типа: смена внутри неё — не передача, отказа нет."""
+    rules(proposal="commercial")
+    ticket = new(owned, TicketType.CONSULTATION)
+    link(ticket, "problem")
+    Ticket.objects.filter(pk=ticket.pk).update(type="commercial", queue="commercial")
+
+    assert patch(operator, ticket, type="proposal").status_code == 200
+
+
 def test_note_is_kept_without_any_assignee(operator: StaffMember, owned: ClientCompany) -> None:
     """Исполнителя нет ни до, ни после: событие с заметкой всё равно есть."""
     ticket = new(owned, TicketType.TECHNICAL)
@@ -210,10 +230,13 @@ def test_escalation_keeps_access(owned: ClientCompany, engineer: StaffMember) ->
 def test_assignee_is_chosen_for_the_moment_of_transfer(
     operator: StaffMember, owned: ClientCompany, engineer: StaffMember
 ) -> None:
-    """Обращение старое, а отсутствует инженер сейчас: берёт замещающий."""
+    """Обращение старое, а отсутствует инженер сейчас: берёт замещающий.
+
+    Замещающий загружен больше: выбор на дату создания всегда отдал бы обращение инженеру."""
     ticket = new(owned, TicketType.CONSULTATION)
     Ticket.objects.filter(pk=ticket.pk).update(created_at=timezone.now() - timedelta(days=30))
-    substitute = staff(StaffRole.ENGINEER)
+    substitute = named("Инженер Ольга", StaffRole.ENGINEER)
+    loaded(substitute, owned, 1)
     away(engineer, substitute)
 
     assert preview(operator, ticket, "technical").json()["assigneeName"] == substitute.full_name

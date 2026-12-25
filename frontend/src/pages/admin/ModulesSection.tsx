@@ -22,7 +22,7 @@ function ModuleRow({ module }: { module: ConsoleModule }) {
       <p className={panel.sub}>
         {module.changedAt !== null && module.changedBy !== null
           ? `${module.enabled ? 'Включил' : 'Выключил'} ${module.changedBy.fullName}, ${dateTime.format(new Date(module.changedAt))}.`
-          : 'Выключен с установки консоли.'}
+          : 'Выключен с установки SupDesk.'}
       </p>
       {error && <p role="alert">{failure(error, `Не удалось переключить: ${SERVER_DOWN}`)}</p>}
     </li>

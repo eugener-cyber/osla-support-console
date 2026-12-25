@@ -13,6 +13,7 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
 from support import tickets
+from support.core import on_demand
 from support.models import (
     CalendarDayCopy,
     CalendarYear,
@@ -28,6 +29,8 @@ from support.models import (
 from support.services.production_calendar import year_days
 from support.services.tickets import CLOSE_REASONS, TicketStatus, TicketType
 from support.services.visibility import StaffRole
+from tests.integration.fake_core import FakeCore
+from tests.integration.fake_core import user as core_user
 
 pytestmark = pytest.mark.django_db
 
@@ -86,6 +89,14 @@ def me(home: ClientCompany) -> ClientUser:
 @pytest.fixture
 def api(me: ClientUser, home: ClientCompany) -> APIClient:
     return jwt_client(me.id, home.id, role="Администратор")
+
+
+@pytest.fixture(autouse=True)
+def core(monkeypatch: pytest.MonkeyPatch) -> FakeCore:
+    """Отказ по копии перепроверяется в Core (#305): если тест не задал иное, в нём никого нет."""
+    fake = FakeCore()
+    monkeypatch.setattr(on_demand, "CoreGateway", lambda **_: fake.gateway())
+    return fake
 
 
 @pytest.fixture(autouse=True)
@@ -170,7 +181,7 @@ def test_company_not_yet_copied(me: ClientUser) -> None:
 
     response = jwt_client(me.id, missing).post(LIST, NEW, format="json")
 
-    assert response.status_code == 400 and "ещё не загружена" in response.json()["detail"]
+    assert response.status_code == 400 and "ещё не подключена" in response.json()["detail"]
 
 
 # --- создание ------------------------------------------------------------------------------
@@ -351,7 +362,9 @@ def test_ticket_of_another_company_is_hidden_under_this_company_pass(home: Clien
     assert [t["id"] for t in there.get(LIST).json()] == [in_other["id"]]
 
 
-def test_leaving_a_company_closes_its_tickets_under_another_pass(home: ClientCompany) -> None:
+def test_leaving_a_company_closes_its_tickets_under_another_pass(
+    home: ClientCompany, core: FakeCore
+) -> None:
     other = company()
     user = client_user(home)
     membership = CompanyMembership.objects.create(
@@ -360,6 +373,7 @@ def test_leaving_a_company_closes_its_tickets_under_another_pass(home: ClientCom
     in_other = jwt_client(user.id, other.id).post(LIST, NEW, format="json").json()
     membership.removed_at = timezone.now()
     membership.save()
+    core.add("users", core_user(str(home.id)) | {"id": str(user.id)})
 
     assert jwt_client(user.id, other.id).get(url(in_other["id"])).status_code == 403
     assert jwt_client(user.id, home.id).get(url(in_other["id"])).status_code == 404

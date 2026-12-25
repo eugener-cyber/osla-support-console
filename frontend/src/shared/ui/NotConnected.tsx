@@ -8,7 +8,7 @@ export function isNotConnected(error: unknown): boolean {
 export function NotConnected({ section }: { section: string }) {
   return (
     <p role="status">
-      {section}: {NOT_CONNECTED.toLowerCase()}. Появится в следующей версии консоли.
+      {section}: {NOT_CONNECTED.toLowerCase()}. Появится в следующей версии SupDesk.
     </p>
   );
 }

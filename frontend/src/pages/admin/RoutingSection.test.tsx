@@ -36,7 +36,7 @@ describe('очереди обращений', () => {
       'technical',
     );
     expect(within(region).getByLabelText('Очередь: Коммерческий вопрос')).toHaveValue('commercial');
-    expect(region).toHaveTextContent('в консоли их ещё не меняли');
+    expect(region).toHaveTextContent('в SupDesk их ещё не меняли');
     expect(region).toHaveTextContent('Исполнители уже поступивших не меняются');
     expect(within(region).getByRole('button', { name: 'Сохранить' })).toBeDisabled();
     const options = within(within(region).getByLabelText('Очередь: Консультация')).getAllByRole(

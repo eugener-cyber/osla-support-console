@@ -8,7 +8,7 @@ import panel from '../ticket/TicketPage.module.scss';
 
 function Source({ hours }: { hours: WorkHours }) {
   if (hours.changedAt === null || hours.changedBy === null) {
-    return <p className={panel.sub}>Часы из настроек сервера, в консоли их ещё не меняли.</p>;
+    return <p className={panel.sub}>Часы из настроек сервера, в SupDesk их ещё не меняли.</p>;
   }
   return (
     <p className={panel.sub}>
