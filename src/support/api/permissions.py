@@ -240,3 +240,9 @@ class IsTicketStaff(IsActiveStaff):
             "operator",
             "engineer",
         )
+
+
+class CanChangeTicketRouting(CanChangeWorkHours):
+    """Правила «тип → очередь» — руководителю и администратору, как рабочие часы (#285)."""
+
+    message = "Правила очередей меняют руководитель и администратор"

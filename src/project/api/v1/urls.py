@@ -69,6 +69,7 @@ from support.api.kb import KbArticleView, KbImageView, KbListView
 from support.api.modules import ModuleListView, ModuleView
 from support.api.portfolio import CompanyCardView, CompanyOptionsView, PortfolioView
 from support.api.problems import ProblemNotifyView, ProblemsView, ProblemView
+from support.api.routing_rules import TicketRoutingView
 from support.api.sections import SectionsView, SectionView
 from support.api.staff import StaffBlockView, StaffListView, StaffUnblockView, StaffView
 from support.api.staffing import (
@@ -162,6 +163,7 @@ urlpatterns = [
     path("modules/<str:key>/", ModuleView.as_view(), name="module"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("work-hours/", WorkHoursView.as_view(), name="work-hours"),
+    path("ticket-routing/", TicketRoutingView.as_view(), name="ticket-routing"),
     path("work-hours/now/", WorkHoursNowView.as_view(), name="work-hours-now"),
     path("companies/<uuid:company_id>/", CompanyCardView.as_view(), name="company-card"),
     path("tickets/", TicketQueueView.as_view(), name="tickets"),

@@ -80,6 +80,7 @@ import type {
   DealsQuery,
   NewDeal,
 } from '../../entities/deal/model';
+import type { TicketRouting, TicketRoutingChange } from '../../entities/routing/model';
 import type { WorkHours, WorkHoursChange, WorkHoursNow } from '../../entities/workHours/model';
 import type {
   ProductSection,
@@ -219,6 +220,7 @@ export const consoleApi = createApi({
     'Sections',
     'TicketQueue',
     'WorkHours',
+    'TicketRouting',
     'Me',
     'Modules',
     'Deals',
@@ -960,6 +962,20 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: ['WorkHours'],
     }),
+    getTicketRouting: build.query<TicketRouting, undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getTicketRouting(),
+        () => 'ticket-routing/',
+      ),
+      providesTags: ['TicketRouting'],
+    }),
+    changeTicketRouting: build.mutation<TicketRouting, TicketRoutingChange>({
+      queryFn: endpoint(
+        (backend, change) => backend.changeTicketRouting(change),
+        (body) => ({ url: 'ticket-routing/', method: 'PUT', body }),
+      ),
+      invalidatesTags: ['TicketRouting'],
+    }),
     getSubstitutions: build.query<Substitution[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getSubstitutions(),
@@ -1163,6 +1179,8 @@ export const {
   useToggleModuleMutation,
   useGetWorkHoursNowQuery,
   useChangeWorkHoursMutation,
+  useGetTicketRoutingQuery,
+  useChangeTicketRoutingMutation,
   useGetAssignmentsQuery,
   useGetManagersQuery,
   useGetEngineersQuery,
