@@ -125,7 +125,11 @@ describe('история макроса', () => {
       version: 2,
     });
     await user.click(screen.getByRole('button', { name: 'История' }));
-    expect(await screen.findByRole('article')).toHaveTextContent('Сосед');
+    // Нынешнюю версию вернуть нельзя: кнопка у неё исчезает, когда пришёл свежий список.
+    await vi.waitFor(() => {
+      const latest = screen.getByRole('listitem', { name: 'Версия 3' });
+      expect(within(latest).queryByRole('button')).toBeNull();
+    });
     const first = await screen.findByRole('listitem', { name: 'Версия 1' });
     await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
     await user.click(within(first).getByRole('button', { name: 'Вернуть' }));
