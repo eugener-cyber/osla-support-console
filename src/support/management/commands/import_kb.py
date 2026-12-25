@@ -33,5 +33,12 @@ class Command(BaseCommand):
             ) from None
         self.stdout.write(
             f"Добавлено {result.added}, обновлено {result.updated}, всего статей {result.total}, "
-            f"снимков {result.images}"
+            f"из них заменено {result.replaced}, снимков {result.images}"
+            + (f", порядок разделов: {result.sections}" if result.sections else "")
         )
+        if result.missing_sections:
+            # Не ошибка: пакет бывает частичным, но чаще это опечатка в sections.json (#298).
+            self.stderr.write(
+                "Внимание: в sections.json есть разделы без статей: "
+                + ", ".join(result.missing_sections)
+            )

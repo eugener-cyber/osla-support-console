@@ -9,9 +9,12 @@ from pathlib import Path
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
-from rest_framework.test import APIClient
+from rest_framework.parsers import FormParser, JSONParser
+from rest_framework.request import Request
+from rest_framework.test import APIClient, APIRequestFactory
 
 from support import kb_images
+from support.api.kb import AnyAccept
 from support.kb import KbError, import_pack, read_pack
 from support.kb_images import IMAGE_LINE, ImageError, image_refs, read_image
 from support.models import AuditAction, AuditEntry, KbArticle, KbImage
@@ -201,7 +204,7 @@ def test_command_reports_images(tmp_path: Path, capsys: pytest.CaptureFixture[st
     archive = tmp_path / "kb.zip"
     archive.write_bytes(pack({"OSLA-KB-001.md": with_image(), "img/01_auth.png": png()}))
     call_command("import_kb", str(archive))
-    assert "всего статей 1, снимков 1" in capsys.readouterr().out
+    assert "всего статей 1, из них заменено 0, снимков 1" in capsys.readouterr().out
 
 
 # --- API ----------------------------------------------------------------------------
@@ -275,3 +278,11 @@ def test_bad_name_is_404_without_query(name: str) -> None:
 
 def test_missing_image_is_404() -> None:
     assert client_for(member()).get(URL).status_code == 404
+
+
+def test_any_accept_takes_first_parser_or_none() -> None:
+    """Тело запроса снимку не нужно, но разбор, если до него дойдёт, не падает: первый парсер."""
+    request = Request(APIRequestFactory().get(URL))
+    parsers = [JSONParser(), FormParser()]
+    assert AnyAccept().select_parser(request, parsers) is parsers[0]
+    assert AnyAccept().select_parser(request, []) is None
