@@ -196,16 +196,21 @@ def _get(user_id: str, company_id: str) -> int:
         connection.close()
 
 
-@pytest.mark.parametrize(("member", "expected"), [(True, 200), (False, 403)])
+@pytest.mark.parametrize(
+    ("answer", "expected"), [("member", 200), ("stranger", 403), ("down", 503), ("broken", 503)]
+)
 def test_parallel_requests_make_one_core_call(
     restore_truncate_guard: None,
     allow_test_flush: None,
     core: FakeCore,
-    member: bool,
+    answer: str,
     expected: int,
 ) -> None:
     home = str(uuid4())
-    person = core.add("users", core_user(home if member else str(uuid4())))
+    person = core.add("users", core_user(str(uuid4()) if answer == "stranger" else home))
+    if answer == "broken":
+        person["is_active"] = "да"
+    core.fail = 500 if answer == "down" else None
     reading = threading.Event()
 
     def slow(_: Any) -> None:

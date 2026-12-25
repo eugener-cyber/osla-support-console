@@ -48,8 +48,6 @@ def find_or_load[T](
     key = f"core_on_demand:{mark}"
     if (found := find()) is not None:
         return found
-    if cache.get(DOWN_KEY):
-        raise CoreUnavailable("Core недавно не ответил")
     if _denied(key):
         return None
     try:
@@ -62,18 +60,19 @@ def find_or_load[T](
                 return found
             if _denied(key):
                 return None
-            refresh(object_id, CoreGateway(deadline=deadline))
+            # Исход запоминается до снятия блокировки: ожидающий запрос увидит его и в Core не пойдёт.
+            try:
+                refresh(object_id, CoreGateway(deadline=deadline))
+            except ServiceUnavailable:
+                cache.set(DOWN_KEY, True, DOWN_SECONDS)
+                raise
+            except ContractError as exc:
+                # Ответ не по схеме для одного объекта не закрывает доступ остальным.
+                cache.set(key, _BROKEN, DENIED_SECONDS)
+                raise CoreUnavailable(str(exc)) from exc
             if (found := find()) is None:
-                # До снятия блокировки: ожидающий запрос увидит отказ и в Core не пойдёт.
                 cache.set(key, _DENIED, DENIED_SECONDS)
             return found
-    except ServiceUnavailable:
-        cache.set(DOWN_KEY, True, DOWN_SECONDS)
-        raise
-    except ContractError as exc:
-        # Ответ не по схеме для одного объекта не закрывает доступ остальным.
-        cache.set(key, _BROKEN, DENIED_SECONDS)
-        raise CoreUnavailable(str(exc)) from exc
     except OperationalError as exc:
         if isinstance(exc.__cause__, LockNotAvailable):
             raise CoreUnavailable("Объект перечитывает другой запрос") from exc
@@ -81,6 +80,9 @@ def find_or_load[T](
 
 
 def _denied(key: str) -> bool:
+    """Запомненный исход: отказ — ``True``, недоступность — ``CoreUnavailable``."""
+    if cache.get(DOWN_KEY):
+        raise CoreUnavailable("Core недавно не ответил")
     outcome = cache.get(key)
     if outcome == _BROKEN:
         raise CoreUnavailable("Core недавно ответил не по схеме")
