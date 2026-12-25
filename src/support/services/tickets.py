@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -372,3 +373,11 @@ def check_incident_transition(current: IncidentStatus, target: IncidentStatus) -
 def incident_note(number: int) -> str:
     """Заметка «кого ждём» при привязке обращения к инциденту."""
     return f"Инцидент INC-{number}"
+
+
+_LINK_NOTE: Final = re.compile(r"(?:Проблема P|Инцидент INC)-\d+")
+
+
+def is_link_note(note: str) -> bool:
+    """Заметку поставила привязка (``problem_note``, ``incident_note``), а не сотрудник."""
+    return _LINK_NOTE.fullmatch(note) is not None

@@ -56,6 +56,7 @@ from support.services.tickets import (
     TicketStatus,
     TicketType,
     check_status_fields,
+    is_link_note,
     norm_progress,
     queue_key,
 )
@@ -373,7 +374,11 @@ def _respond(ticket_id: UUID, staff: object) -> Response:
         data |= {
             "context": {"role": "", "device": "", "events": []},
             "problem": None, "incident": None, "mergedInto": None, "merged": [],
-            "history": [e for e in data["history"] if e["kind"] not in HIDDEN_FROM_COMMERCIAL],
+            "history": [
+                # Привязка пишет номер и в заметку смены статуса: событие остаётся, номер — нет.
+                {**e, "note": "" if is_link_note(e["note"]) else e["note"]}
+                for e in data["history"] if e["kind"] not in HIDDEN_FROM_COMMERCIAL
+            ],
         }  # fmt: skip
     return Response(data)
 

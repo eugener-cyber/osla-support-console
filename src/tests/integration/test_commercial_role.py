@@ -17,6 +17,7 @@ from support.models import (
     AuditAction,
     AuditEntry,
     ClientCompany,
+    ClientUser,
     StaffMember,
     Ticket,
     TicketEvent,
@@ -28,6 +29,12 @@ from tests.integration.test_problems import api, company_ticket, staff
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/tickets/"
 Kind = TicketEvent.Kind
+LINKED = {
+    "problem": {"title": "Не грузятся файлы"},
+    "incident": {
+        "title": "Сбой входа", "severity": 2, "notice": "Чиним", "template": "Чиним сбой",
+    },
+}  # fmt: skip
 
 
 @pytest.fixture
@@ -95,6 +102,61 @@ def test_detail_is_trimmed_and_has_company_card(
         "name": "Альфа", "inn": "7707083893", "stage": row["stage"],
         "operatorName": operator.full_name,
     }  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", ["problem", "incident"])
+def test_link_numbers_do_not_leak_through_history(
+    specialist: StaffMember, own: Ticket, operator: StaffMember, kind: str
+) -> None:
+    """Привязка пишет номер и в заметку смены статуса; заметка сотрудника остаётся (#304 R1)."""
+    lead = staff(StaffRole.LEAD)
+    tickets.change_status(own.id, TicketStatus.WAITING_STAFF, None, specialist, "Ждём бухгалтерию")
+    tickets.change_status(own.id, TicketStatus.IN_PROGRESS, None, specialist)
+    created = api(lead).post(f"/api/v1/{kind}s/", LINKED[kind], format="json")
+    assert created.status_code == 201
+    link = f"{URL}{own.id}/{kind}/"
+    number = {"problem": "P-", "incident": "INC-"}[kind]
+
+    assert api(operator).put(link, {kind: created.json()["id"]}, format="json").status_code == 200
+    linked = api(specialist).get(f"{URL}{own.id}/")
+    full = api(lead).get(f"{URL}{own.id}/")
+    assert api(operator).put(link, {kind: None}, format="json").status_code == 200
+    unlinked = api(specialist).get(f"{URL}{own.id}/")
+
+    assert number in full.content.decode()
+    for response in (linked, unlinked):
+        assert number not in response.content.decode()
+        assert "Ждём бухгалтерию" in [e["note"] for e in response.json()["history"]]
+    assert [e["after"] for e in linked.json()["history"]].count("waiting_staff") == 2
+
+
+def test_company_card_without_assignment_has_no_operator(specialist: StaffMember) -> None:
+    now = timezone.now()
+    company = ClientCompany.objects.create(
+        id=uuid4(), name="Бета", type="CUSTOMER", core_created_at=now, core_updated_at=now
+    )
+    author = ClientUser.objects.create(
+        id=uuid4(), full_name="Петров Пётр", email="beta@example.test",
+        is_active=True, is_blocked=False, core_created_at=now,
+    )  # fmt: skip
+    ticket = Ticket.objects.create(
+        company=company, author=author, subject="Счёт", type=TicketType.COMMERCIAL,
+        assignee=specialist,
+    )  # fmt: skip
+
+    body = api(specialist).get(f"{URL}{ticket.id}/").json()
+
+    assert body["companyCard"]["operatorName"] is None
+
+
+def test_resolved_own_ticket_refuses_changes(specialist: StaffMember, own: Ticket) -> None:
+    tickets.change_status(own.id, TicketStatus.RESOLVED, "Дана инструкция", specialist)
+    client = api(specialist)
+
+    reply = client.post(f"{URL}{own.id}/reply/", {"text": "Ещё"}, format="json")
+    patch = client.patch(f"{URL}{own.id}/", {"type": "proposal"}, format="json")
+
+    assert (reply.status_code, patch.status_code) == (404, 404)
 
 
 def test_view_is_journaled_by_ticket_number(specialist: StaffMember, own: Ticket) -> None:
