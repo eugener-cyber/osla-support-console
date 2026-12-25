@@ -178,7 +178,7 @@ class SubstitutionQuerySet(JournaledQuerySet["Substitution"]):
 
 
 class Substitution(JournaledModel):
-    """Замещение отсутствующего аккаунт-менеджера на период.
+    """Замещение отсутствующего сотрудника на период: аккаунт-менеджер или инженер, внутри роли.
 
     Не начавшееся замещение отменяют отметкой ``cancelled_at``: удалять записи нельзя
     (ADR-0003), а пустой период запрещён. Читать — через ``Substitution.objects.live()``.

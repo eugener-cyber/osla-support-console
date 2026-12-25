@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
@@ -150,19 +152,24 @@ def test_history_cannot_be_edited_or_deleted() -> None:
                 cursor.execute(sql)
 
 
-def test_broken_stored_version_fails_loudly() -> None:
+@pytest.mark.parametrize("broken", [{"technical": "owner"}, DEFAULTS | {"technical": "night"}])
+def test_broken_stored_version_fails_loudly_and_is_replaced(broken: dict[str, str]) -> None:
     lead = staff(StaffRole.LEAD)
     change_routes(lead, PROPOSALS_TO_ENGINEER)
     with connection.cursor() as cursor:  # в обход модели: триггер запрещает UPDATE, но не INSERT
         cursor.execute(
             "INSERT INTO support_ticketroutingchange (id, created_at, updated_at, version, routes,"
             " changed_at, changed_by_id) SELECT gen_random_uuid(), now(), now(), 2,"
-            ' \'{"technical": "owner"}\'::jsonb, now(), %s',
-            [str(lead.pk)],
+            " %s::jsonb, now(), %s",
+            [json.dumps(broken), str(lead.pk)],
         )
 
     with pytest.raises(RoutingError):
         current_routes()
+    fixed = change_routes(lead, DEFAULTS)  # восстановление по ADR-0025
+
+    assert fixed is not None and fixed.version == 3
+    assert current_routes() == DEFAULT_ROUTES
 
 
 def test_blocked_admin_is_refused_by_the_api() -> None:
