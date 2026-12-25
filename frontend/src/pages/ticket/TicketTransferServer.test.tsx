@@ -161,6 +161,45 @@ describe('сохранение', () => {
     expect(await screen.findByText('Обращение передано: Техническая.')).toHaveFocus();
   });
 
+  it('после сохранения ждёт новую карточку, даже если висит другой запрос страницы', async () => {
+    const other = held();
+    handlers[`GET ${URL_T4}kb-suggestions/`] = () => other.answer;
+    open();
+    await pickType('Технический вопрос');
+    await userEvent.type(await screen.findByLabelText('Почему передаёте'), 'Сбой');
+    const ticket = backend.getTicket('t4');
+    handlers[`PATCH ${URL_T4}`] = () => {
+      handlers[`GET ${URL_T4}`] = () => GONE;
+      return { body: { ...ticket, type: 'technical', queue: 'technical' } };
+    };
+    const loaded = calls.filter((call) => call === `GET ${URL_T4}`).length;
+    await userEvent.click(save());
+    await waitFor(() => {
+      expect(calls).toContain(`PATCH ${URL_T4}`);
+    });
+    await new Promise((done) => setTimeout(done, 50)); // ответ PATCH обработан
+    // Карточка ещё не перечитана, а отправить по прежним данным уже нельзя.
+    expect(calls.filter((call) => call === `GET ${URL_T4}`)).toHaveLength(loaded);
+    expect(save()).toBeDisabled();
+    other.release({ body: [] });
+    // Прежний ответ карточки не стёр память о передаче: сообщение, а не «не найдено».
+    expect(await screen.findByText('Обращение передано: Техническая.')).toBeInTheDocument();
+  });
+
+  it('второй щелчок, пока сохранение идёт, ничего не отправляет', async () => {
+    const patch = held();
+    handlers[`PATCH ${URL_T4}`] = () => patch.answer;
+    open();
+    await pickType('Технический вопрос');
+    await userEvent.type(await screen.findByLabelText('Почему передаёте'), 'Сбой');
+    await userEvent.dblClick(save());
+    expect(save()).toBeDisabled();
+    expect(calls.filter((call) => call.startsWith('PATCH'))).toHaveLength(1);
+    patch.release({ status: 400, body: { detail: 'Отказ' } });
+    expect(await screen.findByText('Отказ')).toBeInTheDocument();
+    expect(save()).toBeEnabled();
+  });
+
   it('вернули прежний тип, а сервер отказал: только сообщение об отказе', async () => {
     const patch = held();
     handlers[`PATCH ${URL_T4}`] = () => patch.answer;

@@ -184,6 +184,8 @@ export function TicketPage() {
     // Время окончания не годится: так завершается и запрос, начатый до сохранения.
     setSaved(null);
   }
+  // Сохранили, а новый ответ ещё не запрошен: перечитывание ждёт остальных запросов страницы.
+  const outdated = saved?.ticketId === ticketId && (startedTimeStamp ?? 0) <= saved.at;
   const { data: me } = useGetMeQuery(undefined);
   const companyOpen = seesCompanies(me?.role);
 
@@ -234,13 +236,13 @@ export function TicketPage() {
           <StatusForm
             key={`${ticket.status}-${ticket.type}`}
             ticket={ticket}
-            refreshing={isFetching}
+            refreshing={isFetching || outdated}
             onSaved={(result) => {
               setSaved({ ticketId, ...result });
             }}
           />
           {me?.role === 'lead' && (
-            <AssigneeForm key={ticket.id} ticket={ticket} refreshing={isFetching} />
+            <AssigneeForm key={ticket.id} ticket={ticket} refreshing={isFetching || outdated} />
           )}
           <SectionForm key={ticket.section?.code ?? ''} ticket={ticket} />
           <TicketIncident
