@@ -52,6 +52,7 @@ describe('история макроса', () => {
     expect(within(edited).queryByRole('button')).toBeNull();
 
     const first = screen.getByRole('listitem', { name: 'Версия 1' });
+    expect(first).toHaveTextContent('Категория: Вход');
     await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
     expect(backend.getMacros().find((m) => m.id === 'm1')?.version).toBe(2);
     expect(within(first).getByRole('button', { name: 'Вернуть' })).toHaveFocus();

@@ -86,6 +86,7 @@ export function MacroHistory({ macro }: { macro: Macro }) {
                 <details>
                   <summary>Текст этой версии</summary>
                   <p>{row.title}</p>
+                  <p className={styles.sub}>Категория: {row.category || 'не указана'}</p>
                   <p className={styles.text}>{row.text}</p>
                 </details>
               )}
