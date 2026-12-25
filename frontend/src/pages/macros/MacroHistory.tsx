@@ -38,7 +38,7 @@ function Changes({ before, after }: { before: MacroVersion; after: MacroVersion 
 
 /** История общего макроса для руководителя: кто, когда, что изменил, и возврат версии (#331). */
 export function MacroHistory({ macro }: { macro: Macro }) {
-  const { data, isError, error } = useGetMacroHistoryQuery(macro.id, {
+  const { data, isLoading, isError, error } = useGetMacroHistoryQuery(macro.id, {
     refetchOnMountOrArgChange: true,
   });
   const [restore, restoring] = useRestoreMacroMutation();
@@ -47,6 +47,7 @@ export function MacroHistory({ macro }: { macro: Macro }) {
   return (
     <section aria-label="История изменений">
       <h3>История изменений</h3>
+      {isLoading && <p role="status">Загрузка…</p>}
       {isError && (
         <p role="alert">{failure(error, `Не удалось загрузить историю: ${SERVER_DOWN}`)}</p>
       )}
