@@ -12,6 +12,8 @@ from support.models.staff import JournaledModel, JournaledQuerySet, StaffMember
 
 
 class MacroOp(models.TextChoices):
+    """Что сделали с макросом: видно в истории и в журнале доступа."""
+
     CREATED = "created", "Создан"
     EDITED = "edited", "Изменён"
     SHARED = "shared", "Стал общим"
