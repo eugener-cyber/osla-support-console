@@ -35,6 +35,8 @@ class ClientCorsMiddleware:
     """
 
     PREFIX = "/api/v1/client/"
+    # Сколько браузер помнит разрешение и не повторяет preflight, с.
+    MAX_AGE_SECONDS = 600
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
@@ -51,7 +53,7 @@ class ClientCorsMiddleware:
             response = HttpResponse(status=204)
             response["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
             response["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
-            response["Access-Control-Max-Age"] = "600"
+            response["Access-Control-Max-Age"] = str(self.MAX_AGE_SECONDS)
         else:
             response = self.get_response(request)
         if allowed:
