@@ -32,6 +32,7 @@ export const STAFF_ROLES: readonly Role[] = [
   'admin',
   'auditor',
   'sales',
+  'commercial',
 ];
 
 /** Логин — полный адрес: имя, одна «@», домен, без пробелов. Окончательно проверяет сервер. */

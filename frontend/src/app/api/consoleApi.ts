@@ -101,7 +101,7 @@ export interface ApiError {
 export interface Me {
   id: string;
   fullName: string;
-  role: 'operator' | 'engineer' | 'lead' | 'admin' | 'auditor' | 'sales';
+  role: 'operator' | 'engineer' | 'lead' | 'admin' | 'auditor' | 'sales' | 'commercial';
   sessionUntil: string;
   /** Включены замечания о консоли (#172): показывать кнопку «Сообщить о находке». */
   feedback?: boolean;
@@ -694,6 +694,13 @@ export const consoleApi = createApi({
         () => 'staffing/engineers/',
       ),
     }),
+    /** Коммерческие специалисты для замещений (#285): только руководителю. */
+    getSpecialists: build.query<Person[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getSpecialists(),
+        () => 'staffing/specialists/',
+      ),
+    }),
     getCompanyEscalations: build.query<Escalation[], string>({
       queryFn: endpoint(
         (backend, companyId) => backend.getCompanyEscalations(companyId),
@@ -1184,6 +1191,7 @@ export const {
   useGetAssignmentsQuery,
   useGetManagersQuery,
   useGetEngineersQuery,
+  useGetSpecialistsQuery,
   useGetCompanyEscalationsQuery,
   useOpenEscalationMutation,
   useExtendEscalationMutation,

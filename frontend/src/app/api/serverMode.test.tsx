@@ -1299,6 +1299,46 @@ describe('консоль на настоящем API', () => {
     });
   });
 
+  it('замещение коммерческих специалистов: список из staffing/specialists/ (#285)', async () => {
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
+      'GET /api/v1/assignments/': { body: [] },
+      'GET /api/v1/staffing/managers/': { body: [] },
+      'GET /api/v1/staffing/specialists/': { body: [{ id: 's-1', fullName: 'Кира' }] },
+      'GET /api/v1/substitutions/': { body: [] },
+      'GET /api/v1/work-hours/': { body: HOURS },
+      'GET /api/v1/ticket-routing/': { body: ROUTING },
+    });
+    renderAt('/admin');
+    await userEvent.click(await screen.findByRole('button', { name: 'Замещения' }));
+    const form = screen.getByRole('form', { name: 'Новое замещение' });
+    await userEvent.click(within(form).getByLabelText('Коммерческого специалиста'));
+    expect(await within(form).findAllByRole('option', { name: 'Кира' })).toHaveLength(2);
+  });
+
+  it('коммерческий специалист: карточка без запросов компании и привязок (#285)', async () => {
+    const url = `/api/v1/tickets/${TICKET.id}/`;
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'commercial' } },
+      [`GET ${url}`]: {
+        body: {
+          ...TICKET,
+          context: { role: '', device: '', events: [] },
+          companyCard: { name: 'Монолит', inn: '7707083893', stage: 2, operatorName: 'Анна' },
+        },
+      },
+      [`GET ${url}kb-suggestions/`]: { body: [] },
+      'GET /api/v1/product-sections/': { body: [] },
+    });
+    renderAt(`/tickets/${TICKET.id}`);
+    const card = await screen.findByRole('region', { name: 'Монолит' });
+    expect(card).toHaveTextContent('ИНН: 7707083893');
+    expect(card).toHaveTextContent('Аккаунт-менеджер: Анна');
+    expect(
+      calls.filter(({ url: path }) => /companies|problems|incidents|applications/.test(path)),
+    ).toEqual([]);
+  });
+
   it('журнал аудитора: параметры фильтров, проверка цепочки, текст отказа', async () => {
     const AUDITOR = { ...ME, role: 'auditor' };
     const ROW = {

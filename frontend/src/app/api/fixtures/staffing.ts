@@ -17,6 +17,11 @@ const MANAGERS: Person[] = [
   { id: 'am3', fullName: 'Вера Ким' },
 ];
 
+export const SPECIALISTS: Person[] = [
+  { id: 'cs1', fullName: 'Кира Лебедева' },
+  { id: 'cs2', fullName: 'Марк Юдин' },
+];
+
 interface Company extends CompanyAssignment {
   /** Открытые обращения текущего АМ: при передаче они переходят новому. */
   openTickets: number;
@@ -64,6 +69,11 @@ export function getManagers(): Person[] {
   return MANAGERS;
 }
 
+export function getSpecialists(): Person[] {
+  onlyLead();
+  return SPECIALISTS;
+}
+
 export function getAssignments(): CompanyAssignment[] {
   onlyLead();
   return companies.map((row) => ({
@@ -100,14 +110,15 @@ export function getSubstitutions(): Substitution[] {
   return live(Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
-/** Замещают друг друга аккаунт-менеджеры и инженеры, внутри своей роли (#285). */
+/** Замещают друг друга аккаунт-менеджеры, инженеры и специалисты, внутри своей роли (#285). */
 function sameRolePair(absentId: string, substituteId: string): [Person, Person] {
-  const find = (id: string) => [...MANAGERS, ...ENGINEERS].find((person) => person.id === id);
+  const roles = [MANAGERS, ENGINEERS, SPECIALISTS];
+  const find = (id: string) => roles.flat().find((person) => person.id === id);
   const [absent, substitute] = [find(absentId), find(substituteId)];
   if (absent === undefined || substitute === undefined) {
     throw new ValidationError('Нужен действующий сотрудник');
   }
-  if (MANAGERS.includes(absent) !== MANAGERS.includes(substitute)) {
+  if (!roles.some((people) => people.includes(absent) && people.includes(substitute))) {
     throw new ValidationError('Замещающий должен быть той же роли');
   }
   return [absent, substitute];

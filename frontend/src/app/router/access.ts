@@ -8,6 +8,7 @@ export type Role = Me['role'];
  * перехода с корня. Права всё равно проверяет сервер: здесь только не ведём туда, где будет отказ.
  *
  * - Портфель и обращения: администратор и аудитор не видят данных компаний (ADR-0002).
+ *   Коммерческий специалист видит только свои незакрытые обращения, компаний — нет (#285, ADR-0025).
  * - Проблемы продукта: аккаунт-менеджеры, инженеры и руководитель (#226, ADR-0020).
  * - Инциденты SEV: те же роли (#249, ADR-0021); объявляют и закрывают руководитель и инженер.
  * - Заявки: руководитель и аккаунт-менеджеры (ADR-0015, `IsApplicationStaff`).
@@ -25,7 +26,12 @@ export const SECTIONS = [
     label: 'Портфель',
     roles: ['operator', 'engineer', 'lead'],
   },
-  { key: 'tickets', to: '/tickets', label: 'Обращения', roles: ['operator', 'engineer', 'lead'] },
+  {
+    key: 'tickets',
+    to: '/tickets',
+    label: 'Обращения',
+    roles: ['operator', 'engineer', 'lead', 'commercial'],
+  },
   { key: 'problems', to: '/problems', label: 'Проблемы', roles: ['operator', 'engineer', 'lead'] },
   {
     key: 'incidents',
@@ -42,7 +48,7 @@ export const SECTIONS = [
     key: 'kb',
     to: '/kb',
     label: 'База знаний',
-    roles: ['operator', 'engineer', 'lead', 'admin', 'auditor', 'sales'],
+    roles: ['operator', 'engineer', 'lead', 'admin', 'auditor', 'sales', 'commercial'],
   },
 ] as const satisfies readonly {
   key: string;
@@ -61,6 +67,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   admin: 'администратор',
   auditor: 'аудитор',
   sales: 'менеджер продаж',
+  commercial: 'коммерческий специалист',
 };
 
 /** Название роли; незнакомую серверу консоли роль показываем как есть, а не «undefined». */
@@ -108,4 +115,14 @@ export function section(key: SectionKey): Section {
 /** Инцидентами управляют руководитель и инженер L3 (#249, решение владельца 23.12.2026). */
 export function managesIncidents(role: Role | undefined): boolean {
   return role === 'lead' || role === 'engineer';
+}
+
+/** Роли, которым открыты карточки компаний; коммерческому специалисту — только краткая (#285). */
+export function seesCompanies(role: Role | undefined): boolean {
+  return role !== undefined && (section('portfolio').roles as readonly Role[]).includes(role);
+}
+
+/** Групповые действия с обращениями — как `IsTicketStaff` на сервере (#267, #285). */
+export function managesTicketsInBulk(role: Role | undefined): boolean {
+  return role === 'operator' || role === 'engineer' || role === 'lead';
 }

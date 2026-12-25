@@ -3,9 +3,11 @@ import { Link, useParams } from 'react-router';
 
 import {
   useGetCompanyQuery,
+  useGetMeQuery,
   useGetTicketQuery,
   useGetUserFeedQuery,
 } from '../../app/api/consoleApi';
+import { seesCompanies } from '../../app/router/access';
 import { STAGES } from '../../entities/company/model';
 import { SignalBadge } from '../../entities/company/SignalBadge';
 import { NormTimer } from '../../entities/ticket/NormTimer';
@@ -14,6 +16,8 @@ import {
   type Ticket,
   TICKET_STATUS_LABELS,
   TICKET_TYPE_LABELS,
+  type TicketCompanyCard,
+  type TicketStatus,
 } from '../../entities/ticket/model';
 import { dateTime } from '../../shared/lib/format';
 import { describe } from '../../widgets/feed-sessions/describe';
@@ -95,6 +99,36 @@ function CompanySummary({ companyId }: { companyId: string }) {
   );
 }
 
+/** Кому карточка компании не открыта (#285): без ссылки, сигнала и запроса карточки. */
+function ShortCompany({ card }: { card: TicketCompanyCard }) {
+  return (
+    <section aria-labelledby="company" className={styles.panel}>
+      <h2 id="company">{card.name}</h2>
+      <div>ИНН: {card.inn === '' ? 'не указан' : card.inn}</div>
+      <div>Этап: {card.stage === null ? 'не определён' : STAGES[card.stage]}</div>
+      <div>Аккаунт-менеджер: {card.operatorName ?? 'не назначен'}</div>
+    </section>
+  );
+}
+
+/**
+ * Своё обращение решено, и вместе с ним закончился доступ (#285, ADR-0025): объяснить, а не
+ * показать «не найдено».
+ */
+function AccessEnded({ status }: { status: TicketStatus }) {
+  return (
+    <>
+      <p role="status">
+        {status === 'closed' ? 'Обращение закрыто' : 'Обращение решено'}, доступ к нему закончился.
+        Если клиент ответит, оно вернётся в список.
+      </p>
+      <p>
+        <Link to="/tickets">← Обращения</Link>
+      </p>
+    </>
+  );
+}
+
 function AuthorFeed({ companyId, userId }: { companyId: string; userId: string }) {
   const { currentData: feed, isFetching } = useGetUserFeedQuery({ companyId, userId });
   return (
@@ -130,12 +164,15 @@ export function TicketPage() {
   const setReply = (text: string) => {
     setDraft({ ticketId, text });
   };
+  const [final, setFinal] = useState<{ ticketId: string; status: TicketStatus } | null>(null);
+  const { data: me } = useGetMeQuery(undefined);
+  const companyOpen = seesCompanies(me?.role);
 
   if (isFetching && !ticket) {
     return <p role="status">Загрузка…</p>;
   }
   if (error && 'status' in error && error.status === 404) {
-    return <NotFoundPage />;
+    return final?.ticketId === ticketId ? <AccessEnded status={final.status} /> : <NotFoundPage />;
   }
   if (!ticket) {
     return <p role="alert">Не удалось загрузить обращение.</p>;
@@ -163,7 +200,13 @@ export function TicketPage() {
           <TicketMerge ticket={ticket} />
           <Conversation ticket={ticket} />
           <ReplyForm ticketId={ticket.id} text={reply} setText={setReply} />
-          <StatusForm key={`${ticket.status}-${ticket.type}`} ticket={ticket} />
+          <StatusForm
+            key={`${ticket.status}-${ticket.type}`}
+            ticket={ticket}
+            onFinal={(status) => {
+              setFinal({ ticketId, status });
+            }}
+          />
           <SectionForm key={ticket.section?.code ?? ''} ticket={ticket} />
           <TicketIncident
             ticket={ticket}
@@ -172,13 +215,19 @@ export function TicketPage() {
             }}
           />
           <TicketProblem ticket={ticket} />
-          <Context ticket={ticket} />
+          {companyOpen && <Context ticket={ticket} />}
           <History ticket={ticket} />
         </div>
         <div>
           <KbSuggestions ticketId={ticket.id} />
-          <CompanySummary companyId={ticket.companyId} />
-          <AuthorFeed companyId={ticket.companyId} userId={ticket.authorId} />
+          {companyOpen ? (
+            <>
+              <CompanySummary companyId={ticket.companyId} />
+              <AuthorFeed companyId={ticket.companyId} userId={ticket.authorId} />
+            </>
+          ) : (
+            <ShortCompany card={ticket.companyCard} />
+          )}
         </div>
       </div>
     </>

@@ -1,4 +1,5 @@
 import type { PortfolioRow } from '../../../entities/company/model';
+import type { TicketCompanyCard } from '../../../entities/ticket/model';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
 // Синтетические данные из прототипа консоли: вымышленные компании, не клиенты OSLA.
@@ -170,10 +171,14 @@ export function assignOwner(id: string, owner: Owner): void {
 
 /**
  * Портфель текущего сотрудника: руководитель видит все компании, остальные — закреплённые за
- * «Анной». Упрощение: инженер L3 видит то же, что L2, без видимости по эскалациям.
+ * «Анной», коммерческий специалист — ни одной (#285). Упрощение: инженер L3 видит то же, что L2,
+ * без видимости по эскалациям.
  */
 export function visibleCompanies(): PortfolioRow[] {
   const lead = operatorLevel() === 'lead';
+  if (operatorLevel() === 'commercial') {
+    return [];
+  }
   return store
     .filter((one) => lead || one.owner?.id === CURRENT_OPERATOR_ID)
     .map((one) => {
@@ -181,4 +186,15 @@ export function visibleCompanies(): PortfolioRow[] {
       delete row.owner;
       return row;
     });
+}
+
+/** Краткая карточка компании обращения (#285): есть у всех ролей, даже без доступа к компании. */
+export function companyCardOf(id: string): TicketCompanyCard {
+  const found = store.find((one) => one.id === id);
+  return {
+    name: found?.name ?? '',
+    inn: found?.inn ?? '',
+    stage: found?.stage ?? null,
+    operatorName: found?.owner?.fullName ?? null,
+  };
 }

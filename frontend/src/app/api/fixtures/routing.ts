@@ -45,9 +45,6 @@ export function changeTicketRouting(change: TicketRoutingChange): TicketRouting 
   if (types.length !== TICKET_TYPES.length || new Set(types).size !== types.length) {
     throw new ValidationError('Укажите очередь для каждого типа обращения');
   }
-  if (change.routes.some((route) => route.queue === 'commercial')) {
-    throw new ValidationError('Очередь «Коммерческая» заработает вместе с ролью её исполнителей');
-  }
   const queueOf = new Map(change.routes.map((route) => [route.type, route.queue]));
   const next = TICKET_TYPES.map((type) => {
     const queue = queueOf.get(type);

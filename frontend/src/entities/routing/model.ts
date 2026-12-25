@@ -1,6 +1,6 @@
 import type { TicketType } from '../ticket/model';
 
-/** Очередь обращения (#285, ADR-0025). `commercial` — с ролью «Коммерческий специалист» (П3). */
+/** Очередь обращения (#285, ADR-0025). `commercial` разбирают коммерческие специалисты. */
 export type TicketQueue = 'owner' | 'technical' | 'commercial';
 
 export interface TicketRoute {
@@ -21,8 +21,9 @@ export interface TicketRoutingChange {
   routes: TicketRoute[];
 }
 
-/** Очереди, которые сейчас можно выбрать: у коммерческой пока нет исполнителей. */
+/** Очереди для выбора на экране правил. */
 export const QUEUE_CHOICES: { value: TicketQueue; label: string }[] = [
   { value: 'owner', label: 'Аккаунт-менеджер компании' },
   { value: 'technical', label: 'Техническая' },
+  { value: 'commercial', label: 'Коммерческая' },
 ];
