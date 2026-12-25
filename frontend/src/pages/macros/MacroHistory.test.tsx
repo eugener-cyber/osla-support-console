@@ -33,6 +33,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   setOperatorLevel('L2');
 });
 
@@ -62,6 +63,35 @@ describe('история макроса', () => {
       text: GOOD,
     });
     expect(screen.getAllByRole('listitem', { name: /^Версия/ })).toHaveLength(3);
+  });
+
+  it('макрос изменили до возврата — отказ объяснён, возврата нет', async () => {
+    await openMacro('lead', /^Вход/);
+    await user.click(screen.getByRole('button', { name: 'История' }));
+    const first = await screen.findByRole('listitem', { name: 'Версия 1' });
+    await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
+    backend.editMacro({
+      id: 'm1',
+      title: 'Вход',
+      category: 'Вход',
+      text: 'Сосед',
+      shared: true,
+      version: 2,
+    });
+    await user.click(within(first).getByRole('button', { name: 'Вернуть' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Макрос уже изменили');
+    expect(backend.getMacros().find((m) => m.id === 'm1')?.text).toBe('Сосед');
+    // История перечитана: правка соседа видна.
+    expect(await screen.findByRole('listitem', { name: 'Версия 3' })).toBeInTheDocument();
+  });
+
+  it('история не загрузилась — ошибка на экране', async () => {
+    vi.spyOn(backend, 'getMacroHistory').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    await openMacro('lead', /^Вход/);
+    await user.click(screen.getByRole('button', { name: 'История' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить историю');
   });
 
   it('в архиве версию не вернуть', async () => {
