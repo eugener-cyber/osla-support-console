@@ -21,7 +21,7 @@ from django.db import connection, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
-from support.applications import ASSIGNMENT_LOCK, move_tickets
+from support.applications import ASSIGNMENT_LOCK, lock_open_tickets, move_tickets
 from support.audit import acting_as
 from support.deals import OWNER_ROLES, open_deals_of
 from support.models import (
@@ -138,7 +138,7 @@ def lock_companies(staff: StaffMember, now: datetime) -> set[UUID]:
     """
     assigned = CompanyAssignment.objects.filter(operator=staff).filter(_live(now))
     rows = (
-        ClientCompany.objects.select_for_update()
+        ClientCompany.objects.select_for_update(no_key=True)
         .filter(pk__in=assigned.values("company_id"))
         .order_by("pk")
         .values_list("pk", "removed_at")
@@ -182,16 +182,17 @@ def _release_removed(
     Решение Архитектора 20.12.2026 (#135): восстановленная в Core компания приходит свободной,
     руководитель видит её в «Закреплениях». Вызывать под ``acting_as`` автора смены роли.
     """
-    released = (
+    released = list(
         CompanyAssignment.objects.select_for_update()
         .filter(operator=staff, company_id__in=removed, starts_at__lte=now)
         .filter(_live(now))
         .order_by("company_id")
     )
+    tickets = lock_open_tickets(a.company_id for a in released)
     for assignment in released:
         assignment.ends_at = now
         assignment.save()
-        move_tickets(assignment.company_id, staff, None, admin, reason="role_change")
+    move_tickets(tickets, staff, None, admin, reason="role_change")
 
 
 def new_staff(full_name: str, yandex_login: str, role: str) -> StaffMember:
@@ -220,7 +221,7 @@ def update_staff(actor: StaffMember, staff_id: UUID, changes: StaffChanges) -> S
         lock_staff()
         admin = _admin(actor)
         # Строку цели держим до конца: её пишут ещё сверка с 360 и первый вход (ревью #125).
-        staff = StaffMember.objects.select_for_update().get(pk=staff_id)
+        staff = StaffMember.objects.select_for_update(no_key=True).get(pk=staff_id)
         before = {name: getattr(staff, name) for name in _EDITABLE}
         if changes.full_name is not None:
             staff.full_name = _name(changes.full_name)
@@ -280,7 +281,7 @@ def set_blocked(actor: StaffMember, staff_id: UUID, *, blocked: bool) -> StaffMe
     with transaction.atomic():
         lock_staff()
         admin = _admin(actor)
-        staff = StaffMember.objects.select_for_update().get(pk=staff_id)
+        staff = StaffMember.objects.select_for_update(no_key=True).get(pk=staff_id)
         if staff.is_blocked == blocked:
             return staff
         if blocked and staff.pk == admin.pk:

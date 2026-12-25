@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -581,8 +582,23 @@ def _stage_one(app: Application, company_id: UUID, staff: StaffMember) -> None:
                     "to": app.received_at.isoformat(), "source": "application"})  # fmt: skip
 
 
+def lock_open_tickets(company_ids: Iterable[UUID]) -> list[Ticket]:
+    """Заблокировать незакрытые обращения компаний, по возрастанию id (#312).
+
+    Вызывать под блокировкой строк компаний и до первой записи в журнал: остальные операции
+    берут строку обращения раньше журнала. Берутся обращения всех исполнителей — иначе то,
+    которое прямо сейчас переводят на прежнего аккаунт-менеджера, осталось бы за ним.
+    """
+    return list(
+        Ticket.objects.select_for_update()
+        .filter(company_id__in=list(company_ids))
+        .exclude(status__in=[s.value for s in FINAL_STATUSES])
+        .order_by("id")
+    )
+
+
 def move_tickets(
-    company_id: UUID,
+    tickets: Iterable[Ticket],
     previous: StaffMember,
     new: UUID | None,
     actor: StaffMember,
@@ -592,22 +608,19 @@ def move_tickets(
 
     ``reason`` — «link» при связи заявки, «transfer» при передаче компании руководителем,
     «role_change» при смене роли АМ: тогда ``new`` — ``None``, обращения остаются без
-    исполнителя (#135). ``actor`` — кто передал: он в истории обращения (#285). Вызывать под
-    блокировкой строки компании."""
-    tickets = (
-        Ticket.objects.select_for_update()
-        .filter(company_id=company_id, assignee=previous)
-        .exclude(status__in=[s.value for s in FINAL_STATUSES])
-    )
+    исполнителя (#135). ``actor`` — кто передал: он в истории обращения (#285). ``tickets`` —
+    из ``lock_open_tickets``; обращения других исполнителей остаются у них."""
     moved = 0
     for ticket in tickets:
+        if ticket.assignee_id != previous.pk:
+            continue
         ticket.assignee_id = new
         ticket.save(update_fields=["assignee", "updated_at"])
         TicketEvent.objects.create(
             ticket=ticket, kind=TicketEvent.Kind.ASSIGNEE, before=previous.pk.hex,
             after=new.hex if new is not None else "", staff=actor,
         )  # fmt: skip
-        record(AuditAction.TICKET_CHANGED, company_id=company_id, object_type="support.ticket",
+        record(AuditAction.TICKET_CHANGED, company_id=ticket.company_id, object_type="support.ticket",
                object_id=str(ticket.pk),
                details={"assignee": str(new) if new is not None else None, "from": str(previous.pk), "reason": reason})  # fmt: skip
         moved += 1
@@ -633,13 +646,15 @@ def link_application(application_id: UUID, company_id: UUID, staff: StaffMember)
         # затем этап (ревью #116).
         # Удалённая в Core компания — как несуществующая (#131).
         company = (
-            ClientCompany.objects.select_for_update().filter(pk=company_id, removed_at=None).first()
+            ClientCompany.objects.select_for_update(no_key=True)
+            .filter(pk=company_id, removed_at=None)
+            .first()
         )
         if company is None:
             raise ApplicationRuleError("Компания не найдена")
         now = timezone.now()
         current = (
-            CompanyAssignment.objects.select_for_update()
+            CompanyAssignment.objects.select_for_update(of=("self",))
             .filter(_active(now), company_id=company_id)
             .select_related("operator")
             .first()
@@ -655,9 +670,10 @@ def link_application(application_id: UUID, company_id: UUID, staff: StaffMember)
             if CompanyAssignment.objects.filter(company_id=company_id, starts_at__gt=now).exists():
                 raise ApplicationRuleError("У компании запланировано закрепление")
             if current is not None and owner is not None:
+                open_tickets = lock_open_tickets([company_id])
                 current.ends_at = now
                 current.save()
-                moved = move_tickets(company_id, owner, app.assignee_id, staff)
+                moved = move_tickets(open_tickets, owner, app.assignee_id, staff)
             CompanyAssignment(company_id=company_id, operator_id=app.assignee_id,
                               starts_at=now).save()  # fmt: skip
         previous = app.status

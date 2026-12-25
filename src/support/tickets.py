@@ -438,7 +438,7 @@ def link_problem(ticket_id: UUID, problem_id: UUID, staff: StaffMember) -> bool:
     """
     with transaction.atomic():
         ticket = _locked(ticket_id)
-        problem = Problem.objects.select_for_update().get(id=problem_id)
+        problem = Problem.objects.select_for_update(no_key=True).get(id=problem_id)
         if ticket.problem_id == problem.id:
             return False
         if ticket.problem_id is not None:
@@ -565,7 +565,7 @@ def notify_problem(problem_id: UUID, staff: StaffMember, text: str) -> ProblemNo
             .select_related("company", "author")
             .order_by("id")
         )
-        problem = Problem.objects.select_for_update().get(id=problem_id)
+        problem = Problem.objects.select_for_update(no_key=True).get(id=problem_id)
         if problem.status != ProblemStatus.FIXED:
             raise TicketRuleError("Сообщить затронутым можно, когда проблема исправлена")
         messages: list[TicketMessage] = []

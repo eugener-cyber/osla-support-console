@@ -56,7 +56,7 @@ def change_problem(problem_id: UUID, staff: StaffMember, changes: dict[str, Any]
     """
     lead = staff.role == "lead"
     with transaction.atomic():
-        problem = Problem.objects.select_for_update().get(id=problem_id)
+        problem = Problem.objects.select_for_update(no_key=True).get(id=problem_id)
         if problem.status == ProblemStatus.CLOSED:
             raise TicketRuleError("Проблема закрыта: правок нет")
         text = changes.keys() & {"title", "description", "section", "devTask"}
