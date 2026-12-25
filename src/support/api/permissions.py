@@ -12,6 +12,7 @@ if TYPE_CHECKING:  # DRF импортирует этот модуль, пока 
 
 
 OUTSIDE_NETWORK = "Доступ к консоли — только из сети OSLA или через VPN"
+CLIENT_UNAVAILABLE = "Поддержка временно недоступна, повторите через минуту"
 
 
 def _outside_network(request: Request, staff: Any) -> NoReturn:
@@ -148,16 +149,23 @@ class IsClientMember(BasePermission):
     """Пользователь OSLA с JWT ASU, который состоит в компании из токена (запрет по умолчанию).
 
     Проверяется по копии Core (ADR-0007): пользователь есть, не удалён, активен и не заблокирован,
-    а его членство в компании из токена не удалено. Найденные пользователь и компания кладутся в
-    ``request.client_user`` и ``request.client_membership``.
+    а его членство в компании из токена не удалено. Копия отказала — пользователь перечитывается
+    из Core (#305); Core не ответил — 503, а не отказ. Найденные пользователь и компания кладутся в
+    ``request.client_user`` и ``request.client_membership``, срок вызовов Core — в
+    ``request.core_deadline``.
     """
 
     message = "Обращения доступны только пользователям компаний-клиентов OSLA"
 
     def has_permission(self, request: Request, view: APIView) -> bool:
+        from time import monotonic
         from uuid import UUID
 
-        from support.models import ClientUser, CompanyMembership, StaffMember
+        from support.api.company_permissions import CoreNotAnswering
+        from support.asu_gateway import ServiceUnavailable
+        from support.core.on_demand import BUDGET_SECONDS, find_or_load
+        from support.core.sync import refresh_user
+        from support.models import CompanyMembership, StaffMember
 
         user = request.user
         if isinstance(user, StaffMember) or not getattr(user, "is_authenticated", False):
@@ -167,18 +175,38 @@ class IsClientMember(BasePermission):
             company_id = UUID(str(getattr(user, "company_id", None)))
         except ValueError:
             return False
-        client = ClientUser.objects.filter(
-            id=user_id, removed_at__isnull=True, is_active=True, is_blocked=False
-        ).first()
-        if client is None:
-            return False
-        membership = CompanyMembership.objects.filter(
-            user=client, company_id=company_id, removed_at__isnull=True
-        ).first()
+
+        def find() -> CompanyMembership | None:
+            return (
+                CompanyMembership.objects.select_related("user")
+                .filter(
+                    user_id=user_id,
+                    company_id=company_id,
+                    removed_at__isnull=True,
+                    user__removed_at__isnull=True,
+                    user__is_active=True,
+                    user__is_blocked=False,
+                )
+                .first()
+            )
+
+        deadline = monotonic() + BUDGET_SECONDS
+        try:
+            membership = find_or_load(
+                "user",
+                user_id,
+                mark=f"user:{user_id}:{company_id}",
+                find=find,
+                refresh=refresh_user,
+                deadline=deadline,
+            )
+        except ServiceUnavailable as exc:
+            raise CoreNotAnswering(CLIENT_UNAVAILABLE) from exc
         if membership is None:
             return False
-        request.client_user = client  # type: ignore[attr-defined]
+        request.client_user = membership.user  # type: ignore[attr-defined]
         request.client_membership = membership  # type: ignore[attr-defined]
+        request.core_deadline = deadline  # type: ignore[attr-defined]
         return True
 
 
