@@ -148,7 +148,7 @@ def main() -> int:  # pragma: no cover - запуск из stand/run.sh
     token = f"Token {encrypt(key, key)}"
     with httpx.Client(base_url=CONSOLE, timeout=10) as client:
         sent = send(events(datetime.now().astimezone()) + help_events(), client, token)
-    print(f"События стенда: отправлено {sent} (повторы консоль пропустит)")
+    print(f"События стенда: отправлено {sent} (повторы SupDesk пропустит)")
     return 0
 
 

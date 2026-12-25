@@ -1,6 +1,6 @@
-# OSLA Support Console
+# SupDesk
 
-Консоль поддержки OSLA Workspace — сервис для платформы ASU (рабочее имя ASU-S-SUPPORT).
+SupDesk — консоль поддержки OSLA Workspace, сервис для платформы ASU (рабочее имя ASU-S-SUPPORT).
 
 - Разработка по двухагентной схеме: план каждого пакета работ утверждается до кода, каждый PR проверяет независимый Проверяющий, merge делает Проверяющий.
 - Выкладку делает владелец своим конвейером на git.osla.ru, ASU готовит окружение один раз: [docs/deploy-gitlab.md](docs/deploy-gitlab.md) ([ADR-0022](docs/adr/0022-self-service-deploy.md)).
