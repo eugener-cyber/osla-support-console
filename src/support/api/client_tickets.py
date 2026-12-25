@@ -24,8 +24,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from support import tickets
-from support.api.permissions import IsClientMember
+from support.api.company_permissions import CoreNotAnswering
+from support.api.permissions import CLIENT_UNAVAILABLE, IsClientMember
 from support.api.throttles import ClientTicketThrottle, post_only
+from support.asu_gateway import ServiceUnavailable
+from support.core.on_demand import find_or_load
+from support.core.sync import refresh_company
 from support.models import ClientCompany, Ticket, TicketMessage
 from support.services.tickets import CLIENT_STATUSES, TicketRuleError, TicketType, client_status
 
@@ -124,6 +128,21 @@ def _respond(ticket_id: UUID, code: int = status.HTTP_200_OK) -> Response:
     return Response(ClientTicketSerializer(ticket).data, status=code)
 
 
+def _company(company_id: UUID, deadline: float) -> ClientCompany | None:
+    """Компания из копии; ещё не скопированная перечитывается из Core (#305)."""
+    try:
+        return find_or_load(
+            "company",
+            company_id,
+            mark=f"company:{company_id}",
+            find=ClientCompany.objects.filter(id=company_id, removed_at__isnull=True).first,
+            refresh=refresh_company,
+            deadline=deadline,
+        )
+    except ServiceUnavailable as exc:
+        raise CoreNotAnswering(CLIENT_UNAVAILABLE) from exc
+
+
 def _context(request: Request) -> dict[str, Any]:
     """Контекст из того, что клиент подделать не может: заголовок устройства и подписанный JWT."""
     role = getattr(request.user, "role", None) or request.client_membership.type  # type: ignore[attr-defined]
@@ -168,9 +187,7 @@ class ClientTicketsView(APIView):
         new = NewTicketSerializer(data=request.data)
         new.is_valid(raise_exception=True)
         membership = request.client_membership  # type: ignore[attr-defined]
-        company = ClientCompany.objects.filter(
-            id=membership.company_id, removed_at__isnull=True
-        ).first()
+        company = _company(membership.company_id, request.core_deadline)  # type: ignore[attr-defined]
         if company is None:
             raise ValidationError({"detail": "Компания ещё не загружена в консоль поддержки"})
         ticket = tickets.open_ticket(
