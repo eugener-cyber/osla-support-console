@@ -37,6 +37,8 @@ class MacroRuleError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class MacroFields:
+    """То, что сотрудник задаёт в форме; архив и версия меняются отдельно."""
+
     title: str
     category: str
     text: str
@@ -49,6 +51,7 @@ def visible_macros(staff: StaffMember) -> QuerySet[Macro]:
 
 
 def can_edit(macro: Macro, staff: StaffMember) -> bool:
+    """Личный меняет автор, общий — автор и руководитель. Видимость проверяется раньше."""
     return macro.author_id == staff.pk or (macro.shared and staff.role == StaffRole.LEAD)
 
 
@@ -62,6 +65,7 @@ def shared_versions(macro: Macro) -> QuerySet[MacroVersion]:
 
 
 def create_macro(actor: StaffMember, fields: MacroFields) -> Macro:
+    """Новый макрос, общий или личный; автор — ``actor``."""
     with transaction.atomic():
         staff = _fresh(actor)
         macro = Macro(
@@ -77,6 +81,7 @@ def create_macro(actor: StaffMember, fields: MacroFields) -> Macro:
 
 
 def edit_macro(actor: StaffMember, macro_id: UUID, fields: MacroFields, version: int) -> Macro:
+    """Сохранить правку версии ``version``. Те же данные — без новой версии."""
     with transaction.atomic():
         macro, staff = _locked(actor, macro_id, version)
         _check_not_archived(macro)
@@ -89,6 +94,7 @@ def edit_macro(actor: StaffMember, macro_id: UUID, fields: MacroFields, version:
 
 
 def set_macro_archived(actor: StaffMember, macro_id: UUID, archived: bool, version: int) -> Macro:
+    """Убрать в архив или вернуть. Макрос уже там, где нужно, — без новой версии."""
     with transaction.atomic():
         macro, staff = _locked(actor, macro_id, version)
         if macro.archived != archived:
@@ -100,9 +106,7 @@ def set_macro_archived(actor: StaffMember, macro_id: UUID, archived: bool, versi
 def restore_macro(actor: StaffMember, macro_id: UUID, to: int, version: int) -> Macro:
     """Вернуть название, категорию и текст версии ``to``. Общий и архив не меняются."""
     with transaction.atomic():
-        macro, staff = _locked(actor, macro_id, version)
-        if staff.role != StaffRole.LEAD:
-            raise NotAllowedError("Прежнюю версию возвращает руководитель")
+        macro, staff = _locked(actor, macro_id, version, lead_only=True)
         old = shared_versions(macro).filter(version=to).first()
         if old is None:
             raise MacroNotFoundError
@@ -119,11 +123,15 @@ def _fresh(actor: StaffMember) -> StaffMember:
     return staff
 
 
-def _locked(actor: StaffMember, macro_id: UUID, version: int) -> tuple[Macro, StaffMember]:
+def _locked(
+    actor: StaffMember, macro_id: UUID, version: int, lead_only: bool = False
+) -> tuple[Macro, StaffMember]:
     macro = Macro.objects.select_for_update().filter(pk=macro_id).first()
     staff = _fresh(actor)
     if macro is None or not (macro.shared or macro.author_id == staff.pk):
         raise MacroNotFoundError
+    if lead_only and staff.role != StaffRole.LEAD:
+        raise NotAllowedError("Прежнюю версию возвращает руководитель")
     if not can_edit(macro, staff):
         raise NotAllowedError("Общий макрос меняют его автор и руководитель")
     if macro.version != version:
