@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { type Ref, useId } from 'react';
 
 import styles from './ReplyField.module.scss';
 
@@ -11,6 +11,7 @@ export function ReplyField({
   maxLength,
   sending,
   hideSend = false,
+  fieldRef,
 }: {
   label: string;
   text: string;
@@ -20,6 +21,8 @@ export function ReplyField({
   sending: boolean;
   /** Кнопку заменяет другая, например подтверждение. */
   hideSend?: boolean;
+  /** Само поле: чтобы вставить текст туда, где курсор. */
+  fieldRef?: Ref<HTMLTextAreaElement>;
 }) {
   const id = useId();
   return (
@@ -28,6 +31,7 @@ export function ReplyField({
       <div className={styles.field}>
         <textarea
           id={id}
+          ref={fieldRef}
           value={text}
           rows={rows}
           maxLength={maxLength}
