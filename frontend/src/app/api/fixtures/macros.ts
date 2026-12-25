@@ -204,5 +204,9 @@ export function restoreMacro(arg: { id: string; to: number; version: number }): 
   }
   notArchived(macro);
   const { title, category, text } = old;
-  return save(next(macro, 'restored', ANNA, { title, category, text }, undefined, arg.to));
+  // Как на сервере: то же содержимое новой версии не создаёт.
+  const same = title === macro.title && category === macro.category && text === macro.text;
+  return same
+    ? view(macro)
+    : save(next(macro, 'restored', ANNA, { title, category, text }, undefined, arg.to));
 }

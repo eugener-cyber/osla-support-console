@@ -90,6 +90,13 @@ describe('история макроса', () => {
     expect(await screen.findByRole('listitem', { name: 'Версия 3' })).toBeInTheDocument();
   });
 
+  it('возврат к тому же содержимому новой версии не создаёт', () => {
+    setOperatorLevel('lead');
+    backend.restoreMacro({ id: 'm1', to: 1, version: 2 });
+    expect(backend.restoreMacro({ id: 'm1', to: 1, version: 3 })?.version).toBe(3);
+    expect(backend.getMacroHistory('m1')).toHaveLength(3);
+  });
+
   it('история не загрузилась — ошибка на экране', async () => {
     vi.spyOn(backend, 'getMacroHistory').mockImplementation(() => {
       throw new Error('нет связи');
