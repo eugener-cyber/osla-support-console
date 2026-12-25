@@ -89,7 +89,7 @@ function checkedName(value: string): string {
 /** Как IsAdmin на сервере: сотрудниками управляет только администратор. */
 function onlyAdmin(): void {
   if (operatorLevel() !== 'admin') {
-    throw new ForbiddenError('Сотрудниками управляет администратор консоли');
+    throw new ForbiddenError('Сотрудниками управляет администратор SupDesk');
   }
 }
 
