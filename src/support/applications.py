@@ -18,12 +18,13 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import Count, Max, Q, QuerySet
 from django.utils import timezone
 
 from support.audit import SYSTEM, acting_as, record
 from support.catalog.calendar import StoredCalendar
+from support.locks import ASSIGNMENT_LOCK, take_lock
 from support.models import (
     Application,
     ApplicationEvent,
@@ -64,9 +65,6 @@ from support.work_hours import current_schedule
 
 logger = logging.getLogger(__name__)
 
-ASSIGNMENT_LOCK = 0x05A11C47
-"""Ключ ``pg_advisory_xact_lock`` распределения заявок."""
-
 _OPEN = [s.value for s in OPEN_STATUSES]
 Event = ApplicationEvent.Kind
 
@@ -87,11 +85,6 @@ class NewApplication:
     consent_version: str | None = None
     consent_at: datetime | None = None
     site_request_id: str | None = None
-
-
-def _lock_assignment() -> None:
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [ASSIGNMENT_LOCK])
 
 
 def _active(now: datetime) -> Q:
@@ -199,7 +192,7 @@ def create_application(
     """
     app = _prepare(data, by, schedule, calendar)
     with transaction.atomic():
-        _lock_assignment()
+        take_lock(ASSIGNMENT_LOCK)
         _assign_and_save(app, data, by)
     _warn_without_due(app)
     return app
@@ -227,7 +220,7 @@ def receive_site_application(
         raise ValueError("Заявка с сайта — с источником site и id заявки на сайте")
     app = _prepare(data, None, schedule, calendar)
     with transaction.atomic():
-        _lock_assignment()
+        take_lock(ASSIGNMENT_LOCK)
         known = Application.objects.filter(site_request_id=data.site_request_id).first()
         if known is not None:
             return SiteIntake(known, created=False)
@@ -321,7 +314,7 @@ def waiting_contact(rule: Q) -> QuerySet[Application]:
 
 
 def _locked(application_id: UUID) -> Application:
-    _lock_assignment()
+    take_lock(ASSIGNMENT_LOCK)
     return Application.objects.select_for_update().get(pk=application_id)
 
 

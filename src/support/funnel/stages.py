@@ -8,10 +8,11 @@ from typing import Final
 from uuid import UUID
 
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import F
 from django.db.models.functions import Least
 
+from support.locks import FUNNEL_LOCK, try_lock
 from support.models import (
     ClientCompany,
     CompanyStage,
@@ -28,8 +29,6 @@ from support.services.funnel_stages import CompletedStep, FunnelRules, merged, s
 OVERLAP: Final = timedelta(minutes=5)
 # Этапы, которые отмечает руководитель; в API номер этапа — Stage + 1 (как в ТЗ).
 _FIELDS: Final = ("type", "company_id", "user_id", "platform", "occurred_at", "received_at")
-# Ключ advisory-lock пересчёта: два запуска одновременно не идут (ключ журнала — другой).
-_LOCK_KEY: Final = 0x5355_5050_4655_4E4C  # "SUPPFUNL"
 MANUAL_STAGES: Final = frozenset({Stage.APPLICATION_SUBMITTED, Stage.ORGANIZATION_VERIFIED})
 
 
@@ -109,10 +108,8 @@ def update_stages() -> int | None:
     """
     funnel = rules()
     with transaction.atomic():
-        with connection.cursor() as db:
-            db.execute("SELECT pg_try_advisory_xact_lock(%s)", [_LOCK_KEY])
-            if not db.fetchone()[0]:
-                return None
+        if not try_lock(FUNNEL_LOCK):
+            return None
         cursor = FunnelCursor.objects.filter(pk=1).first()
         fresh = ProductEvent.objects.order_by("received_at")
         if cursor is not None:

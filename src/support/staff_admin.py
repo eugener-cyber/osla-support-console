@@ -17,13 +17,14 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
-from support.applications import ASSIGNMENT_LOCK, lock_open_tickets, move_tickets
+from support.applications import lock_open_tickets, move_tickets
 from support.audit import acting_as
 from support.deals import OWNER_ROLES, open_deals_of
+from support.locks import ASSIGNMENT_LOCK, STAFF_LOCK, take_lock
 from support.models import (
     Application,
     ClientCompany,
@@ -36,7 +37,6 @@ from support.services.applications import OPEN_STATUSES
 from support.services.staff_login import Login
 from support.services.visibility import StaffRole
 
-STAFF_LOCK = 0x05A11C48
 _EDITABLE = ("full_name", "yandex_login", "role")
 
 
@@ -57,19 +57,14 @@ class StaffChanges:
     role: str | None = None
 
 
-def _advisory(key: int) -> None:
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [key])
-
-
 def lock_staff() -> None:
     """Транзакционная блокировка всех операций над сотрудниками."""
-    _advisory(STAFF_LOCK)
+    take_lock(STAFF_LOCK)
 
 
 def lock_assignment_and_staff() -> None:
     """Оба общих замка в порядке «распределение → сотрудники» (#285, П5)."""
-    _advisory(ASSIGNMENT_LOCK)
+    take_lock(ASSIGNMENT_LOCK)
     lock_staff()
 
 
@@ -217,7 +212,7 @@ def update_staff(actor: StaffMember, staff_id: UUID, changes: StaffChanges) -> S
     """Изменить ФИО, логин (только до первого входа) или роль (если нет клиентов)."""
     with transaction.atomic():
         if changes.role is not None:
-            _advisory(ASSIGNMENT_LOCK)
+            take_lock(ASSIGNMENT_LOCK)
         lock_staff()
         admin = _admin(actor)
         # Строку цели держим до конца: её пишут ещё сверка с 360 и первый вход (ревью #125).

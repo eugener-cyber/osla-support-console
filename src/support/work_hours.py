@@ -17,15 +17,15 @@ from dataclasses import dataclass, replace
 from datetime import datetime, time
 
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from support.audit import acting_as
+from support.locks import WORK_HOURS_LOCK, take_lock
 from support.models import StaffMember, WorkHoursChange
 from support.services.business_time import HoursChange, WorkSchedule
 from support.services.visibility import StaffRole
 
-WORK_HOURS_LOCK = 0x05A11C49
 STEP_MINUTES = 15
 
 
@@ -85,8 +85,7 @@ def change_hours(
     """Сохранить новые часы. Те же часы, что сейчас, — ``None``, без записи."""
     _check(day_start, day_end)
     with transaction.atomic():
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [WORK_HOURS_LOCK])
+        take_lock(WORK_HOURS_LOCK)
         # Роль и блокировка — по базе под замком, а не по объекту запроса (как в #125).
         fresh = StaffMember.objects.filter(
             pk=actor.pk, role__in=(StaffRole.LEAD, StaffRole.ADMIN), is_blocked=False

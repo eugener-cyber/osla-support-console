@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from django.db import connection
 
 from support import staff_admin as ops
+from support.locks import STAFF_LOCK
 from support.models import StaffMember
 from support.services.visibility import StaffRole
 
@@ -42,7 +43,7 @@ def test_crossed_blocks_leave_one_active_admin(
         with holder.cursor() as db:
             # Держим замок сотрудников, пока оба вызова не встанут за ним в очередь.
             db.execute("BEGIN")
-            db.execute("SELECT pg_advisory_xact_lock(%s)", [ops.STAFF_LOCK])
+            db.execute("SELECT pg_advisory_xact_lock(%s)", [STAFF_LOCK])
             with ThreadPoolExecutor(max_workers=2) as pool:
                 one = pool.submit(block, first, second)
                 two = pool.submit(block, second, first)
