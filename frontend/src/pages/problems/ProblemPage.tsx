@@ -18,6 +18,7 @@ import {
 } from '../../entities/problem/model';
 import { FINAL_STATUSES, TICKET_STATUS_LABELS } from '../../entities/ticket/model';
 import { failure, SERVER_DOWN } from '../../shared/lib/failure';
+import { ReplyField } from '../../shared/ui/ReplyField';
 import { dateTime } from '../../shared/lib/format';
 import { StatusChip } from '../../shared/ui/StatusChip';
 import styles from './ProblemsPage.module.scss';
@@ -177,17 +178,19 @@ function NotifyForm({ problem }: { problem: Problem }) {
         Один ответ уйдёт во все открытые связанные обращения, и они перейдут в «Решено» с причиной
         «Исправлено». Пользователь подтвердит решение или откроет обращение снова.
       </p>
-      <textarea
-        aria-label="Текст ответа"
-        value={text}
-        rows={3}
-        maxLength={REPLY_MAX}
-        onChange={(e) => {
-          setText(e.target.value);
+      <ReplyField
+        label="Текст ответа"
+        text={text}
+        setText={(next) => {
+          setText(next);
           setConfirming(false);
         }}
+        rows={3}
+        maxLength={REPLY_MAX}
+        sending={isLoading}
+        hideSend={confirming}
       />
-      {confirming ? (
+      {confirming && (
         <p role="group" aria-label="Подтверждение">
           Ответ уйдёт клиентам, обращений: {problem.hiddenTickets > 0 ? 'до ' : ''}
           {upTo}. Отменить это нельзя.{' '}
@@ -203,10 +206,6 @@ function NotifyForm({ problem }: { problem: Problem }) {
             Отмена
           </button>
         </p>
-      ) : (
-        <button type="submit" className="primary" disabled={isLoading || text.trim() === ''}>
-          Отправить ответ
-        </button>
       )}
       {data && (
         <p role="status">

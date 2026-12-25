@@ -96,7 +96,15 @@ describe('проблемы продукта (#226)', () => {
     expect(confirm).toHaveTextContent(
       'Ответ уйдёт клиентам, обращений: до 2. Отменить это нельзя.',
     );
-    await user.click(within(confirm).getByRole('button', { name: 'Отмена' }));
+    // На время вопроса отправки нет; правка текста снимает вопрос и возвращает её.
+    const send = { name: 'Отправить ответ' };
+    expect(within(notify).queryByRole('button', send)).toBeNull();
+    const text = within(notify).getByRole('textbox', { name: 'Текст ответа' });
+    await user.type(text, '.');
+    expect(text).toHaveFocus();
+    expect(within(notify).queryByRole('group', { name: 'Подтверждение' })).toBeNull();
+    await user.click(within(notify).getByRole('button', send));
+    await user.click(within(notify).getByRole('button', { name: 'Отмена' }));
     expect(TICKETS.find((row) => row.id === 't1')?.status).toBe('waiting_staff');
     await user.click(within(notify).getByRole('button', { name: 'Отправить ответ' }));
     await user.click(within(notify).getByRole('button', { name: 'Подтвердить отправку' }));

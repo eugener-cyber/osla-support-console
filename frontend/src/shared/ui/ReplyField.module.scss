@@ -1,0 +1,32 @@
+// Поле ответа и кнопка с пиктограммой у его нижнего края.
+.field {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+
+  textarea {
+    flex: 0 1 570px;
+    min-width: 0;
+    resize: vertical;
+  }
+
+  button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--console-control-height);
+    height: var(--console-control-height);
+    padding: 0;
+  }
+
+  svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
