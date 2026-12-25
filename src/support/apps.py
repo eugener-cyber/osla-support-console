@@ -5,7 +5,7 @@ from django.apps import AppConfig
 
 class SupportConfig(AppConfig):
     name = "support"
-    verbose_name = "Консоль поддержки"
+    verbose_name = "SupDesk"
     default_auto_field = "django.db.models.BigAutoField"
 
     def ready(self) -> None:

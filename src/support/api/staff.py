@@ -82,7 +82,7 @@ class StaffListView(APIView):
 
     @extend_schema(
         operation_id="staff_list",
-        summary="Сотрудники консоли",
+        summary="Сотрудники SupDesk",
         description="Только администратор. Сначала действующие, затем по ФИО.",
         tags=["staff"],
         responses=StaffSerializer(many=True),

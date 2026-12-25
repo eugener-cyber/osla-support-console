@@ -189,7 +189,7 @@ class ClientTicketsView(APIView):
         membership = request.client_membership  # type: ignore[attr-defined]
         company = _company(membership.company_id, request.core_deadline)  # type: ignore[attr-defined]
         if company is None:
-            raise ValidationError({"detail": "Компания ещё не загружена в консоль поддержки"})
+            raise ValidationError({"detail": "Компания ещё не подключена к поддержке"})
         ticket = tickets.open_ticket(
             company=company,
             author=request.client_user,  # type: ignore[attr-defined]

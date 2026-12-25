@@ -217,7 +217,7 @@ MeSerializer = inline_serializer(
         "fullName": serializers.CharField(),
         "role": serializers.CharField(),
         "sessionUntil": serializers.DateTimeField(),
-        "feedback": serializers.BooleanField(help_text="Включены замечания о консоли (#172)"),
+        "feedback": serializers.BooleanField(help_text="Включены замечания о SupDesk (#172)"),
         "modules": inline_serializer(
             "MeModules",
             {"crm": serializers.BooleanField(help_text="Включён раздел «Продажи (CRM)» (#193)")},

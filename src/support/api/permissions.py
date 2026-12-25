@@ -11,7 +11,7 @@ if TYPE_CHECKING:  # DRF импортирует этот модуль, пока 
     from rest_framework.views import APIView
 
 
-OUTSIDE_NETWORK = "Доступ к консоли — только из сети OSLA или через VPN"
+OUTSIDE_NETWORK = "Доступ к SupDesk — только из сети OSLA или через VPN"
 CLIENT_UNAVAILABLE = "Поддержка временно недоступна, повторите через минуту"
 
 
@@ -39,7 +39,7 @@ class IsActiveStaff(BasePermission):
     не является и получает 403.
     """
 
-    message = "Доступ только для сотрудников консоли поддержки"
+    message = "Доступ только для сотрудников SupDesk"
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         from support.models import StaffMember  # модели доступны только после загрузки apps
@@ -71,7 +71,7 @@ class IsAuditor(IsActiveStaff):
 class IsAdmin(IsActiveStaff):
     """Только администратор консоли: заводит сотрудников, меняет роли, блокирует (ADR-0002)."""
 
-    message = "Сотрудниками управляет администратор консоли"
+    message = "Сотрудниками управляет администратор SupDesk"
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         return super().has_permission(request, view) and getattr(request.user, "role", None) == (

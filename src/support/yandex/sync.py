@@ -49,7 +49,7 @@ def sync_yandex360(gateway: Yandex360Gateway | None = None) -> SyncResult:
     gone = [staff for staff in linked if staff.yandex_uid not in enabled]
     if len(gone) > 1 and len(gone) > MAX_BLOCK_SHARE * len(linked):
         logger.error(
-            "Яндекс 360: пропали %s из %s сотрудников консоли — похоже на сбой, "
+            "Яндекс 360: пропали %s из %s сотрудников SupDesk — похоже на сбой, "
             "блокировки не применены",
             len(gone),
             len(linked),
