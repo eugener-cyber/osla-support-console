@@ -26,9 +26,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from support import tickets
+from support import reassign, tickets
 from support.api.kb import KbListItemSerializer
-from support.api.permissions import IsLead, IsProblemStaff, IsTicketStaff
+from support.api.permissions import IsLead, IsProblemStaff, IsTicketLead, IsTicketStaff
 from support.audit import acting_as, record
 from support.catalog.calendar import StoredCalendar
 from support.funnel.signals import assess
@@ -49,6 +49,7 @@ from support.queue import hide_old_final, queue_order
 from support.scope import ensure_visible, filter_by_scope, scope_for, ticket_ids_for, visible_basis
 from support.services.routing import TicketQueue
 from support.services.tickets import (
+    ASSIGNEE_NOTE_MAX,
     CLOSE_REASONS,
     FINAL_STATUSES,
     TRANSFER_NOTE_MAX,
@@ -63,6 +64,7 @@ from support.services.tickets import (
     queue_key,
 )
 from support.services.visibility import StaffRole, can_see
+from support.staffing import NotLeadError
 from support.work_hours import current_schedule
 
 MAX_TEXT = 10_000
@@ -681,6 +683,68 @@ class TicketReplyView(APIView):
         return _respond(ticket.id, request.user)
 
 
+def _prepare(actor: StaffMember, assignee_id: UUID) -> tuple[StaffMember, StaffMember]:
+    """``reassign.prepare`` с ответами API: не руководитель — 403, негодный сотрудник — 400."""
+    try:
+        return reassign.prepare(actor, assignee_id)
+    except NotLeadError as error:
+        raise PermissionDenied(str(error)) from None
+    except TicketRuleError as error:
+        raise _rule(error) from None
+
+
+def _reassigned(change: dict[str, str | None]) -> dict[str, Any]:
+    """Детали журнала; заметки в них нет, как и у передачи при смене типа."""
+    return {"assignee": change, "reason": "manual"}
+
+
+class TicketAssigneeSerializer(serializers.Serializer[Any]):
+    assignee = serializers.UUIDField()
+    assigneeNote = serializers.CharField(
+        required=False, allow_blank=True, max_length=ASSIGNEE_NOTE_MAX, default=""
+    )
+
+
+class TicketAssigneeView(APIView):
+    """PUT /api/v1/tickets/{id}/assignee/ — руководитель меняет исполнителя (#285, П5)."""
+
+    permission_classes = [IsTicketLead]
+
+    @extend_schema(
+        operation_id="tickets_reassign",
+        summary="Сменить исполнителя",
+        description="Руководитель. Тип и очередь не меняются. Кому можно передать — "
+        "tickets/assignees/?ticket=…",
+        tags=["tickets"],
+        request=TicketAssigneeSerializer,
+        responses=TicketSerializer,
+    )
+    def put(self, request: Request, ticket_id: UUID) -> Response:
+        ticket = _visible_ticket(request, ticket_id)
+        body = TicketAssigneeSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        note = body.validated_data["assigneeNote"]
+        try:
+            with transaction.atomic(), acting_as(request.user):
+                lead, member = _prepare(
+                    request.user, body.validated_data["assignee"]  # type: ignore[arg-type]
+                )
+                change = reassign.reassign(ticket.id, member, lead, note)
+                if change is not None:
+                    record(
+                        AuditAction.TICKET_CHANGED,
+                        company_id=ticket.company_id,
+                        object_type="support.ticket",
+                        object_id=str(ticket.id),
+                        details=_reassigned(change),
+                    )
+                elif note:
+                    raise TicketRuleError("Обращение уже у этого сотрудника")
+        except TicketRuleError as error:
+            raise _rule(error) from None
+        return _respond(ticket.id, request.user)
+
+
 class TicketSectionSerializer(serializers.Serializer[Any]):
     section = serializers.CharField(allow_null=True, max_length=32, help_text="Код; null — снять")
 
@@ -815,7 +879,7 @@ class TicketIncidentView(APIView):
         return _respond(ticket.id, request.user)
 
 
-BULK_ACTIONS = ("status", "incident", "problem", "merge")
+BULK_ACTIONS = ("status", "incident", "problem", "merge", "assignee")
 
 
 class TicketBulkSerializer(serializers.Serializer[Any]):
@@ -837,14 +901,27 @@ class TicketBulkSerializer(serializers.Serializer[Any]):
     main = serializers.UUIDField(
         required=False, help_text="merge: основное обращение; в ids его быть не должно (#277)"
     )
+    assignee = serializers.UUIDField(required=False, help_text="Новый исполнитель (#285)")
+    assigneeNote = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=ASSIGNEE_NOTE_MAX,
+        help_text="Одна заметка для всех; у кого исполнитель прежний, она не пишется",
+    )
 
     _FIELDS = {
         "status": {"status", "closeReason", "waitingNote"},
         "incident": {"incident"},
         "problem": {"problem"},
         "merge": {"main"},
+        "assignee": {"assignee", "assigneeNote"},
     }
-    _REQUIRED = {"incident": "incident", "problem": "problem", "merge": "main"}
+    _REQUIRED = {
+        "incident": "incident",
+        "problem": "problem",
+        "merge": "main",
+        "assignee": "assignee",
+    }
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         ids = attrs["ids"]
@@ -877,7 +954,7 @@ class BulkDoneSerializer(serializers.Serializer[Any]):
     id = serializers.UUIDField(source="ticket_id")
     number = serializers.IntegerField()
     unchanged = serializers.SerializerMethodField(
-        help_text="Уже было так: привязано к тому же инциденту или проблеме"
+        help_text="Уже было так: тот же инцидент, проблема или исполнитель"
     )
 
     def get_unchanged(self, done: tickets.BulkDone) -> bool:
@@ -925,6 +1002,8 @@ class TicketBulkView(APIView):
         action = data["action"]
         if action in ("incident", "problem") and not IsProblemStaff().has_permission(request, self):
             raise PermissionDenied(IsProblemStaff.message)
+        if action == "assignee" and not IsTicketLead().has_permission(request, self):
+            raise PermissionDenied(IsTicketLead.message)
         staff: StaffMember = request.user  # type: ignore[assignment]
         scope = scope_for(staff, timezone.now())
         operation = uuid4()
@@ -945,7 +1024,7 @@ class TicketBulkView(APIView):
                         company_id=done.company_id,
                         object_type="support.ticket",
                         object_id=str(done.ticket_id),
-                        details={**details(), "bulk": str(operation)},
+                        details={**details(done), "bulk": str(operation)},
                     )
             record(
                 AuditAction.TICKET_BULK_CHANGED,
@@ -953,7 +1032,7 @@ class TicketBulkView(APIView):
                 object_id=str(operation),
                 details={
                     "action": action,
-                    **details(),
+                    **details(None),
                     "selected": len(data["ids"]),
                     "done": len(result.done),
                     "failed": len(result.failed),
@@ -1018,10 +1097,31 @@ class TicketBulkView(APIView):
         )
 
     @staticmethod
-    def _plan(
-        action: str, data: dict[str, Any], staff: StaffMember
-    ) -> tuple[Callable[[UUID], bool], Callable[[], object] | None, Callable[[], dict[str, Any]]]:
-        """Одиночное действие, блокировка цели и детали журнала — как у одиночных API."""
+    def _plan(action: str, data: dict[str, Any], staff: StaffMember) -> tuple[
+        Callable[[UUID], bool],
+        Callable[[], object] | None,
+        Callable[[tickets.BulkDone | None], dict[str, Any]],
+    ]:
+        """Одиночное действие, блокировка цели и детали журнала — как у одиночных API. Детали
+        ``None`` — для итоговой записи группы."""
+        if action == "assignee":
+            # Общие замки — здесь, до строк обращений (#285, П5).
+            lead, member = _prepare(staff, data["assignee"])
+            changes: dict[UUID, dict[str, str | None]] = {}
+
+            def give(ticket_id: UUID) -> bool:
+                change = reassign.reassign(ticket_id, member, lead, data.get("assigneeNote", ""))
+                if change is not None:
+                    changes[ticket_id] = change
+                return change is not None
+
+            return (
+                give,
+                None,
+                lambda done: _reassigned(
+                    changes[done.ticket_id] if done else {"to": str(member.pk)}
+                ),
+            )
         if action == "status":
             target = TicketStatus(data["status"])
             reason = data.get("closeReason")
@@ -1033,7 +1133,7 @@ class TicketBulkView(APIView):
 
             # Заметку в журнал не пишем: в ней может оказаться клиент (#225).
             fields = {k: v for k, v in data.items() if k in ("status", "closeReason")}
-            return change, None, lambda: fields
+            return change, None, lambda _: fields
         holder: dict[str, int] = {}
         if action == "incident":
             incident_id = data["incident"]
@@ -1046,7 +1146,7 @@ class TicketBulkView(APIView):
             return (
                 lambda ticket_id: tickets.link_incident(ticket_id, incident_id, staff),
                 lock_incident,
-                lambda: {"incident": f"INC-{holder['number']}", "number": holder["number"]},
+                lambda _: {"incident": f"INC-{holder['number']}", "number": holder["number"]},
             )
         problem_id = data["problem"]
 
@@ -1058,7 +1158,7 @@ class TicketBulkView(APIView):
         return (
             lambda ticket_id: tickets.link_problem(ticket_id, problem_id, staff),
             lock_problem,
-            lambda: {"problem": f"P-{holder['number']}", "number": holder["number"]},
+            lambda _: {"problem": f"P-{holder['number']}", "number": holder["number"]},
         )
 
 
@@ -1105,12 +1205,18 @@ class TicketUnmergeView(APIView):
 class AssigneeSerializer(serializers.Serializer[StaffMember]):
     id = serializers.UUIDField()
     fullName = serializers.CharField(source="full_name")
+    role = serializers.CharField(help_text="Код роли")
+
+
+class AssigneesQuery(serializers.Serializer[Any]):
+    ticket = serializers.UUIDField(required=False)
 
 
 class TicketAssigneesView(APIView):
-    """GET /api/v1/tickets/assignees/ — кому могут быть назначены обращения (#180).
+    """GET /api/v1/tickets/assignees/ — кому могут быть назначены обращения (#180, #285).
 
-    Только руководителю: список для отбора очереди по исполнителю. Без логинов и ролей.
+    Только руководителю. Без параметра — список для отбора очереди, вместе с руководителями;
+    с ``ticket`` — только те, кому можно передать это обращение. Без логинов.
     """
 
     permission_classes = [IsLead]
@@ -1119,15 +1225,23 @@ class TicketAssigneesView(APIView):
         operation_id="tickets_assignees",
         summary="Исполнители обращений",
         description="Руководитель. Активные аккаунт-менеджеры, инженеры, коммерческие "
-        "специалисты и руководители.",
+        "специалисты и руководители. С ticket — кому можно передать это обращение: руководителей "
+        "нет, для закрытого список пуст.",
         tags=["tickets"],
+        parameters=[OpenApiParameter("ticket", OpenApiTypes.UUID, required=False)],
         responses=AssigneeSerializer(many=True),
     )
     def get(self, request: Request) -> Response:
-        staff = StaffMember.objects.filter(
-            is_blocked=False,
-            role__in=[StaffRole.OPERATOR, StaffRole.ENGINEER, StaffRole.COMMERCIAL, StaffRole.LEAD],
-        ).order_by("full_name", "id")
+        query = AssigneesQuery(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        ticket_id = query.validated_data.get("ticket")
+        staff: Iterable[StaffMember]
+        if ticket_id is not None:
+            staff = reassign.candidates(_visible_ticket(request, ticket_id))
+        else:
+            staff = StaffMember.objects.filter(
+                is_blocked=False, role__in=[*reassign.ASSIGNABLE, StaffRole.LEAD]
+            ).order_by("full_name", "id")
         return Response(AssigneeSerializer(staff, many=True).data)  # type: ignore[arg-type]
 
 

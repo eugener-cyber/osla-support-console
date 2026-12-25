@@ -183,7 +183,7 @@ def test_assignees_for_lead_only_active_working_roles() -> None:
     assert {row["id"] for row in body} == {
         str(lead.id), str(am.id), str(engineer.id), str(commercial.id)
     }  # fmt: skip
-    assert all(set(row) == {"id", "fullName"} for row in body)
+    assert all(set(row) == {"id", "fullName", "role"} for row in body)
     assert [row["fullName"] for row in body] == sorted(row["fullName"] for row in body)
 
 

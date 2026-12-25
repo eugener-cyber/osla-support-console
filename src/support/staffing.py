@@ -10,7 +10,8 @@
 
 - передача компании — ``STAFF_LOCK``, затем строка компании;
 - связь заявки — ``ASSIGNMENT_LOCK``, затем строка компании;
-- смена роли — ``ASSIGNMENT_LOCK``, затем ``STAFF_LOCK``.
+- смена роли — ``ASSIGNMENT_LOCK``, затем ``STAFF_LOCK``;
+- переназначение обращения (``support.reassign``) — они же, затем строка обращения.
 
 Журнал: ``assignment_changed`` и ``substitution_changed`` пишут модели, ``ticket_changed`` —
 ``move_tickets`` на каждое переданное обращение.

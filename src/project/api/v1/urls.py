@@ -82,6 +82,7 @@ from support.api.staffing import (
 from support.api.stages import CompanyStageView
 from support.api.tickets import (
     TicketAssigneesView,
+    TicketAssigneeView,
     TicketBulkView,
     TicketDetailView,
     TicketIncidentView,
@@ -173,6 +174,9 @@ urlpatterns = [
     path("tickets/assignees/", TicketAssigneesView.as_view(), name="ticket-assignees"),
     path("tickets/bulk/", TicketBulkView.as_view(), name="tickets-bulk"),
     path("tickets/<uuid:ticket_id>/", TicketDetailView.as_view(), name="ticket"),
+    path(
+        "tickets/<uuid:ticket_id>/assignee/", TicketAssigneeView.as_view(), name="ticket-assignee"
+    ),
     path("tickets/<uuid:ticket_id>/reply/", TicketReplyView.as_view(), name="ticket-reply"),
     path("tickets/<uuid:ticket_id>/section/", TicketSectionView.as_view(), name="ticket-section"),
     path(

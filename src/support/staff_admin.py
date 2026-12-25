@@ -67,6 +67,12 @@ def lock_staff() -> None:
     _advisory(STAFF_LOCK)
 
 
+def lock_assignment_and_staff() -> None:
+    """Оба общих замка в порядке «распределение → сотрудники» (#285, П5)."""
+    _advisory(ASSIGNMENT_LOCK)
+    lock_staff()
+
+
 def _admin(actor: StaffMember) -> StaffMember:
     """Автор, перечитанный под блокировкой: заблокированный после начала запроса не пройдёт."""
     fresh = StaffMember.objects.filter(pk=actor.pk, role=StaffRole.ADMIN, is_blocked=False).first()
