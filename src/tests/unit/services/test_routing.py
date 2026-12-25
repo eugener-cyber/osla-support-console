@@ -25,7 +25,7 @@ def test_default_routes() -> None:
         TicketType.TECHNICAL: TicketQueue.TECHNICAL,
         TicketType.CONSULTATION: TicketQueue.OWNER,
         TicketType.PROPOSAL: TicketQueue.OWNER,
-        TicketType.COMMERCIAL: TicketQueue.OWNER,  # до П3, решение Архитектора 24.12.2026
+        TicketType.COMMERCIAL: TicketQueue.COMMERCIAL,
     }
 
 

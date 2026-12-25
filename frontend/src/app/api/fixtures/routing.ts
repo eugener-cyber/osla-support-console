@@ -10,7 +10,7 @@ function seed(): TicketRouting {
       { type: 'blocking', queue: 'technical' },
       { type: 'technical', queue: 'technical' },
       { type: 'consultation', queue: 'owner' },
-      { type: 'commercial', queue: 'owner' },
+      { type: 'commercial', queue: 'commercial' },
       { type: 'proposal', queue: 'owner' },
     ],
     source: 'default',

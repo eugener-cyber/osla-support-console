@@ -28,8 +28,7 @@ DEFAULT_ROUTES: Final[Mapping[TicketType, TicketQueue]] = MappingProxyType(
         TicketType.TECHNICAL: TicketQueue.TECHNICAL,
         TicketType.CONSULTATION: TicketQueue.OWNER,
         TicketType.PROPOSAL: TicketQueue.OWNER,
-        # Решение Архитектора 24.12.2026: до роли «Коммерческий специалист» (П3) — аккаунт-менеджеру.
-        TicketType.COMMERCIAL: TicketQueue.OWNER,
+        TicketType.COMMERCIAL: TicketQueue.COMMERCIAL,
     }
 )
 """Правила по умолчанию; история изменений — П1б."""
