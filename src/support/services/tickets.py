@@ -50,6 +50,7 @@ class TicketStatus(StrEnum):
 # Клиент не видит внутренний маршрут (#225): «ждём специалиста» для него — «в работе».
 CLIENT_STATUSES: Final = ("new", "in_progress", "waiting_user", "resolved", "closed")
 WAITING_NOTE_MAX: Final = 300
+TRANSFER_NOTE_MAX: Final = 300
 
 
 def client_status(status: str) -> str:

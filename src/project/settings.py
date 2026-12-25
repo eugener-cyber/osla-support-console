@@ -392,6 +392,7 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "SupDesk API",
     # Одинаковые имена полей с разными наборами значений — свои имена перечислений (#105).
     "ENUM_NAME_OVERRIDES": {
+        "TicketQueueEnum": ["owner", "technical", "commercial"],
         "TicketBulkActionEnum": "support.api.tickets.BULK_ACTIONS",
         "AuditActionEnum": "support.models.AuditAction",
         "ApplicationStatusEnum": "support.api.applications.ALL_STATUSES",

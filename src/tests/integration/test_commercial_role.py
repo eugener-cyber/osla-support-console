@@ -57,7 +57,7 @@ def specialist() -> StaffMember:
 def own(foreign: Ticket, specialist: StaffMember) -> Ticket:
     return Ticket.objects.create(
         company=foreign.company, author=foreign.author, subject="Счёт на оплату",
-        type=TicketType.COMMERCIAL, assignee=specialist,
+        type=TicketType.COMMERCIAL, queue="commercial", assignee=specialist,
     )  # fmt: skip
 
 
@@ -202,12 +202,18 @@ def test_reply_status_with_note_and_kb_pass(specialist: StaffMember, own: Ticket
     assert client.get(f"{URL}{own.id}/kb-suggestions/").status_code == 200
 
 
-def test_specialist_changes_ticket_type(specialist: StaffMember, own: Ticket) -> None:
-    """Смена типа — действие роли по ТЗ §3.3; перевод в другую очередь — П4."""
-    changed = api(specialist).patch(f"{URL}{own.id}/", {"type": "consultation"}, format="json")
+def test_specialist_transfers_ticket_and_loses_it(
+    specialist: StaffMember, own: Ticket, operator: StaffMember
+) -> None:
+    """Смена типа — действие роли по ТЗ §3.3; другая очередь — перевод (П4)."""
+    changed = api(specialist).patch(
+        f"{URL}{own.id}/", {"type": "consultation", "transferNote": "Не счёт"}, format="json"
+    )
 
     assert changed.status_code == 200 and changed.json()["type"] == "consultation"
-    assert changed.json()["assigneeId"] == str(specialist.pk)  # исполнитель прежний до П4
+    assert changed.json()["assigneeId"] == str(operator.pk)
+    assert changed.json()["context"]["events"] == []  # ответ после потери доступа — урезанный
+    assert api(specialist).get(f"{URL}{own.id}/").status_code == 404
 
 
 def company_urls(ticket: Ticket) -> list[tuple[str, str]]:

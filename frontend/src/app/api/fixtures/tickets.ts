@@ -1,8 +1,9 @@
 import type { Ticket } from '../../../entities/ticket/model';
 import { companyCardOf } from './companies';
+import { queueOf } from './routing';
 
 // Синтетические обращения: вымышленные люди и тексты.
-const INITIAL: readonly Omit<Ticket, 'companyCard'>[] = [
+const INITIAL: readonly Omit<Ticket, 'companyCard' | 'queue'>[] = [
   {
     id: 't1',
     number: 1042,
@@ -219,6 +220,7 @@ const INITIAL: readonly Omit<Ticket, 'companyCard'>[] = [
 function seed(): Ticket[] {
   return structuredClone([...INITIAL]).map((ticket) => ({
     ...ticket,
+    queue: queueOf(ticket.type),
     companyCard: companyCardOf(ticket.companyId),
   }));
 }

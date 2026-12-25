@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import {
   useGetMeQuery,
@@ -28,12 +28,14 @@ import {
   QUEUE_VIEWS,
   type QueueCreated,
   type QueueView,
+  TICKET_QUEUE_LABELS,
   TICKET_STATUS_LABELS,
   TICKET_STATUS_TONES,
   TICKET_STATUSES,
   TICKET_TYPE_LABELS,
   type TicketQueueItem,
   type TicketStatus,
+  type TransferNotice,
 } from '../../entities/ticket/model';
 import styles from './TicketsPage.module.scss';
 
@@ -126,6 +128,19 @@ export function TicketsPage() {
   const { data: companies } = useGetCompanyOptionsQuery(undefined, { skip: !byCompany });
   // Сколько первых обращений показать; смена фильтра начинает с одной страницы.
   const key = params.toString();
+  // Пришли из карточки переданного обращения (#285, П4): сообщение — один раз, до смены отбора.
+  // Состояние живёт в истории браузера, поэтому гасим его: иначе «назад» покажет сообщение снова.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [arrival] = useState({ key, notice: location.state as TransferNotice | null });
+  const notice = arrival.key === key ? arrival.notice : null;
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (location.state !== null) {
+      noticeRef.current?.focus();
+      void navigate({ search: location.search }, { replace: true, state: null });
+    }
+  }, [location, navigate]);
   const [shown, setShown] = useState({ key, limit: QUEUE_PAGE });
   const limit = shown.key === key ? shown.limit : QUEUE_PAGE;
   const {
@@ -213,6 +228,11 @@ export function TicketsPage() {
   return (
     <>
       <h1>Обращения</h1>
+      {notice && (
+        <p role="status" tabIndex={-1} ref={noticeRef}>
+          Обращение передано: {TICKET_QUEUE_LABELS[notice.transferredTo]}.
+        </p>
+      )}
       <div className={styles.views} role="group" aria-label="Быстрый отбор">
         <button
           type="button"

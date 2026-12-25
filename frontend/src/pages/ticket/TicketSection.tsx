@@ -59,6 +59,8 @@ export function History({ ticket }: { ticket: Ticket }) {
     problem: 'Проблема',
     incident: 'Инцидент',
     merge: 'Объединение',
+    assignee: 'Исполнитель',
+    queue: 'Очередь',
   } as const;
   return (
     <section aria-labelledby="history" className={styles.panel}>

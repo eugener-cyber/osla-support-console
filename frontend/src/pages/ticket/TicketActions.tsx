@@ -1,18 +1,25 @@
 import { type SyntheticEvent, useState } from 'react';
 
 import { failure } from '../../shared/lib/failure';
-import { useReplyTicketMutation, useUpdateTicketMutation } from '../../app/api/consoleApi';
+import {
+  useReplyTicketMutation,
+  useGetTicketTransferQuery,
+  useUpdateTicketMutation,
+} from '../../app/api/consoleApi';
 import {
   CLOSE_REASONS,
   FINAL_STATUSES,
   OPERATOR_TARGETS,
   WAITING_NOTE_MAX,
   type Ticket,
+  TICKET_QUEUE_LABELS,
   TICKET_STATUS_LABELS,
   TICKET_TYPE_LABELS,
   TICKET_TYPES,
+  type TicketQueue,
   type TicketStatus,
   type TicketType,
+  TRANSFER_NOTE_MAX,
 } from '../../entities/ticket/model';
 import styles from './TicketPage.module.scss';
 
@@ -74,21 +81,32 @@ export function ReplyForm({
  */
 export function StatusForm({
   ticket,
-  onStatusSaved,
+  refreshing,
+  onSaved,
 }: {
   ticket: Ticket;
-  /** Статус сменился этим сохранением: после итогового доступ может пропасть (#285). */
-  onStatusSaved: (status: TicketStatus) => void;
+  /** Карточка перечитывается: сохранять по прежним данным нельзя. */
+  refreshing: boolean;
+  /** Что сохранено: после решения и передачи доступ к обращению может пропасть (#285). */
+  onSaved: (saved: { at: number; status: TicketStatus; movedTo: TicketQueue | null }) => void;
 }) {
   const [status, setStatus] = useState<TicketStatus>(ticket.status);
   const [type, setType] = useState<TicketType>(ticket.type);
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
+  const [transferNote, setTransferNote] = useState('');
   const [update, { isLoading, error }] = useUpdateTicketMutation();
   const options = [ticket.status, ...OPERATOR_TARGETS[ticket.status]];
   const statusChanged = status !== ticket.status;
   const typeChanged = type !== ticket.type;
   const needsReason = statusChanged && FINAL_STATUSES.has(status);
+  // Куда уйдёт обращение (П4): спрашиваем заново при каждом выборе типа — правила и нагрузка меняются.
+  const preview = useGetTicketTransferQuery(
+    { id: ticket.id, type },
+    { skip: !typeChanged, refetchOnMountOrArgChange: true },
+  );
+  const transfer = typeChanged && !preview.isFetching ? preview.currentData : undefined;
+  const moves = transfer?.moves === true;
   // Заметка нужна при переходе в «Ждём специалиста» (#225); видят её только сотрудники.
   const needsNote = statusChanged && status === 'waiting_staff';
   // У закрытого обращения тип не меняется: на сервере это отказ.
@@ -96,15 +114,18 @@ export function StatusForm({
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
+    const at = Date.now();
     const result = await update({
       id: ticket.id,
       status: statusChanged ? status : undefined,
       type: typeChanged ? type : undefined,
       closeReason: needsReason ? reason : undefined,
       waitingNote: needsNote ? note.trim() : undefined,
+      transferNote: moves ? transferNote.trim() : undefined,
+      transferQueue: transfer?.queue,
     });
-    if (statusChanged && 'data' in result && result.data) {
-      onStatusSaved(result.data.status);
+    if ('data' in result && result.data) {
+      onSaved({ at, status: result.data.status, movedTo: moves ? result.data.queue : null });
     }
   }
 
@@ -179,17 +200,59 @@ export function StatusForm({
           <div className={styles.sub}>Видят только сотрудники; пользователь видит «В работе».</div>
         </div>
       )}
+      {/* Живая область есть всегда: вставленную вместе с текстом экранный диктор может пропустить. */}
+      <div role="status">
+        {typeChanged && preview.isFetching && 'Проверяем, куда уйдёт обращение…'}
+        {transfer &&
+          moves &&
+          `Обращение уйдёт: ${TICKET_QUEUE_LABELS[transfer.queue]}, исполнитель ${transfer.assigneeName ?? 'не назначен'}.`}
+      </div>
+      {typeChanged && !preview.isFetching && preview.isError && (
+        <div>
+          <p role="alert">{failure(preview.error, 'Не удалось узнать, куда уйдёт обращение.')}</p>
+          <button
+            type="button"
+            onClick={() => {
+              void preview.refetch();
+            }}
+          >
+            Проверить ещё раз
+          </button>
+        </div>
+      )}
+      {moves && (
+        <div>
+          <label>
+            Почему передаёте{' '}
+            <input
+              value={transferNote}
+              maxLength={TRANSFER_NOTE_MAX}
+              placeholder="например: ошибка при загрузке, а не вопрос о настройке"
+              onChange={(e) => {
+                setTransferNote(e.target.value);
+              }}
+              required
+            />
+          </label>
+          <div className={styles.sub}>
+            Увидит новый исполнитель, пользователь — нет. Без номеров проблем и инцидентов.
+          </div>
+        </div>
+      )}
       <button
         type="submit"
         className="primary"
         disabled={
           isLoading ||
+          refreshing ||
           (!statusChanged && !typeChanged) ||
+          (typeChanged && !transfer) ||
+          (moves && transferNote.trim() === '') ||
           (needsReason && reason === '') ||
           (needsNote && note.trim() === '')
         }
       >
-        Сохранить
+        {moves ? 'Сохранить и передать' : 'Сохранить'}
       </button>
       {error && (
         <p role="alert">
