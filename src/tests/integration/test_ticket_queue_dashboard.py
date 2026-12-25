@@ -347,7 +347,7 @@ def test_specialist_row_ignores_what_happened_before_the_period(
     with clock(now - 40 * DAY):
         solved, moved = new(owned, TECHNICAL), new(owned, TECHNICAL)
         finish(solved)
-        move(operator, moved, CONSULTATION)
+        move(lead, moved, CONSULTATION)
     # Срок ответа — в периоде: обращение остаётся в выборке строки.
     Ticket.objects.filter(pk=solved.pk).update(first_response_due_at=now - DAY)
     assert Ticket.objects.get(pk=solved.pk).resolved_at < now - 30 * DAY  # type: ignore[operator]
