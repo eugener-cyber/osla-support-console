@@ -144,6 +144,21 @@ describe('очереди и специалисты (#285, П6)', () => {
     ]);
   });
 
+  it.each([
+    [249, 2500, '249 из 2500 (9,9 %)'],
+    [1, 10, '1 из 10 (10 %)'],
+    [0, 4, '0 из 4 (0 %)'],
+  ])('доля %s из %s не округляется вверх до цели', async (count, total, text) => {
+    setOperatorLevel('lead');
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'getDashboard').mockReturnValue({
+      ...backend.getDashboard(),
+      transfers: { since: null, count, total, rows: [] },
+    });
+    renderDashboard();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it('строки специалистов — абсолютные числа с ролью', async () => {
     setOperatorLevel('lead');
     renderDashboard();
@@ -170,7 +185,7 @@ describe('очереди и специалисты (#285, П6)', () => {
     renderDashboard();
     const block = await screen.findByRole('region', { name: 'Точность тем за 30 дней' });
     expect(within(block).getByText('—')).toBeInTheDocument();
-    expect(within(block).getByText('обращений за период нет')).toBeInTheDocument();
+    expect(within(block).getByText('новых обращений пока нет')).toBeInTheDocument();
     expect(within(block).queryByRole('table')).toBeNull();
     expect(screen.getByText('Таких сотрудников пока нет.')).toBeInTheDocument();
   });

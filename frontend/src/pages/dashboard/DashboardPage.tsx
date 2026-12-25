@@ -51,12 +51,15 @@ function share(value: Share | null): string {
   return `${String(value.count)} из ${String(value.total)} (${String(percent)} %)`;
 }
 
-/** Доля с одним знаком после запятой: 9,6 % не должны выглядеть как 10 % рядом с целью. */
+/** Доля с одним знаком после запятой, без округления вверх: рядом цель «меньше 10 %», и 9,96 %
+ * не должны выглядеть как 10 %. */
 function precise({ count, total }: Share): string {
   if (total === 0) {
     return '—';
   }
-  const percent = ((count / total) * 100).toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+  const percent = (Math.floor((count * 1000) / total) / 10).toLocaleString('ru-RU', {
+    maximumFractionDigits: 1,
+  });
   return `${String(count)} из ${String(total)} (${percent} %)`;
 }
 
@@ -70,7 +73,7 @@ function TransfersSection({ transfers }: { transfers: Transfers }) {
           <dt>Переведено в другую очередь</dt>
           <dd>{precise(transfers)}</dd>
           <dd className={styles.sub}>
-            {transfers.total === 0 ? 'обращений за период нет' : 'цель — меньше 10 %'}
+            {transfers.total === 0 ? 'новых обращений пока нет' : 'цель — меньше 10 %'}
             {transfers.since !== null && ` · считаем с ${date.format(new Date(transfers.since))}`}
           </dd>
         </div>
