@@ -5,7 +5,7 @@ import { createMemoryRouter } from 'react-router';
 import { App } from '../../app/App';
 import * as backend from '../../app/api/fixtures/backend';
 import { setOperatorLevel } from '../../app/api/fixtures/session';
-import { resetTickets, TICKETS } from '../../app/api/fixtures/tickets';
+import { TICKETS } from '../../app/api/fixtures/tickets';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
 import type { TicketQueue } from '../../entities/ticket/model';
@@ -84,7 +84,6 @@ describe('очередь обращений', () => {
 describe('очередь: сбой', () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    resetTickets();
   });
 
   it('сервер недоступен — сообщение', async () => {
