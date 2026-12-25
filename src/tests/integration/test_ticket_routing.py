@@ -78,9 +78,7 @@ def test_technical_goes_to_engineer(
     assert ticket.number in [t["number"] for t in company["tickets"]]
 
 
-@pytest.mark.parametrize(
-    "kind", [TicketType.CONSULTATION, TicketType.PROPOSAL, TicketType.COMMERCIAL]
-)
+@pytest.mark.parametrize("kind", [TicketType.CONSULTATION, TicketType.PROPOSAL])
 def test_business_goes_to_account_manager(
     kind: TicketType, operator: StaffMember, owned: ClientCompany
 ) -> None:
@@ -143,13 +141,9 @@ def test_other_roles_are_not_engineers(operator: StaffMember, owned: ClientCompa
 
 
 def test_commercial_queue_picks_least_loaded_specialist(owned: ClientCompany) -> None:
-    """Коммерческая очередь по правилам (#285, П3а): то же правило выбора, что у инженеров."""
+    """Коммерческий вопрос по умолчанию — специалисту (#285, П3в); выбор — как у инженеров."""
     busy, free = staff(StaffRole.COMMERCIAL), staff(StaffRole.COMMERCIAL)
     loaded(busy, owned, open_=2)
-    change_routes(
-        staff(StaffRole.ADMIN),
-        {str(t): str(q) for t, q in DEFAULT_ROUTES.items()} | {"commercial": "commercial"},
-    )
 
     ticket = new(owned, TicketType.COMMERCIAL)
 
@@ -159,19 +153,17 @@ def test_commercial_queue_picks_least_loaded_specialist(owned: ClientCompany) ->
 def test_commercial_substitute_gets_ticket(owned: ClientCompany) -> None:
     absent, substitute = staff(StaffRole.COMMERCIAL), staff(StaffRole.COMMERCIAL)
     away(absent, substitute)
-    change_routes(
-        staff(StaffRole.LEAD),
-        {str(t): str(q) for t, q in DEFAULT_ROUTES.items()} | {"commercial": "commercial"},
-    )
 
     assert new(owned, TicketType.COMMERCIAL).assignee == substitute
 
 
-def test_commercial_stays_with_account_manager_by_default(
-    operator: StaffMember, owned: ClientCompany
-) -> None:
-    """До П3б значение по умолчанию прежнее (ревью плана П3а, R1)."""
+def test_saved_rule_beats_the_default(operator: StaffMember, owned: ClientCompany) -> None:
+    """Сохранённое «аккаунт-менеджеру» сильнее умолчания: так живут без специалистов (П3в)."""
     staff(StaffRole.COMMERCIAL)
+    change_routes(
+        staff(StaffRole.LEAD),
+        {str(t): str(q) for t, q in DEFAULT_ROUTES.items()} | {"commercial": "owner"},
+    )
 
     ticket = new(owned, TicketType.COMMERCIAL)
 
@@ -179,12 +171,7 @@ def test_commercial_stays_with_account_manager_by_default(
 
 
 def test_commercial_queue_without_specialists_is_unassigned(owned: ClientCompany) -> None:
-    """Очередь включена, а специалистов нет — «Не назначен» у руководителя (ТЗ §3.1, п. 4)."""
-    change_routes(
-        staff(StaffRole.LEAD),
-        {str(t): str(q) for t, q in DEFAULT_ROUTES.items()} | {"commercial": "commercial"},
-    )
-
+    """Специалистов нет — «Не назначен» у руководителя (ТЗ §3.1, п. 4)."""
     ticket = new(owned, TicketType.COMMERCIAL)
 
     assert (ticket.queue, ticket.assignee) == (TicketQueue.COMMERCIAL, None)

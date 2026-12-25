@@ -1,40 +1,12 @@
-import { type Browser, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { loginAs, STAFF } from './support/login';
 import { clientTicket, clientView } from './support/tickets';
 
-// Сценарий 13 (#285, П3б): коммерческий вопрос клиента уходит коммерческому специалисту. Правило
-// «Коммерческий вопрос → Коммерческая» сценарий включает сам и возвращает прежнее в afterAll.
+// Сценарий 13 (#285): коммерческий вопрос клиента по умолчанию уходит коммерческому специалисту.
 
 const SUBJECT = 'Сквозной: нужен счёт на продление';
 const REPLY = 'Счёт отправили на почту организации.';
-
-let before = 'owner';
-
-/** Выбрать очередь коммерческих вопросов от имени руководителя; вернуть прежнюю. */
-async function route(browser: Browser, queue: string): Promise<string> {
-  const lead = await browser.newPage();
-  await loginAs(lead, STAFF.lead);
-  await lead.getByRole('link', { name: 'Администрирование' }).click();
-  const section = lead.getByRole('region', { name: 'Очереди обращений' });
-  const field = section.getByLabel('Очередь: Коммерческий вопрос');
-  const previous = await field.inputValue();
-  if (previous !== queue) {
-    await field.selectOption(queue);
-    await section.getByRole('button', { name: 'Сохранить' }).click();
-    await expect(section.getByRole('status')).toHaveText('Сохранено.');
-  }
-  await lead.close();
-  return previous;
-}
-
-test.beforeAll(async ({ browser }) => {
-  before = await route(browser, 'commercial');
-});
-
-test.afterAll(async ({ browser }) => {
-  await route(browser, before);
-});
 
 test('коммерческий вопрос доходит до специалиста, после решения доступ закрыт', async ({
   page,

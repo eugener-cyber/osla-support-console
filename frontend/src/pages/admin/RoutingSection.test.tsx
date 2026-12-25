@@ -35,7 +35,7 @@ describe('очереди обращений', () => {
     expect(await within(region).findByLabelText('Очередь: Технический вопрос')).toHaveValue(
       'technical',
     );
-    expect(within(region).getByLabelText('Очередь: Коммерческий вопрос')).toHaveValue('owner');
+    expect(within(region).getByLabelText('Очередь: Коммерческий вопрос')).toHaveValue('commercial');
     expect(region).toHaveTextContent('в консоли их ещё не меняли');
     expect(region).toHaveTextContent('Исполнители уже поступивших не меняются');
     expect(within(region).getByRole('button', { name: 'Сохранить' })).toBeDisabled();
@@ -67,7 +67,7 @@ describe('очереди обращений', () => {
         { type: 'blocking', queue: 'technical' },
         { type: 'technical', queue: 'technical' },
         { type: 'consultation', queue: 'owner' },
-        { type: 'commercial', queue: 'owner' },
+        { type: 'commercial', queue: 'commercial' },
         { type: 'proposal', queue: 'technical' },
       ],
     });
@@ -75,15 +75,15 @@ describe('очереди обращений', () => {
     expect(within(region).queryByRole('status')).toBeNull();
   });
 
-  it('руководитель включает коммерческую очередь (#285)', async () => {
+  it('руководитель возвращает коммерческие вопросы аккаунт-менеджеру (#285)', async () => {
     const user = userEvent.setup();
     renderAdmin('lead');
     const region = await section();
     const field = await within(region).findByLabelText('Очередь: Коммерческий вопрос');
-    await user.selectOptions(field, 'commercial');
+    await user.selectOptions(field, 'owner');
     await user.click(within(region).getByRole('button', { name: 'Сохранить' }));
     expect(await within(region).findByRole('status')).toHaveTextContent('Сохранено.');
-    expect(within(region).getByLabelText('Очередь: Коммерческий вопрос')).toHaveValue('commercial');
+    expect(within(region).getByLabelText('Очередь: Коммерческий вопрос')).toHaveValue('owner');
   });
 
   it('отказ сервера показан текстом', async () => {
