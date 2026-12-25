@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   backend-check:
+    timeout-minutes: 10
     # Сборка Python 3.14.0 у setup-python есть для Ubuntu 22.04 и 24.04, но не для 26.04 (ADR-0006).
     runs-on: ubuntu-24.04
     # Те же образы и учётные данные-заглушки, что в cfg/test.env и `make services`.
