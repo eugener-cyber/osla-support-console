@@ -5,6 +5,7 @@ import {
   useCreateSubstitutionMutation,
   useEndSubstitutionMutation,
   useGetAssignmentsQuery,
+  useGetEngineersQuery,
   useGetManagersQuery,
   useGetSubstitutionsQuery,
 } from '../../app/api/consoleApi';
@@ -145,14 +146,28 @@ function AssignmentsTab({ managers }: { managers: Person[] }) {
   );
 }
 
-/** Новое замещение: время по Москве, как все даты консоли; не задним числом. */
+type SubstitutedRole = 'operator' | 'engineer';
+
+/**
+ * Новое замещение: время по Москве, как все даты консоли; не задним числом. Замещают внутри
+ * роли — аккаунт-менеджеры или инженеры (#285): пару разных ролей с формы не собрать.
+ */
 function NewSubstitutionForm({ managers }: { managers: Person[] }) {
   const [create, { isLoading, error, reset }] = useCreateSubstitutionMutation();
+  const [role, setRole] = useState<SubstitutedRole>('operator');
+  const { data: engineers = [] } = useGetEngineersQuery(undefined, { skip: role !== 'engineer' });
+  const people = role === 'engineer' ? engineers : managers;
   const [form, setForm] = useState({ absent: '', substitute: '', startsAt: '', endsAt: '' });
   const ready = Object.values(form).every((value) => value !== '');
 
   function change(field: keyof typeof form, value: string) {
     setForm({ ...form, [field]: value });
+    reset();
+  }
+
+  function pickRole(next: SubstitutedRole) {
+    setRole(next);
+    setForm({ ...form, absent: '', substitute: '' });
     reset();
   }
 
@@ -176,9 +191,29 @@ function NewSubstitutionForm({ managers }: { managers: Person[] }) {
       aria-label="Новое замещение"
     >
       <h3>Новое замещение</h3>
+      <div role="radiogroup" aria-label="Кого замещаем">
+        {(
+          [
+            ['operator', 'Аккаунт-менеджера'],
+            ['engineer', 'Инженера'],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="substituted-role"
+              checked={role === value}
+              onChange={() => {
+                pickRole(value);
+              }}
+            />{' '}
+            {label}
+          </label>
+        ))}
+      </div>
       <ManagerSelect
         label="Отсутствует"
-        managers={managers}
+        managers={people}
         value={form.absent}
         onChange={(id) => {
           change('absent', id);
@@ -186,7 +221,7 @@ function NewSubstitutionForm({ managers }: { managers: Person[] }) {
       />{' '}
       <ManagerSelect
         label="Замещает"
-        managers={managers}
+        managers={people}
         value={form.substitute}
         onChange={(id) => {
           change('substitute', id);

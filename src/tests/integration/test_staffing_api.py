@@ -120,6 +120,22 @@ def test_substitution_rule_error_text(api: APIClient) -> None:
     assert api.post("/api/v1/substitutions/", {}, format="json").status_code == 400
 
 
+def test_engineers_substitute_each_other_through_the_api(api: APIClient) -> None:
+    absent, substitute, manager = staff(StaffRole.ENGINEER), staff(StaffRole.ENGINEER), staff()
+    start = timezone.now() + DAY
+    period = {"startsAt": start.isoformat(), "endsAt": (start + DAY).isoformat()}
+
+    same = api.post("/api/v1/substitutions/",
+                    {"absent": str(absent.pk), "substitute": str(substitute.pk)} | period,
+                    format="json")  # fmt: skip
+    mixed = api.post("/api/v1/substitutions/",
+                     {"absent": str(manager.pk), "substitute": str(absent.pk)} | period,
+                     format="json")  # fmt: skip
+
+    assert same.status_code == 201
+    assert mixed.status_code == 400 and "той же роли" in mixed.json()["detail"]
+
+
 def test_lead_demoted_after_permission_check_gets_403(api: APIClient, monkeypatch: Any) -> None:
     def refused(*args: Any, **kwargs: Any) -> None:
         raise ops.NotLeadError("Закрепления и замещения меняет руководитель")
