@@ -75,7 +75,7 @@ class WorkHoursView(APIView):
         summary="Рабочие часы службы",
         description=(
             "Руководитель и администратор. Часы, действующие сегодня, и кто менял их последним. "
-            "Пока часы не меняли в консоли, они из окружения сервера (source=environment)."
+            "Пока часы не меняли в SupDesk, они из окружения сервера (source=environment)."
         ),
         tags=["admin"],
         responses=WorkHoursSchema,

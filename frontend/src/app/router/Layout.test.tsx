@@ -27,7 +27,7 @@ describe('оболочка консоли', () => {
     renderAt('/dashboard');
     const bar = screen.getByRole('banner');
     expect(within(bar).getByRole('img', { name: 'OSLA' })).toBeInTheDocument();
-    expect(within(bar).getByText('КОНСОЛЬ')).toBeInTheDocument();
+    expect(within(bar).getByText('SupDesk')).toBeInTheDocument();
     expect(within(bar).getByText('Дашборд')).toBeInTheDocument();
     expect(await within(bar).findByText('Роль: руководитель')).toBeInTheDocument();
     expect(within(bar).getByText('ОА')).toBeInTheDocument();
@@ -48,7 +48,7 @@ describe('оболочка консоли', () => {
 
   it('меню: подпись раздела — имя ссылки, текущий раздел отмечен', async () => {
     renderAt('/tickets');
-    const nav = screen.getByRole('navigation', { name: 'Разделы консоли' });
+    const nav = screen.getByRole('navigation', { name: 'Разделы SupDesk' });
     const current = await within(nav).findByRole('link', { name: 'Обращения' });
     expect(current).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Портфель' })).not.toHaveAttribute('aria-current');

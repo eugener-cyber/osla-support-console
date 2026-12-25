@@ -55,7 +55,7 @@ class ModuleListView(APIView):
 
     @extend_schema(
         operation_id="modules_list",
-        summary="Модули консоли",
+        summary="Модули SupDesk",
         description="Администратор. Модули с выключателем и кто менял их последним.",
         tags=["admin"],
         responses=ModuleSchema(many=True),

@@ -263,3 +263,33 @@ def test_help_source_needs_help_host(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_unknown_kb_source_stops_startup(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
     with pytest.raises(ImproperlyConfigured, match="KB_SOURCE"):
         load(monkeypatch, KB_SOURCE=value)
+
+
+def test_cors_origins(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load(monkeypatch)["CORS_ALLOWED_ORIGINS"] == ()
+    raw = "https://app.osla.example, https://b.example:8443,http://localhost:5173"
+    assert load(monkeypatch, CORS_ALLOWED_ORIGINS=raw)["CORS_ALLOWED_ORIGINS"] == (
+        "https://app.osla.example",
+        "https://b.example:8443",
+        "http://localhost:5173",
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["*", '["https://a.example"]', "a.example", "https://a.example/", "https://a.example/app",
+     "https://A.example", "https://a.example:443", "http://a.example:80", "https://*.a.example"],
+)  # fmt: skip
+def test_unsafe_or_unmatchable_cors_origin(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    with pytest.raises(ImproperlyConfigured, match="CORS_ALLOWED_ORIGINS"):
+        load(monkeypatch, CORS_ALLOWED_ORIGINS=value)
+
+
+def test_cors_requires_https_outside_dev(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ImproperlyConfigured, match="CORS_ALLOWED_ORIGINS"):
+        load(
+            monkeypatch,
+            ENVIRONMENT="stage",
+            DJANGO_SECRET_KEY=PROD_KEY,
+            CORS_ALLOWED_ORIGINS="http://app.osla.example",
+        )

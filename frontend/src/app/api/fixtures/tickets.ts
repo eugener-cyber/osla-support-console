@@ -96,7 +96,7 @@ const INITIAL: readonly Omit<Ticket, 'companyCard' | 'queue'>[] = [
         id: 'm4',
         at: '2026-12-15T22:40:00+03:00',
         from: 'system',
-        author: 'Консоль',
+        author: 'SupDesk',
         text: 'Автоответ: оператор ответит после 10:00 по Москве.',
       },
     ],

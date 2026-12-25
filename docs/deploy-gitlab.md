@@ -1,6 +1,6 @@
 # Выкладка из репозитория владельца на git.osla.ru
 
-Консоль выкладывается из репозитория владельца `evgeniy.redin/osla_console` на git.osla.ru его собственным конвейером (`.gitlab-ci.yml`) и Helm-чартом `deploy/helm/osla-console`. ASU один раз готовит окружение, дальше каждую правку выкладывает владелец, без заявок в ASU. Решение — [ADR-0022](adr/0022-self-service-deploy.md). Образы, процессы и маршруты описаны в [deploy.md](deploy.md).
+SupDesk выкладывается из репозитория владельца `evgeniy.redin/osla_console` на git.osla.ru его собственным конвейером (`.gitlab-ci.yml`) и Helm-чартом `deploy/helm/osla-console`. ASU один раз готовит окружение, дальше каждую правку выкладывает владелец, без заявок в ASU. Решение — [ADR-0022](adr/0022-self-service-deploy.md). Образы, процессы и маршруты описаны в [deploy.md](deploy.md).
 
 ## Как устроено
 
@@ -50,7 +50,7 @@ networkPolicy:
 | `ASU_PYPI_USERNAME`, `ASU_PYPI_TOKEN` | Variable | deploy token проекта SDK с правом `read_package_registry` (ADR-0006) | ASU выдаёт один раз |
 | `KUBECONFIG` | File | доступ сервисной учётки к namespace стейджинга | ASU выдаёт один раз |
 | `KUBE_NAMESPACE` | Variable | namespace стейджинга | ASU |
-| `CONSOLE_HOST` | Variable | внешнее имя консоли, например `support.dev.osla.ru` | ASU (DNS) |
+| `CONSOLE_HOST` | Variable | внешнее имя SupDesk, например `support.dev.osla.ru` | ASU (DNS) |
 | `CONSOLE_VALUES` | File | values чарта для стейджинга: адреса БД, Redis и сервисов ASU, `existingSecret`, `imagePullSecrets` | владелец по данным ASU |
 
 `CI_REGISTRY*` GitLab задаёт сам. `CONSOLE_VALUES` не хранится в публичном репозитории: в нём внутренние адреса.
@@ -93,7 +93,7 @@ env:
 | `YANDEX_CLIENT_ID`, `YANDEX_360_ORG_ID` | ConfigMap | владелец (организация OSLA в Яндекс 360) |
 | `YANDEX_CLIENT_SECRET`, `YANDEX_360_TOKEN` | Secret | владелец передаёт ASU или кладёт сам, если есть права на Secret |
 | `YANDEX_REDIRECT_URI`, `CONSOLE_PUBLIC_URL` | ConfigMap | чарт из `consoleHost`, если не заданы |
-| `STAFF_LOGIN_OUTSIDE_HOURS`, `APPLICATION_*`, `WEBHOOK_ERROR_RETENTION_DAYS`, `FEEDBACK_ENABLED`, `STAFF_NETWORKS`, `AUDIT_ANCHOR_EMAILS` | ConfigMap | чарт: значения по умолчанию, владелец меняет в `CONSOLE_VALUES` |
+| `STAFF_LOGIN_OUTSIDE_HOURS`, `APPLICATION_*`, `WEBHOOK_ERROR_RETENTION_DAYS`, `FEEDBACK_ENABLED`, `STAFF_NETWORKS`, `CORS_ALLOWED_ORIGINS`, `AUDIT_ANCHOR_EMAILS` | ConfigMap | чарт: значения по умолчанию, владелец меняет в `CONSOLE_VALUES` |
 | `SITE_INTAKE_TOKENS` | Secret | владелец; пустое значение выключает приём заявок |
 | `NUM_PROXIES` | ConfigMap | чарт: `2` — ingress-nginx и nginx интерфейса ([deploy.md](deploy.md)) |
 | `GUNICORN_WORKERS`, `GUNICORN_TIMEOUT` | ConfigMap | чарт: `api.gunicorn` |
@@ -107,9 +107,9 @@ env:
    - Secret — Helm хранит в нём историю релизов (`sh.helm.release.v1.*`): без create, get, list, update и delete не пройдут `helm upgrade --install`, `helm history` и `helm rollback`;
    - Pod и ReplicaSet на чтение — для `--wait`;
    - `pods/log` — разбор ошибок, `pods/exec` — первый администратор.
-2. База Postgres и пользователь для консоли; Redis (отдельная база или префикс).
+2. База Postgres и пользователь для SupDesk; Redis (отдельная база или префикс).
 3. Secret с ключами `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `YANDEX_CLIENT_SECRET`, `YANDEX_360_TOKEN`, `SITE_INTAKE_TOKENS`.
-4. DNS-имя консоли и TLS: issuer cert-manager (по умолчанию `letsencrypt-http01`) и класс ingress (`nginx`).
+4. DNS-имя SupDesk и TLS: issuer cert-manager (по умолчанию `letsencrypt-http01`) и класс ingress (`nginx`).
 5. Сеть из namespace до Core, CATALOG, NOTIFICATIONS и HELP.
 6. Secret для pull образов из `reg.osla.ru/evgeniy.redin/osla_console` в namespace (deploy token проекта с правом `read_registry` выпускает владелец). Раннеры (docker executor) и реестр проекта на git.osla.ru уже работают: первый конвейер 24.12.2026 прошёл `frontend:check` и `build:ui`, образ `ui` загружен в реестр.
 7. deploy token SDK с правом `read_package_registry`.
@@ -161,7 +161,7 @@ roleRef:
   name: osla-console-deploy
 ```
 
-Право на все Secret namespace шире, чем нужно Helm: поэтому namespace отдельный, только для консоли.
+Право на все Secret namespace шире, чем нужно Helm: поэтому namespace отдельный, только для SupDesk.
 
 Вариант вместо `KUBECONFIG` — GitLab agent for Kubernetes в namespace стейджинга. Тогда в `deploy:stage` указывается контекст агента, остальное то же.
 

@@ -48,14 +48,14 @@ def check_anchor(anchor: Anchor) -> str | None:
 def anchor_message(state: LogState, day: date) -> tuple[str, str]:
     """Тема и текст письма; одна и та же строка уходит в журнал приложения."""
     if not state.ok:
-        title = f"Журнал консоли: нарушена цепочка ({day:%d.%m.%Y})"
+        title = f"Журнал SupDesk: нарушена цепочка ({day:%d.%m.%Y})"
         head = (
             f"Проверка журнала доступа нашла разрыв цепочки: запись {state.broken_seq}, "
             f"причина: {state.reason.value if state.reason else 'неизвестна'}. Это инцидент: "
-            "сообщите администратору консоли и руководителю."
+            "сообщите администратору SupDesk и руководителю."
         )
     else:
-        title = f"Контрольная отметка журнала консоли за {day:%d.%m.%Y}"
+        title = f"Контрольная отметка журнала SupDesk за {day:%d.%m.%Y}"
         head = "Проверка журнала доступа: цепочка цела."
     if state.last_seq is None:
         anchor = "Журнал пуст: отметки нет."

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
+from time import monotonic
 from typing import Any, ClassVar
 from uuid import UUID
 
@@ -82,20 +83,33 @@ class AsuGateway:
     """База шлюза: ``service`` — имя в сообщениях, ``host_setting`` — настройка адреса.
 
     ``transport`` подменяет сеть в тестах (``httpx.MockTransport``); заголовки и запрос
-    остаются настоящими — из SDK.
+    остаются настоящими — из SDK. ``deadline`` — момент ``monotonic()``, после которого сервис
+    больше не вызываем: общий срок для нескольких вызовов шлюза.
     """
 
     service: ClassVar[str]
     host_setting: ClassVar[str]
     unavailable: ClassVar[type[ServiceUnavailable]] = ServiceUnavailable
 
-    def __init__(self, *, transport: httpx.BaseTransport | None = None, timeout: int = 30) -> None:
-        self._transport, self._timeout = transport, timeout
+    def __init__(
+        self,
+        *,
+        transport: httpx.BaseTransport | None = None,
+        timeout: int = 30,
+        deadline: float | None = None,
+    ) -> None:
+        self._transport, self._timeout, self._deadline = transport, timeout, deadline
 
     def _connector(
         self, kind: Any, *, timeout: float | None = None, headers: Mapping[str, str] | None = None
     ) -> Any:
-        connector = kind(max_retries=0, timeout=self._timeout if timeout is None else timeout)
+        limit = self._timeout if timeout is None else timeout
+        if self._deadline is not None:
+            left = self._deadline - monotonic()
+            if left <= 0:
+                raise self.unavailable(f"{self.service} отвечает слишком долго: срок вышел")
+            limit = min(limit, left)
+        connector = kind(max_retries=0, timeout=limit)
         options = connector.client_options  # тот же словарь использует транспорт SDK
         options["base_url"] = getattr(settings, self.host_setting)
         # SDK не умеет передать свой заголовок в get(): headers уходит в запрос дважды.

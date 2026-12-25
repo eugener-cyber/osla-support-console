@@ -200,7 +200,7 @@ class FeedbackListView(_FeedbackView):
 
     @extend_schema(
         operation_id="feedback_list",
-        summary="Замечания о консоли",
+        summary="Замечания о SupDesk",
         description="Разбирающему — все, остальным — свои. Новые первыми, не больше 200.",
         tags=["feedback"],
         parameters=[

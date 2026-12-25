@@ -126,8 +126,8 @@ class FakeCore:
         getattr(self, kind)[obj["id"]] = obj
         return obj
 
-    def gateway(self) -> CoreGateway:
-        return CoreGateway(transport=httpx.MockTransport(self._handle))
+    def gateway(self, deadline: float | None = None) -> CoreGateway:
+        return CoreGateway(transport=httpx.MockTransport(self._handle), deadline=deadline)
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)

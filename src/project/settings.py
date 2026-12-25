@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 import tomllib
 from datetime import time
 from pathlib import Path
@@ -85,6 +86,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # Первым: preflight идёт без токена и не должен дойти до проверки доступа.
+    "support.middleware.ClientCorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -242,6 +245,26 @@ def _networks(name: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network,
 STAFF_NETWORKS = _networks("STAFF_NETWORKS")
 
 
+def _origins(name: str) -> tuple[str, ...]:
+    """Адреса ровно в том виде, в каком их шлёт браузер в ``Origin``: сравнение точное."""
+    found = tuple(o.strip() for o in os.environ.get(name, "").split(",") if o.strip())
+    for origin in found:
+        match = re.fullmatch(r"(https?)://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[1-9]\d{0,4})?", origin)
+        if (
+            match is None
+            or (match[1] == "http" and not IS_DEV)
+            or match[3] == {"http": ":80", "https": ":443"}[match[1]]
+        ):
+            raise ImproperlyConfigured(
+                f"{name}: неверный адрес {origin!r}, ожидается https://хост[:порт] без пути"
+            )
+    return found
+
+
+# Адреса приложения OSLA, из которых браузер вызывает клиентский API (#305). Пусто — CORS выключен.
+CORS_ALLOWED_ORIGINS = _origins("CORS_ALLOWED_ORIGINS")
+
+
 # Якорь журнала доступа (#55, ADR-0003): адреса аудиторов ИБ через запятую. Из настроек, а не из
 # таблицы сотрудников: владелец БД не должен уметь подменить получателя. Пусто — только логи.
 def _emails(name: str) -> tuple[str, ...]:
@@ -366,7 +389,7 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {"SIGNING_KEY": SECRET_KEY}
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "OSLA Support Console API",
+    "TITLE": "SupDesk API",
     # Одинаковые имена полей с разными наборами значений — свои имена перечислений (#105).
     "ENUM_NAME_OVERRIDES": {
         "TicketQueueEnum": ["owner", "technical", "commercial"],

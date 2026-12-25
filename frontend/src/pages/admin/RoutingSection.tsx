@@ -14,7 +14,7 @@ import panel from '../ticket/TicketPage.module.scss';
 
 function Source({ routing }: { routing: TicketRouting }) {
   if (routing.changedAt === null || routing.changedBy === null) {
-    return <p className={panel.sub}>Правила по умолчанию, в консоли их ещё не меняли.</p>;
+    return <p className={panel.sub}>Правила по умолчанию, в SupDesk их ещё не меняли.</p>;
   }
   return (
     <p className={panel.sub}>
