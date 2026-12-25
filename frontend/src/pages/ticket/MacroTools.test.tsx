@@ -109,6 +109,17 @@ describe('макросы в ответе', () => {
     expect(field).toHaveValue(long);
   });
 
+  it('макросы не загрузились — ошибка в окне, Enter ничего не вставляет', async () => {
+    vi.spyOn(backend, 'getMacros').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    const field = await openTicket();
+    await user.click(screen.getByRole('button', { name: 'Макросы' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить макросы');
+    await user.keyboard('{Enter}');
+    expect(field).toHaveValue('');
+  });
+
   it('ничего не нашлось: Enter ничего не делает', async () => {
     const field = await openTicket();
     const dialog = await openPicker();

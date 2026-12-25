@@ -51,7 +51,7 @@ function MacroPicker({
   onPick: (macro: Macro) => void;
   onClose: () => void;
 }) {
-  const { data, isError, error } = useGetMacrosQuery(undefined, {
+  const { data, isLoading, isError, error } = useGetMacrosQuery(undefined, {
     refetchOnMountOrArgChange: true,
   });
   const [query, setQuery] = useState('');
@@ -100,6 +100,7 @@ function MacroPicker({
           setIndex(0);
         }}
       />
+      {isLoading && <p role="status">Загрузка…</p>}
       {isError && (
         <p role="alert">{failure(error, `Не удалось загрузить макросы: ${SERVER_DOWN}`)}</p>
       )}
