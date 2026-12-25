@@ -49,13 +49,16 @@ describe('исполнитель в карточке', () => {
     await pick(OPTIONS[0] ?? '');
     await userEvent.type(screen.getByLabelText('Заметка исполнителю'), ' Нужен разбор логов ');
     await userEvent.click(button());
-    expect(await screen.findByText('Исполнитель: Инженер Пётр')).toBeInTheDocument();
+    expect(await screen.findByText('Исполнитель: Инженер Пётр')).toHaveRole('status');
     const history = screen.getByRole('region', { name: 'История' });
     expect(history).toHaveTextContent('Исполнитель: Оператор Анна → Инженер Пётр');
     expect(history).toHaveTextContent('Нужен разбор логов');
     expect(await field()).toHaveValue('');
     expect(screen.queryByLabelText('Заметка исполнителю')).toBeNull();
     expect(button()).toBeDisabled();
+    // Следующему назначению прежняя заметка не достаётся.
+    await pick(OPTIONS[1] ?? '');
+    expect(screen.getByLabelText('Заметка исполнителю')).toHaveValue('');
   });
 
   it('в списке те, кому можно передать; нынешнего исполнителя и руководителей нет', async () => {
@@ -75,13 +78,15 @@ describe('исполнитель в карточке', () => {
     expect(screen.queryByRole('button', { name: 'Назначить' })).toBeNull();
   });
 
-  it('у закрытого — пояснение вместо списка', async () => {
+  it('у закрытого — пояснение вместо списка, запроса нет', async () => {
+    const asked = vi.spyOn(backend, 'getTicketAssignees');
     t4().status = 'closed';
     open();
     expect(
       await screen.findByText('Обращение закрыто: исполнитель не меняется.'),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText('Новый исполнитель')).toBeNull();
+    expect(asked).not.toHaveBeenCalledWith('t4');
   });
 
   it('отказ сервера виден, список обновляется', async () => {

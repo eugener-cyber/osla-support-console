@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { useGetTicketAssigneesQuery, useReassignTicketMutation } from '../../app/api/consoleApi';
 import { roleLabel } from '../../app/router/access';
@@ -10,7 +10,17 @@ import styles from './TicketPage.module.scss';
  * Исполнитель обращения (#285, П5): меняет только руководитель. В списке — те, кого примет
  * сервер именно для этого обращения; тип и очередь при этом не меняются.
  */
-export function AssigneeForm({ ticket, refreshing }: { ticket: Ticket; refreshing: boolean }) {
+export function AssigneeForm({
+  ticket,
+  refreshing,
+  onSaved,
+}: {
+  ticket: Ticket;
+  /** Карточка перечитывается: назначать по прежним данным нельзя. */
+  refreshing: boolean;
+  onSaved: () => void;
+}) {
+  const current = useRef<HTMLParagraphElement>(null);
   const [choice, setChoice] = useState('');
   const [note, setNote] = useState('');
   const closed = ticket.status === 'closed';
@@ -29,6 +39,9 @@ export function AssigneeForm({ ticket, refreshing }: { ticket: Ticket; refreshin
     if (!('error' in result)) {
       setChoice('');
       setNote('');
+      onSaved();
+      // Кнопка станет неактивной и потеряет фокус.
+      current.current?.focus();
     }
   }
 
@@ -43,7 +56,9 @@ export function AssigneeForm({ ticket, refreshing }: { ticket: Ticket; refreshin
       }}
     >
       {/* Живая область: после назначения экранный диктор зачитает нового исполнителя. */}
-      <p role="status">Исполнитель: {ticket.assigneeName ?? 'не назначен'}</p>
+      <p role="status" tabIndex={-1} ref={current}>
+        Исполнитель: {ticket.assigneeName ?? 'не назначен'}
+      </p>
       {closed ? (
         <p className={styles.sub}>Обращение закрыто: исполнитель не меняется.</p>
       ) : (

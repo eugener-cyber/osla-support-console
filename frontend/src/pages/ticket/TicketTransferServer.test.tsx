@@ -87,6 +87,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -191,6 +192,24 @@ describe('сохранение', () => {
     expect(await screen.findByText('Обращение передано: Техническая.')).toBeInTheDocument();
   });
 
+  it('часы ушли назад: после перечитывания кнопка снова работает', async () => {
+    const ticket = backend.getTicket('t4');
+    const real = Date.now.bind(Date);
+    handlers[`PATCH ${URL_T4}`] = () => {
+      vi.spyOn(Date, 'now').mockImplementation(() => real() - 5000);
+      return { body: ticket };
+    };
+    open();
+    await userEvent.selectOptions(await screen.findByLabelText('Статус'), 'В работе');
+    await userEvent.click(save('Сохранить'));
+    await waitFor(() => {
+      expect(calls.filter((call) => call === `GET ${URL_T4}`)).toHaveLength(2);
+    });
+    await waitFor(() => {
+      expect(save('Сохранить')).toBeEnabled();
+    });
+  });
+
   it('второй щелчок, пока сохранение идёт, ничего не отправляет', async () => {
     const patch = held();
     handlers[`PATCH ${URL_T4}`] = () => patch.answer;
@@ -246,11 +265,76 @@ describe('сохранение', () => {
 });
 
 describe('исполнитель (П5)', () => {
+  const PUT = `PUT ${URL_T4}assignee/`;
+  const sent = () => calls.filter((call) => call === PUT).length;
+  const assign = () => screen.getByRole('button', { name: 'Назначить' });
+  const after = () => ({ ...backend.getTicket('t4'), assigneeId: 'e1', assigneeName: 'Пётр' });
+
+  async function choose() {
+    await screen.findByRole('option', { name: 'Пётр (инженер)' });
+    await userEvent.selectOptions(screen.getByLabelText('Новый исполнитель'), 'Пётр (инженер)');
+  }
+
+  beforeEach(() => {
+    handlers['GET /api/v1/me/'] = () => ({ body: { ...ME, role: 'lead' } });
+    handlers['GET /api/v1/tickets/assignees/'] = () => ({
+      body: [{ id: 'e1', fullName: 'Пётр', role: 'engineer' }],
+    });
+  });
+
+  it('пока карточка не перечитана, второй раз не назначить', async () => {
+    const other = held();
+    handlers[`GET ${URL_T4}kb-suggestions/`] = () => other.answer;
+    handlers[PUT] = () => {
+      handlers[`GET ${URL_T4}`] = () => ({ body: after() });
+      return { body: after() };
+    };
+    open();
+    await choose();
+    await userEvent.click(assign());
+    expect(await screen.findByText('Сохранено, обновляем карточку…')).toBeInTheDocument();
+    expect(screen.getByText(/^Исполнитель:/)).toHaveFocus();
+    await choose();
+    expect(assign()).toBeDisabled();
+    other.release({ body: [] });
+    expect(await screen.findByText('Исполнитель: Пётр')).toBeInTheDocument();
+    expect(screen.queryByText('Сохранено, обновляем карточку…')).toBeNull();
+    expect(sent()).toBe(1);
+  });
+
+  it('назначено, а карточка не перечиталась: сообщение и повтор', async () => {
+    handlers[PUT] = () => {
+      handlers[`GET ${URL_T4}`] = () => ({ status: 503, body: {} });
+      return { body: after() };
+    };
+    open();
+    await choose();
+    await userEvent.click(assign());
+    expect(await screen.findByText(/^Сохранено. Карточку обновить не удалось/)).toBeVisible();
+    handlers[`GET ${URL_T4}`] = () => ({ body: after() });
+    await userEvent.click(screen.getByRole('button', { name: 'Обновить карточку' }));
+    expect(await screen.findByText('Исполнитель: Пётр')).toBeInTheDocument();
+    expect(screen.queryByText(/Карточку обновить не удалось/)).toBeNull();
+  });
+
+  it('второй щелчок ничего не шлёт; после отказа выбор и заметка на месте', async () => {
+    const put = held();
+    handlers[PUT] = () => put.answer;
+    open();
+    await choose();
+    await userEvent.type(screen.getByLabelText('Заметка исполнителю'), 'Срочно');
+    await userEvent.dblClick(assign());
+    expect(assign()).toBeDisabled();
+    expect(sent()).toBe(1);
+    put.release({ status: 400, body: { detail: 'Отказ' } });
+    expect(await screen.findByText('Отказ')).toBeInTheDocument();
+    expect(screen.getByLabelText('Новый исполнитель')).toHaveValue('e1');
+    expect(screen.getByLabelText('Заметка исполнителю')).toHaveValue('Срочно');
+  });
+
   it('список — для этого обращения; назначение уходит на сервер', async () => {
     const ticket = backend.getTicket('t4');
-    const PUT = `PUT ${URL_T4}assignee/`;
     const asked: (string | null)[] = [];
-    handlers['GET /api/v1/me/'] = () => ({ body: { ...ME, role: 'lead' } });
     handlers['GET /api/v1/tickets/assignees/'] = (query) => {
       asked.push(query.get('ticket'));
       return { body: [{ id: 'e1', fullName: 'Пётр', role: 'engineer' }] };
