@@ -460,6 +460,18 @@ describe('исполнитель группе (#285, П5)', () => {
     });
   }
 
+  it('ушедших и руководителей в списке нет: передать им нельзя (#326)', async () => {
+    const started = await begin();
+    update(started, [
+      ...(backend.getTicketAssignees() ?? []),
+      { ...backend.LEFT_ENGINEER, role: 'engineer', active: false },
+    ]);
+    await screen.findByRole('option', { name: 'Инженер Семён (не работает с обращениями)' });
+    const select = within(started.bar).getByLabelText('Новый исполнитель');
+    await within(select).findByRole('option', { name: 'Инженер Пётр (инженер)' });
+    expect(within(select).queryByRole('option', { name: /Семён|Лидия/ })).toBeNull();
+  });
+
   const LOST = /Выбранного больше нет в списке/;
 
   it('пояснение о пропавшем уходит с первой правкой и у других действий не всплывает', async () => {

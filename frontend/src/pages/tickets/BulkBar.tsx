@@ -102,8 +102,9 @@ export function BulkBar({
     skip: action !== 'assignee',
     refetchOnMountOrArgChange: true,
   });
-  // В общем списке есть и руководители: он служит отбору очереди. Передать им нельзя.
-  const people = (staff ?? []).filter((person) => person.role !== 'lead');
+  // Общий список служит отбору очереди: в нём есть руководители и те, кто обращения больше не
+  // ведёт (#326). Передать им нельзя.
+  const people = (staff ?? []).filter((person) => person.active && person.role !== 'lead');
   const actions = (['status', 'incident', 'problem', 'merge', 'assignee'] as const).filter(
     (value) =>
       value === 'status' ||

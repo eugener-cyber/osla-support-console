@@ -468,7 +468,7 @@ function reassignRefusal(ticket: Ticket, person: TicketAssignee): string | null 
 /** Сотрудник, которому можно передавать обращения, или отказ на весь запрос. */
 function assignablePerson(id: string): TicketAssignee {
   const person = getTicketAssignees()?.find((row) => row.id === id);
-  if (!person || person.role === 'lead') {
+  if (!person?.active || person.role === 'lead') {
     throw new ValidationError(
       'Нужен действующий аккаунт-менеджер, инженер или коммерческий специалист',
     );
@@ -513,20 +513,27 @@ export function reassignTicket(change: TicketReassign): Ticket | null {
   return present(ticket);
 }
 
+/** Заблокированный инженер: в общем списке он есть, пока за ним незакрытые обращения (#326). */
+export const LEFT_ENGINEER: Person = { id: 'st9', fullName: 'Инженер Семён' };
+
 /** Исполнители — только руководителю, как на сервере; с id обращения — кому его можно передать. */
 export function getTicketAssignees(ticketId?: string): TicketAssignee[] | null {
   if (operatorLevel() !== 'lead') {
     throw new ForbiddenError('Список исполнителей видит руководитель');
   }
-  const people: TicketAssignee[] = [
+  const working = [
     ...ENGINEERS.map((person) => ({ ...person, role: 'engineer' })),
     { ...ME.commercial, role: 'commercial' },
     { id: 'op2', fullName: 'Оператор Борис', role: 'operator' },
     { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна', role: 'operator' },
     { id: 'lead1', fullName: 'Руководитель Лидия', role: 'lead' },
   ];
+  const people = working.map((person) => ({ ...person, active: true }));
   if (ticketId === undefined) {
-    return people;
+    const busy = TICKETS.some(
+      (row) => !FINAL_STATUSES.has(row.status) && assigneeOf(row).assigneeId === LEFT_ENGINEER.id,
+    );
+    return busy ? [...people, { ...LEFT_ENGINEER, role: 'engineer', active: false }] : people;
   }
   const ticket = findTicket(ticketId);
   return (

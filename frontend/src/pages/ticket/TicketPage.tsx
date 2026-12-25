@@ -277,6 +277,10 @@ export function TicketPage() {
               }}
             />
           )}
+          {/* Коммерческий специалист видит только свои обращения: строка ему не нужна. */}
+          {(me?.role === 'operator' || me?.role === 'engineer') && (
+            <p className={styles.panel}>Исполнитель: {ticket.assigneeName ?? 'не назначен'}</p>
+          )}
           <SectionForm key={ticket.section?.code ?? ''} ticket={ticket} />
           <TicketIncident
             ticket={ticket}

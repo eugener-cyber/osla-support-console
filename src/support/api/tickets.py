@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Final
 from uuid import UUID, uuid4
 
 from django.db import transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -1219,10 +1219,20 @@ class TicketUnmergeView(APIView):
         return _respond(ticket.id, request.user)
 
 
+_WORKING: Final = frozenset({*reassign.ASSIGNABLE, StaffRole.LEAD})
+"""Чьи обращения бывают в очереди: исполнители и руководители."""
+
+
 class AssigneeSerializer(serializers.Serializer[StaffMember]):
     id = serializers.UUIDField()
     fullName = serializers.CharField(source="full_name")
     role = serializers.CharField(help_text="Код роли")
+    active = serializers.SerializerMethodField(
+        help_text="false — заблокирован или сменил роль, но незакрытые обращения ещё за ним"
+    )
+
+    def get_active(self, member: StaffMember) -> bool:
+        return not member.is_blocked and member.role in _WORKING
 
 
 class AssigneesQuery(serializers.Serializer[Any]):
@@ -1230,9 +1240,10 @@ class AssigneesQuery(serializers.Serializer[Any]):
 
 
 class TicketAssigneesView(APIView):
-    """GET /api/v1/tickets/assignees/ — кому могут быть назначены обращения (#180, #285).
+    """GET /api/v1/tickets/assignees/ — исполнители для отбора и для передачи (#180, #285, #326).
 
-    Только руководителю. Без параметра — список для отбора очереди, вместе с руководителями;
+    Только руководителю. Без параметра — список для отбора очереди: вместе с руководителями и с
+    теми, кто обращения больше не ведёт, но незакрытые ещё за ним (``active`` — false);
     с ``ticket`` — только те, кому можно передать это обращение. Без логинов.
     """
 
@@ -1242,8 +1253,9 @@ class TicketAssigneesView(APIView):
         operation_id="tickets_assignees",
         summary="Исполнители обращений",
         description="Руководитель. Активные аккаунт-менеджеры, инженеры, коммерческие "
-        "специалисты и руководители. С ticket — кому можно передать это обращение: руководителей "
-        "нет, для закрытого список пуст.",
+        "специалисты и руководители, а также заблокированные и сменившие роль, пока за ними есть "
+        "незакрытые обращения (active = false). С ticket — кому можно передать это "
+        "обращение: руководителей нет, для закрытого список пуст.",
         tags=["tickets"],
         parameters=[OpenApiParameter("ticket", OpenApiTypes.UUID, required=False)],
         responses=AssigneeSerializer(many=True),
@@ -1256,8 +1268,11 @@ class TicketAssigneesView(APIView):
         if ticket_id is not None:
             staff = reassign.candidates(_visible_ticket(request, ticket_id))
         else:
+            unfinished = Ticket.objects.filter(assignee=OuterRef("pk")).exclude(
+                status__in=FINAL_STATUSES
+            )
             staff = StaffMember.objects.filter(
-                is_blocked=False, role__in=[*reassign.ASSIGNABLE, StaffRole.LEAD]
+                Q(is_blocked=False, role__in=_WORKING) | Exists(unfinished)
             ).order_by("full_name", "id")
         return Response(AssigneeSerializer(staff, many=True).data)  # type: ignore[arg-type]
 
