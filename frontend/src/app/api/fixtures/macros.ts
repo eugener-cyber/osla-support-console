@@ -1,0 +1,138 @@
+// Макросы в имитации сервера: те же правила, что в support/macros.py (#331).
+import type { Macro, MacroAuthor, MacroFields } from '../../../entities/macro/model';
+import { ConflictError, ForbiddenError } from './errors';
+import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
+
+type Stored = Omit<Macro, 'canEdit'>;
+
+const ANNA: MacroAuthor = { id: CURRENT_OPERATOR_ID, fullName: 'Анна Смирнова' };
+const BORIS: MacroAuthor = { id: 'op2', fullName: 'Борис Орлов' };
+
+function stored(id: string, author: MacroAuthor, fields: MacroFields): Stored {
+  const macro: Stored = {
+    ...fields,
+    id,
+    author,
+    archived: false,
+    version: 0,
+    updatedAt: '',
+  };
+  return next(macro, {}, '2026-12-20T09:00:00Z');
+}
+
+function next(
+  macro: Stored,
+  change: Partial<MacroFields & { archived: boolean }>,
+  updatedAt = new Date().toISOString(),
+): Stored {
+  return { ...macro, ...change, version: macro.version + 1, updatedAt };
+}
+
+function seed(): Stored[] {
+  return [
+    stored('m1', ANNA, {
+      title: 'Не получается войти',
+      category: 'Вход',
+      text: 'Здравствуйте!\n\nНа странице входа нажмите «Забыли пароль» и укажите почту.',
+      shared: true,
+    }),
+    stored('m2', BORIS, {
+      title: 'Запрос данных об ошибке',
+      category: 'Технические',
+      text: 'Пришлите, пожалуйста, снимок экрана и время, когда появилась ошибка.',
+      shared: true,
+    }),
+    stored('m3', ANNA, {
+      title: 'Моя подпись',
+      category: '',
+      text: 'С уважением, поддержка OSLA',
+      shared: false,
+    }),
+    stored('m4', BORIS, {
+      title: 'Личный макрос Бориса',
+      category: '',
+      text: 'Его не видит никто, кроме автора',
+      shared: false,
+    }),
+  ];
+}
+
+let macros = seed();
+
+/** Только для тестов: вернуть макросы имитации в исходное состояние. */
+export function resetMacros(): void {
+  macros = seed();
+}
+
+/** Как IsMacroStaff на сервере. */
+function onlyMacroStaff(): void {
+  if (!['L2', 'L3', 'commercial', 'lead'].includes(operatorLevel())) {
+    throw new ForbiddenError('Макросами пользуются сотрудники, которые отвечают на обращения');
+  }
+}
+
+const mine = (macro: Stored) => macro.author.id === CURRENT_OPERATOR_ID;
+const canEdit = (macro: Stored) => mine(macro) || (macro.shared && operatorLevel() === 'lead');
+
+function view(macro: Stored): Macro {
+  const { id, title, category, text, shared, archived, version, author, updatedAt } = macro;
+  return {
+    id,
+    title,
+    category,
+    text,
+    shared,
+    archived,
+    version,
+    author,
+    updatedAt,
+    canEdit: canEdit(macro),
+  };
+}
+
+function visible(id: string): Stored | undefined {
+  return macros.find((macro) => macro.id === id && (macro.shared || mine(macro)));
+}
+
+/** Порядок проверок — как на сервере: видимость, право, версия. */
+function toChange(id: string, version: number): Stored | undefined {
+  const macro = visible(id);
+  if (macro === undefined) {
+    return undefined;
+  }
+  if (!canEdit(macro)) {
+    throw new ForbiddenError('Общий макрос меняют его автор и руководитель');
+  }
+  if (macro.version !== version) {
+    throw new ConflictError('Макрос уже изменили. Посмотрите новый текст и повторите');
+  }
+  return macro;
+}
+
+function save(macro: Stored): Macro {
+  macros = macros.map((row) => (row.id === macro.id ? macro : row));
+  return view(macro);
+}
+
+export function getMacros(): Macro[] {
+  onlyMacroStaff();
+  return macros
+    .filter((macro) => macro.shared || mine(macro))
+    .map(view)
+    .sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+}
+
+export function archiveMacro(arg: {
+  id: string;
+  archived: boolean;
+  version: number;
+}): Macro | null {
+  onlyMacroStaff();
+  const macro = toChange(arg.id, arg.version);
+  if (macro === undefined) {
+    return null;
+  }
+  return macro.archived === arg.archived
+    ? view(macro)
+    : save(next(macro, { archived: arg.archived }));
+}

@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 describe('меню и разделы', () => {
-  it('после входа — «Обращения»; в меню только они и база знаний', async () => {
+  it('после входа — «Обращения»; в меню только они, макросы и база знаний', async () => {
     const router = open('/');
     await screen.findByRole('heading', { level: 1, name: 'Обращения' });
     expect(router.state.location.pathname).toBe('/tickets');
@@ -56,6 +56,7 @@ describe('меню и разделы', () => {
     for (const name of ['Портфель', 'Заявки', 'Проблемы', 'Инциденты', 'Дашборд']) {
       expect(within(menu).queryByRole('link', { name: new RegExp(name) })).toBeNull();
     }
+    expect(within(menu).getByRole('link', { name: 'Макросы' })).toBeInTheDocument();
     expect(within(menu).getByRole('link', { name: 'База знаний' })).toBeInTheDocument();
   });
 

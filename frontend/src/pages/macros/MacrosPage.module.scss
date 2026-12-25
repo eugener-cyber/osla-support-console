@@ -1,0 +1,62 @@
+.sub {
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}
+
+.filters,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  button {
+    display: block;
+    width: 100%;
+    height: auto;
+    padding: 8px 12px;
+    text-align: left;
+  }
+
+  button[aria-pressed='true'] {
+    background: var(--osla-semantic-fill-accent-200);
+  }
+}
+
+.name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.card {
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--osla-semantic-fill-primary);
+
+  h2 {
+    margin-top: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+// Переносы строк — как в ответе пользователю.
+.text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -16,6 +16,7 @@ export type Role = Me['role'];
  * - База знаний: все роли, только чтение (ADR-0017).
  * - Продажи (CRM): руководитель и менеджер продаж, только если администратор включил модуль
  *   (#193, ADR-0018). Менеджер продаж данных клиентов не видит: у него ещё только база знаний.
+ * - Макросы: те, кто отвечает на обращения, и руководитель (#331, ADR-0026).
  * - Администрирование: сотрудники и роли, закрепление и замещения, журнал (#21). Какие вкладки
  *   внутри видит каждая роль, решит #21; страница пока заглушка.
  */
@@ -38,6 +39,12 @@ export const SECTIONS = [
     to: '/incidents',
     label: 'Инциденты',
     roles: ['operator', 'engineer', 'lead'],
+  },
+  {
+    key: 'macros',
+    to: '/macros',
+    label: 'Макросы',
+    roles: ['operator', 'engineer', 'lead', 'commercial'],
   },
   { key: 'applications', to: '/applications', label: 'Заявки', roles: ['operator', 'lead'] },
   { key: 'dashboard', to: '/dashboard', label: 'Дашборд', roles: ['operator', 'lead'] },
