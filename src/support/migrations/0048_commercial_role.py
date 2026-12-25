@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("support", "0045_ticket_routing"),
+        ("support", "0047_ticket_routing"),
     ]
 
     operations = [

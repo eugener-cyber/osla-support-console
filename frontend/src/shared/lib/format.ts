@@ -53,3 +53,9 @@ export function ticketsCount(count: number): string {
           : 'обращений';
   return `${String(count)} ${word}`;
 }
+
+/** Дубли при объединении (#302): «ещё 1 обращение будет закрыто как дубль», «ещё 2 обращения будут закрыты как дубли». */
+export function duplicatesClosed(count: number): string {
+  const single = count % 10 === 1 && count % 100 !== 11;
+  return `ещё ${ticketsCount(count)} ${single ? 'будет закрыто как дубль' : 'будут закрыты как дубли'}`;
+}
