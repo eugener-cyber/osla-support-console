@@ -1,6 +1,6 @@
 # Выкладка из репозитория владельца на git.osla.ru
 
-SupDesk выкладывается из репозитория владельца `evgeniy.redin/osla_console` на git.osla.ru его собственным конвейером (`.gitlab-ci.yml`) и Helm-чартом `deploy/helm/osla-console`. ASU один раз готовит окружение, дальше каждую правку выкладывает владелец, без заявок в ASU. Решение — [ADR-0022](adr/0022-self-service-deploy.md). Образы, процессы и маршруты описаны в [deploy.md](deploy.md).
+SupDesk выкладывается из репозитория владельца `evgeniy.redin/osla_console` на git.osla.ru его собственным конвейером (`.gitlab-ci.yml`) и Helm-чартом `deploy/helm/osla-console`. ASU один раз готовит окружение, дальше, [до передачи SupDesk в ASU](adr/0022-self-service-deploy.md#до-и-после-передачи), каждую правку выкладывает владелец, без заявок в ASU. Решение — [ADR-0022](adr/0022-self-service-deploy.md). Образы, процессы и маршруты описаны в [deploy.md](deploy.md).
 
 ## Как устроено
 
