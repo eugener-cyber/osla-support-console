@@ -72,11 +72,14 @@ export function ReplyForm({
  */
 export function StatusForm({
   ticket,
+  refreshing,
   onSaved,
 }: {
   ticket: Ticket;
+  /** Карточка перечитывается: сохранять по прежним данным нельзя. */
+  refreshing: boolean;
   /** Что сохранено: после решения и передачи доступ к обращению может пропасть (#285). */
-  onSaved: (saved: { status: TicketStatus; movedTo: TicketQueue | null }) => void;
+  onSaved: (saved: { at: number; status: TicketStatus; movedTo: TicketQueue | null }) => void;
 }) {
   const [status, setStatus] = useState<TicketStatus>(ticket.status);
   const [type, setType] = useState<TicketType>(ticket.type);
@@ -102,6 +105,7 @@ export function StatusForm({
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
+    const at = Date.now();
     const result = await update({
       id: ticket.id,
       status: statusChanged ? status : undefined,
@@ -112,10 +116,7 @@ export function StatusForm({
       transferQueue: transfer?.queue,
     });
     if ('data' in result && result.data) {
-      onSaved({ status: result.data.status, movedTo: moves ? result.data.queue : null });
-    } else if (typeChanged) {
-      // Отказ мог быть из-за сменившихся правил: показать, куда обращение уйдёт теперь.
-      void preview.refetch();
+      onSaved({ at, status: result.data.status, movedTo: moves ? result.data.queue : null });
     }
   }
 
@@ -190,18 +191,28 @@ export function StatusForm({
           <div className={styles.sub}>Видят только сотрудники; пользователь видит «В работе».</div>
         </div>
       )}
-      {typeChanged && preview.isFetching && <p role="status">Проверяем, куда уйдёт обращение…</p>}
+      {/* Живая область есть всегда: вставленную вместе с текстом экранный диктор может пропустить. */}
+      <div role="status">
+        {typeChanged && preview.isFetching && 'Проверяем, куда уйдёт обращение…'}
+        {transfer &&
+          moves &&
+          `Обращение уйдёт: ${TICKET_QUEUE_LABELS[transfer.queue]}, исполнитель ${transfer.assigneeName ?? 'не назначен'}.`}
+      </div>
       {typeChanged && !preview.isFetching && preview.isError && (
-        <p role="alert">
-          {failure(preview.error, 'Не удалось узнать, куда уйдёт обращение: выберите тип ещё раз.')}
-        </p>
-      )}
-      {transfer && moves && (
         <div>
-          <p role="status">
-            Обращение уйдёт: {TICKET_QUEUE_LABELS[transfer.queue]}, исполнитель{' '}
-            {transfer.assigneeName ?? 'не назначен'}.
-          </p>
+          <p role="alert">{failure(preview.error, 'Не удалось узнать, куда уйдёт обращение.')}</p>
+          <button
+            type="button"
+            onClick={() => {
+              void preview.refetch();
+            }}
+          >
+            Проверить ещё раз
+          </button>
+        </div>
+      )}
+      {moves && (
+        <div>
           <label>
             Почему передаёте{' '}
             <input
@@ -224,6 +235,7 @@ export function StatusForm({
         className="primary"
         disabled={
           isLoading ||
+          refreshing ||
           (!statusChanged && !typeChanged) ||
           (typeChanged && !transfer) ||
           (moves && transferNote.trim() === '') ||

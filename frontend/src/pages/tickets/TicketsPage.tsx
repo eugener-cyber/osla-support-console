@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import {
   useGetMeQuery,
@@ -121,8 +121,6 @@ export function TicketsPage() {
   const section = params.get('section') ?? undefined;
   const created = parseCreated(params.get('created'));
   const { data: me } = useGetMeQuery(undefined);
-  // Пришли из карточки переданного обращения (#285, П4).
-  const notice = useLocation().state as TransferNotice | null;
   // Без доступа к компаниям отбора нет: параметр из чужой ссылки сузил бы очередь без возврата.
   const byCompany = seesCompanies(me?.role);
   const company = byCompany ? (params.get('company') ?? undefined) : undefined;
@@ -130,6 +128,19 @@ export function TicketsPage() {
   const { data: companies } = useGetCompanyOptionsQuery(undefined, { skip: !byCompany });
   // Сколько первых обращений показать; смена фильтра начинает с одной страницы.
   const key = params.toString();
+  // Пришли из карточки переданного обращения (#285, П4): сообщение — один раз, до смены отбора.
+  // Состояние живёт в истории браузера, поэтому гасим его: иначе «назад» покажет сообщение снова.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [arrival] = useState({ key, notice: location.state as TransferNotice | null });
+  const notice = arrival.key === key ? arrival.notice : null;
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (location.state !== null) {
+      noticeRef.current?.focus();
+      void navigate({ search: location.search }, { replace: true, state: null });
+    }
+  }, [location, navigate]);
   const [shown, setShown] = useState({ key, limit: QUEUE_PAGE });
   const limit = shown.key === key ? shown.limit : QUEUE_PAGE;
   const {
@@ -218,7 +229,9 @@ export function TicketsPage() {
     <>
       <h1>Обращения</h1>
       {notice && (
-        <p role="status">Обращение передано: {TICKET_QUEUE_LABELS[notice.transferredTo]}.</p>
+        <p role="status" tabIndex={-1} ref={noticeRef}>
+          Обращение передано: {TICKET_QUEUE_LABELS[notice.transferredTo]}.
+        </p>
       )}
       <div className={styles.views} role="group" aria-label="Быстрый отбор">
         <button

@@ -219,6 +219,7 @@ export const consoleApi = createApi({
     'Staff',
     'Substitutions',
     'Ticket',
+    'TicketTransfer',
     'Sections',
     'TicketQueue',
     'WorkHours',
@@ -407,6 +408,7 @@ export const consoleApi = createApi({
         (backend, { id, type }) => backend.getTicketTransfer(id, type),
         ({ id, type }) => ({ url: `tickets/${id}/transfer/`, params: { type } }),
       ),
+      providesTags: ['TicketTransfer'],
     }),
     replyTicket: build.mutation<Ticket, { id: string; text: string }>({
       queryFn: endpoint(
@@ -424,7 +426,12 @@ export const consoleApi = createApi({
           body: withoutUndefined(change),
         }),
       ),
-      invalidatesTags: (_result, _error, { id }) => [{ type: 'Ticket', id }, 'TicketQueue'],
+      invalidatesTags: (_result, error, { id }) => [
+        { type: 'Ticket', id },
+        'TicketQueue',
+        // Отказ мог быть из-за сменившихся правил: показать, куда обращение уйдёт теперь.
+        ...(error ? (['TicketTransfer'] as const) : []),
+      ],
     }),
     setTicketSection: build.mutation<Ticket, { id: string; section: string | null }>({
       queryFn: endpoint(

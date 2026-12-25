@@ -114,7 +114,7 @@ function ShortCompany({ card }: { card: TicketCompanyCard }) {
   );
 }
 
-/** Что и когда сохранили в этом обращении. */
+/** Что сохранили в этом обращении; `at` — момент отправки. */
 interface Saved {
   ticketId: string;
   at: number;
@@ -167,6 +167,7 @@ export function TicketPage() {
     currentData: ticket,
     error,
     isFetching,
+    startedTimeStamp,
     fulfilledTimeStamp,
   } = useGetTicketQuery(ticketId, { refetchOnMountOrArgChange: true });
   // Черновик ответа — своего обращения: при переходе к другому обращению поле пустое.
@@ -177,8 +178,9 @@ export function TicketPage() {
   };
   // Последнее сохранение здесь: объясняет, почему обращение стало недоступно.
   const [saved, setSaved] = useState<Saved | null>(null);
-  if (saved && ticket && (fulfilledTimeStamp ?? 0) > saved.at) {
-    // Обращение загрузилось уже после сохранения: доступ остался, объяснять нечего.
+  if (saved && !error && !isFetching && (startedTimeStamp ?? 0) > saved.at) {
+    // Запрос, начатый после сохранения, вернул обращение: доступ остался, объяснять нечего.
+    // Время окончания не годится: так завершается и запрос, начатый до сохранения.
     setSaved(null);
   }
   const { data: me } = useGetMeQuery(undefined);
@@ -231,8 +233,9 @@ export function TicketPage() {
           <StatusForm
             key={`${ticket.status}-${ticket.type}`}
             ticket={ticket}
+            refreshing={isFetching}
             onSaved={(result) => {
-              setSaved({ ticketId, at: Date.now(), ...result });
+              setSaved({ ticketId, ...result });
             }}
           />
           <SectionForm key={ticket.section?.code ?? ''} ticket={ticket} />

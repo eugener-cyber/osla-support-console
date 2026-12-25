@@ -143,6 +143,23 @@ describe('доступ после передачи пропал', () => {
     expect(screen.queryByText(/вернётся в список/)).toBeNull();
   });
 
+  it('сообщение — один раз: после ухода и «назад» его нет, карточки в истории тоже', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/tickets?view=mine', '/tickets/t4'],
+      initialIndex: 1,
+    });
+    render(<App store={createStore()} router={router} />);
+    await pickType('Технический вопрос');
+    await send();
+    await screen.findByText('Обращение передано: Техническая.');
+    await act(() => router.navigate('/tickets/t4'));
+    await act(() => router.navigate(-1));
+    await screen.findByRole('heading', { name: 'Обращения' });
+    expect(screen.queryByText(/Обращение передано/)).toBeNull();
+    await act(() => router.navigate(-1));
+    expect(router.state.location.search).toBe('?view=mine');
+  });
+
   it('обычный вход в список сообщения не показывает', async () => {
     open('/tickets');
     await screen.findByRole('table');
@@ -158,6 +175,9 @@ describe('имитация, как сервер', () => {
     expect(() =>
       backend.updateTicket({ id: 't4', type: 'consultation', transferNote: 'Сбой' }),
     ).toThrow('Обращение уже этого типа');
+    expect(() => backend.updateTicket({ id: 't4', transferNote: 'Сбой' })).toThrow(
+      'вместе с типом',
+    );
     setOperatorLevel('commercial');
     expect(backend.getTicketTransfer('t1', 'technical')).toBeNull();
   });
