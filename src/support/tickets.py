@@ -14,11 +14,12 @@ from datetime import datetime
 from typing import Any, Final
 from uuid import UUID
 
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
 from support.catalog.calendar import StoredCalendar
+from support.locks import ROUTING_LOCK, take_lock
 from support.models import (
     ClientCompany,
     ClientUser,
@@ -183,10 +184,6 @@ def assignee_for(company_id: UUID, now: datetime) -> StaffMember | None:
     return None if chosen.is_blocked else chosen
 
 
-ROUTING_LOCK = 0x05A11C4A
-"""Ключ ``pg_advisory_xact_lock`` выбора исполнителя в очереди (#285)."""
-
-
 def route(
     ticket_type: TicketType, company_id: UUID, now: datetime
 ) -> tuple[TicketQueue, StaffMember | None]:
@@ -204,9 +201,8 @@ def route(
 def _assign(queue: TicketQueue, company_id: UUID, now: datetime) -> StaffMember | None:
     """Выбрать исполнителя для назначения; вызывать внутри транзакции."""
     if queue is not TicketQueue.OWNER:
-        with connection.cursor() as cursor:
-            # Два обращения подряд не уходят одному по устаревшей нагрузке (ревью #285, N1).
-            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [ROUTING_LOCK])
+        # Два обращения подряд не уходят одному по устаревшей нагрузке (ревью #285, N1).
+        take_lock(ROUTING_LOCK)
     return _candidate(queue, company_id, now)
 
 
