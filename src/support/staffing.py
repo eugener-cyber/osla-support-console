@@ -61,6 +61,19 @@ def _manager(staff_id: UUID) -> StaffMember:
     return member
 
 
+SUBSTITUTABLE = (StaffRole.OPERATOR, StaffRole.ENGINEER)
+
+
+def _substitutable(staff_id: UUID) -> StaffMember:
+    """Действующий аккаунт-менеджер или инженер (#285), перечитанный под ``STAFF_LOCK``."""
+    member = StaffMember.objects.filter(pk=staff_id, is_blocked=False).first()
+    if member is None:
+        raise StaffRuleError("Нужен действующий сотрудник")
+    if member.role not in SUBSTITUTABLE:
+        raise StaffRuleError("Замещают только аккаунт-менеджеры и инженеры")
+    return member
+
+
 def assign_company(actor: StaffMember, company_id: UUID, operator_id: UUID) -> AssignResult:
     """Закрепить свободную компанию или передать её другому аккаунт-менеджеру с ``now``."""
     with transaction.atomic():
@@ -107,13 +120,16 @@ def create_substitution(
     """Назначить замещение; клиенты не должны остаться без присмотра ни в каком порядке действий.
 
     Замещение не транзитивно (ADR-0002), поэтому в пересекающийся период замещающий не может
-    сам отсутствовать, а отсутствующий — замещать кого-то (ревью плана #128).
+    сам отсутствовать, а отсутствующий — замещать кого-то (ревью плана #128). Замещают друг друга
+    аккаунт-менеджеры и инженеры, только внутри своей роли (#285).
     """
     with transaction.atomic():
         lock_staff()
         lead = _lead(actor)
-        absent = _manager(absent_id)
-        substitute = _manager(substitute_id)
+        absent = _substitutable(absent_id)
+        substitute = _substitutable(substitute_id)
+        if absent.role != substitute.role:
+            raise StaffRuleError("Замещающий должен быть той же роли")
         now = timezone.now()
         if absent.pk == substitute.pk:
             raise StaffRuleError("Сотрудник не может замещать сам себя")

@@ -162,8 +162,23 @@ def test_substitution_only_between_operators(
     people = {"absent": make_staff(), "substitute": make_staff()}
     people[side] = make_staff(StaffRole.LEAD)
 
-    with pytest.raises(ValidationError, match="аккаунт-менеджерами"):
+    with pytest.raises(ValidationError, match="аккаунт-менеджеры и инженеры"):
         Substitution.objects.create(**people, starts_at=now, ends_at=now + HOUR)
+
+
+@pytest.mark.parametrize("side", ["absent", "substitute"])
+def test_substitution_within_one_role(make_staff: MakeStaff, now: datetime, side: str) -> None:
+    people = {"absent": make_staff(), "substitute": make_staff()}
+    people[side] = make_staff(StaffRole.ENGINEER)
+
+    with pytest.raises(ValidationError, match="той же роли"):
+        Substitution.objects.create(**people, starts_at=now, ends_at=now + HOUR)
+
+
+def test_engineers_may_substitute_each_other(make_staff: MakeStaff, now: datetime) -> None:
+    pair = {"absent": make_staff(StaffRole.ENGINEER), "substitute": make_staff(StaffRole.ENGINEER)}
+
+    assert Substitution.objects.create(**pair, starts_at=now, ends_at=now + HOUR).pk
 
 
 # --- эскалации ------------------------------------------------------------------------------

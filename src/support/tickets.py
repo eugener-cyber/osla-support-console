@@ -14,8 +14,8 @@ from datetime import datetime
 from typing import Any, Final
 from uuid import UUID
 
-from django.db import transaction
-from django.db.models import Q
+from django.db import connection, transaction
+from django.db.models import Count, Max, Q
 from django.utils import timezone
 
 from support.catalog.calendar import StoredCalendar
@@ -32,6 +32,7 @@ from support.models import (
     TicketEvent,
     TicketMessage,
 )
+from support.services.applications import Candidate, pick_assignee
 from support.services.business_time import (
     CalendarGapError,
     ProductionCalendar,
@@ -39,6 +40,7 @@ from support.services.business_time import (
     is_working_moment,
     next_working_moment,
 )
+from support.services.routing import DEFAULT_ROUTES, QUEUE_ROLES, TicketQueue
 from support.services.tickets import (
     DUPLICATE_REASON,
     FINAL_STATUSES,
@@ -97,7 +99,7 @@ def open_ticket(
     calendar: ProductionCalendar | None = None,
 ) -> Ticket:
     """Создать обращение: первое сообщение автора, срок первого ответа, ночная отметка,
-    исполнитель (``assignee_for``) и автоответ вне рабочего времени.
+    очередь и исполнитель (``route``) и автоответ вне рабочего времени.
 
     Нет календаря на нужные даты — обращение всё равно создаётся: срок пустой («не рассчитан»),
     в журнал приложения — номер обращения, без текста и персональных данных.
@@ -120,7 +122,7 @@ def open_ticket(
             )
         except CalendarGapError:
             ticket.arrived_after_hours = False
-        ticket.assignee = assignee_for(company.id, ticket.created_at)
+        ticket.queue, ticket.assignee = route(ticket_type, company.id, ticket.created_at)
         if ticket.arrived_after_hours:
             TicketMessage.objects.create(
                 ticket=ticket,
@@ -134,7 +136,9 @@ def open_ticket(
                 ticket.number,
             )
         ticket.save(
-            update_fields=["first_response_due_at", "arrived_after_hours", "assignee", "updated_at"]
+            update_fields=[
+                "first_response_due_at", "arrived_after_hours", "queue", "assignee", "updated_at"
+            ]  # fmt: skip
         )
         return ticket
 
@@ -170,6 +174,37 @@ def assignee_for(company_id: UUID, now: datetime) -> StaffMember | None:
     )
     chosen = substitution.substitute if substitution else operator
     return None if chosen.is_blocked else chosen
+
+
+ROUTING_LOCK = 0x05A11C4A
+"""Ключ ``pg_advisory_xact_lock`` выбора исполнителя в очереди (#285)."""
+
+
+def route(
+    ticket_type: TicketType, company_id: UUID, now: datetime
+) -> tuple[TicketQueue, StaffMember | None]:
+    """Очередь и исполнитель нового обращения (#285, ADR-0025).
+
+    ``owner`` — аккаунт-менеджер компании (``assignee_for``). Иначе — сотрудник роли очереди,
+    не заблокированный и не отсутствующий, с наименьшей нагрузкой (``pick_assignee``). Нет
+    кандидатов — без исполнителя: обращение видит руководитель в «Не назначен». Вызывать
+    внутри транзакции.
+    """
+    queue = DEFAULT_ROUTES[ticket_type]
+    if queue is TicketQueue.OWNER:
+        return queue, assignee_for(company_id, now)
+    with connection.cursor() as cursor:
+        # Два обращения подряд не уходят одному по устаревшей нагрузке (ревью плана #285, N1).
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [ROUTING_LOCK])
+    absent = Substitution.objects.live().filter(starts_at__lte=now, ends_at__gt=now)
+    unfinished = ~Q(tickets__status__in=[s.value for s in FINAL_STATUSES])
+    rows = list(
+        StaffMember.objects.filter(role=QUEUE_ROLES[queue], is_blocked=False)
+        .exclude(pk__in=absent.values("absent_id"))
+        .annotate(load=Count("tickets", filter=unfinished), last=Max("tickets__created_at"))
+    )
+    chosen = pick_assignee([Candidate(r.pk, r.load, r.last) for r in rows])
+    return queue, next((r for r in rows if r.pk == chosen), None)
 
 
 def _locked(ticket_id: UUID) -> Ticket:
