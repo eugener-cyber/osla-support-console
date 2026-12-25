@@ -107,6 +107,7 @@
   }
 
   ins {
-    background: var(--osla-semantic-status-success-light);
+    // Success-Light в тёмной теме светлый, как и текст: берём слабый оттенок основного цвета.
+    background: color-mix(in srgb, var(--osla-semantic-status-success) 25%, transparent);
   }
 }

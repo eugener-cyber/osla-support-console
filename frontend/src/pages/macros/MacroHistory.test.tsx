@@ -52,6 +52,7 @@ describe('история макроса', () => {
     expect(within(edited).queryByRole('button')).toBeNull();
 
     const first = screen.getByRole('listitem', { name: 'Версия 1' });
+    expect(first).toHaveTextContent('Категория: Вход');
     await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
     expect(backend.getMacros().find((m) => m.id === 'm1')?.version).toBe(2);
     expect(within(first).getByRole('button', { name: 'Вернуть' })).toHaveFocus();
@@ -87,6 +88,49 @@ describe('история макроса', () => {
     expect(backend.getMacros().find((m) => m.id === 'm1')?.text).toBe('Сосед');
     // История перечитана: правка соседа видна.
     expect(await screen.findByRole('listitem', { name: 'Версия 3' })).toBeInTheDocument();
+  });
+
+  it('возврат к тому же содержимому новой версии не создаёт', () => {
+    setOperatorLevel('lead');
+    backend.restoreMacro({ id: 'm1', to: 1, version: 2 });
+    expect(backend.restoreMacro({ id: 'm1', to: 1, version: 3 })?.version).toBe(3);
+    expect(backend.getMacroHistory('m1')).toHaveLength(3);
+  });
+
+  it('возврат сорвался — ошибка на экране, макрос прежний, можно повторить', async () => {
+    vi.spyOn(backend, 'restoreMacro').mockImplementationOnce(() => {
+      throw new Error('нет связи');
+    });
+    await openMacro('lead', /^Вход/);
+    await user.click(screen.getByRole('button', { name: 'История' }));
+    const first = await screen.findByRole('listitem', { name: 'Версия 1' });
+    await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
+    await user.click(within(first).getByRole('button', { name: 'Вернуть' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось вернуть версию');
+    expect(backend.getMacros().find((m) => m.id === 'm1')?.version).toBe(2);
+    await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
+    await user.click(within(first).getByRole('button', { name: 'Вернуть' }));
+    expect(await screen.findByRole('listitem', { name: 'Версия 3' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('макрос изменили до открытия истории — возврат проходит с первого раза', async () => {
+    await openMacro('lead', /^Вход/);
+    backend.editMacro({
+      id: 'm1',
+      title: 'Вход',
+      category: 'Вход',
+      text: 'Сосед',
+      shared: true,
+      version: 2,
+    });
+    await user.click(screen.getByRole('button', { name: 'История' }));
+    expect(await screen.findByRole('article')).toHaveTextContent('Сосед');
+    const first = await screen.findByRole('listitem', { name: 'Версия 1' });
+    await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
+    await user.click(within(first).getByRole('button', { name: 'Вернуть' }));
+    expect(await screen.findByRole('listitem', { name: 'Версия 4' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('история не загрузилась — ошибка на экране', async () => {
