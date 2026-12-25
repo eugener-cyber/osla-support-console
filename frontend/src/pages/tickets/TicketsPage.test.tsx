@@ -161,6 +161,42 @@ describe('отборы очереди (#180)', () => {
     }
   });
 
+  it.each(['L2', 'L3', 'lead'] as const)(
+    'отбор «Очередь» — в адресе и запросе, роль %s',
+    async (level) => {
+      setOperatorLevel(level);
+      const queue = vi.spyOn(backend, 'getTicketQueue');
+      const router = renderAt('/tickets?queue=owner');
+      const select = await screen.findByLabelText('Очередь');
+      expect(select).toHaveValue('owner');
+      await userEvent.selectOptions(select, 'Техническая');
+      expect(router.state.location.search).toBe('?queue=technical');
+      await waitFor(() => {
+        expect(queue).toHaveBeenLastCalledWith(expect.objectContaining({ queue: 'technical' }));
+      });
+      await userEvent.selectOptions(select, 'Все');
+      expect(router.state.location.search).toBe('');
+    },
+  );
+
+  it('неизвестная очередь из ссылки не отправляется', async () => {
+    const queue = vi.spyOn(backend, 'getTicketQueue');
+    renderAt('/tickets?queue=other');
+    await screen.findByRole('table');
+    expect(queue.mock.calls.every(([query]) => query.queue === undefined)).toBe(true);
+    expect(screen.getByLabelText('Очередь')).toHaveValue('');
+  });
+
+  it('имитация, как сервер: чужая просроченная тема не входит в счётчик менеджера', () => {
+    setOperatorLevel('lead');
+    const before = backend.getTicketQueue({}).counts.overdue;
+    backend.updateTicket({ id: 't4', type: 'technical', transferNote: 'Сбой' });
+    expect(backend.getTicketQueue({}).counts.overdue).toBe(before);
+    setOperatorLevel('L2');
+    expect(backend.getTicketQueue({}).counts.overdue).toBe(before - 1);
+    expect(backend.getTicketQueue({ queue: 'technical' }).counts.overdue).toBe(1);
+  });
+
   it('«Исполнитель» — только у руководителя', async () => {
     renderAt('/tickets');
     await screen.findByRole('table');

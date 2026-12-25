@@ -85,11 +85,14 @@ describe('очередь', () => {
     expect(options).not.toHaveBeenCalled();
   });
 
-  it('параметр company из чужой ссылки не применяется', async () => {
+  it('параметры company и queue из чужой ссылки не применяются', async () => {
     const queue = vi.spyOn(backend, 'getTicketQueue');
-    open('/tickets?company=c1');
+    open('/tickets?company=c1&queue=owner');
     expect(await screen.findByRole('link', { name: /маршрут согласования/ })).toBeInTheDocument();
-    expect(queue.mock.calls.every(([query]) => query.company === undefined)).toBe(true);
+    expect(
+      queue.mock.calls.every(([query]) => query.company === undefined && query.queue === undefined),
+    ).toBe(true);
+    expect(screen.queryByLabelText('Очередь')).toBeNull();
   });
 
   it('имитация, как сервер, отказывает в групповом действии', () => {

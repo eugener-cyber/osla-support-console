@@ -7,7 +7,12 @@ import {
   type Quality,
   type ServiceSummary,
   type Share,
+  type SpecialistRow,
+  type Transfers,
 } from '../../entities/dashboard/model';
+import { roleLabel } from '../../app/router/access';
+import { TICKET_QUEUE_LABELS, TICKET_TYPE_LABELS } from '../../entities/ticket/model';
+import { date } from '../../shared/lib/format';
 import styles from './DashboardPage.module.scss';
 
 const SUMMARY_LABELS: [keyof ServiceSummary, string][] = [
@@ -44,6 +49,98 @@ function share(value: Share | null): string {
   }
   const percent = Math.round((value.count / value.total) * 100);
   return `${String(value.count)} из ${String(value.total)} (${String(percent)} %)`;
+}
+
+/** Доля с одним знаком после запятой: 9,6 % не должны выглядеть как 10 % рядом с целью. */
+function precise({ count, total }: Share): string {
+  if (total === 0) {
+    return '—';
+  }
+  const percent = ((count / total) * 100).toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+  return `${String(count)} из ${String(total)} (${percent} %)`;
+}
+
+/** Переведено в другую очередь (#285, П6): насколько точно пользователи выбирают тему. */
+function TransfersSection({ transfers }: { transfers: Transfers }) {
+  return (
+    <section aria-labelledby="transfers">
+      <h2 id="transfers">Точность тем за 30 дней</h2>
+      <dl className={styles.tiles}>
+        <div className={styles.tile}>
+          <dt>Переведено в другую очередь</dt>
+          <dd>{precise(transfers)}</dd>
+          <dd className={styles.sub}>
+            {transfers.total === 0 ? 'обращений за период нет' : 'цель — меньше 10 %'}
+            {transfers.since !== null && ` · считаем с ${date.format(new Date(transfers.since))}`}
+          </dd>
+        </div>
+      </dl>
+      <p className={styles.sub}>
+        Показатель говорит о точности тем в форме обращения, а не о работе сотрудников.
+      </p>
+      {transfers.rows.length > 0 && (
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th scope="col">Тип, выбранный пользователем</th>
+              <th scope="col">Из очереди</th>
+              <th scope="col">В очередь</th>
+              <th scope="col">Обращений</th>
+            </tr>
+          </thead>
+          <tbody>
+            {transfers.rows.map((row) => (
+              <tr key={`${row.type}-${row.from}-${row.to}`}>
+                <td>{TICKET_TYPE_LABELS[row.type]}</td>
+                <td>{TICKET_QUEUE_LABELS[row.from]}</td>
+                <td>{TICKET_QUEUE_LABELS[row.to]}</td>
+                <td>{row.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function SpecialistsSection({ rows }: { rows: SpecialistRow[] }) {
+  return (
+    <section aria-labelledby="specialists">
+      <h2 id="specialists">Инженеры и коммерческие специалисты</h2>
+      {rows.length === 0 ? (
+        <p className={styles.sub}>Таких сотрудников пока нет.</p>
+      ) : (
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th scope="col">Сотрудник</th>
+              <th scope="col">Получено</th>
+              <th scope="col">Первый ответ в норматив</th>
+              <th scope="col">Решено</th>
+              <th scope="col">Переведено от него</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <th scope="row">
+                  {row.name}
+                  <div className={styles.sub}>{roleLabel(row.role)}</div>
+                </th>
+                <td>{row.received}</td>
+                <td>
+                  {row.normMet} из {row.normTotal}
+                </td>
+                <td>{row.resolved}</td>
+                <td>{row.movedAway}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
 }
 
 /**
@@ -189,8 +286,8 @@ export function DashboardPage() {
     <>
       <h1>{own ? 'Мои показатели' : 'Дашборд службы'}</h1>
       <p className={styles.sub}>
-        Пилот: по аккаунт-менеджерам — абсолютные числа, без долей и рейтинга; доли — только в
-        качестве службы.
+        Пилот: по сотрудникам — абсолютные числа, без долей и рейтинга; доли — только в показателях
+        службы.
       </p>
       <section aria-labelledby="summary">
         <h2 id="summary">{own ? 'Итог по моему портфелю' : 'Итог службы'}</h2>
@@ -222,10 +319,12 @@ export function DashboardPage() {
         )}
       </section>
       <QualitySection quality={data.quality} />
+      {data.transfers && <TransfersSection transfers={data.transfers} />}
       <section aria-labelledby="operators">
         <h2 id="operators">{own ? 'Моя строка' : 'Аккаунт-менеджеры'}</h2>
         <OperatorsTable rows={data.operators} />
       </section>
+      {data.specialists && <SpecialistsSection rows={data.specialists} />}
     </>
   );
 }

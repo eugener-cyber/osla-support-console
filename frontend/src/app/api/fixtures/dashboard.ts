@@ -2,7 +2,9 @@ import type {
   AttentionItem,
   OperatorRow,
   ServiceSummary,
+  SpecialistRow,
   Quality,
+  Transfers,
 } from '../../../entities/dashboard/model';
 
 // Синтетические показатели пилота: вымышленные операторы.
@@ -123,6 +125,39 @@ export const SERVICE_QUALITY: Quality = {
   ],
   noSection: 2,
   timeToFirstValue: { medianMinutes: 1650, companies: 3 },
+};
+
+export const SPECIALISTS: SpecialistRow[] = [
+  {
+    id: 'st3',
+    name: 'Инженер Пётр',
+    role: 'engineer',
+    received: 12,
+    normMet: 9,
+    normTotal: 11,
+    resolved: 8,
+    movedAway: 2,
+  },
+  {
+    id: 'cs1',
+    name: 'Кира Лебедева',
+    role: 'commercial',
+    received: 0,
+    normMet: 0,
+    normTotal: 0,
+    resolved: 0,
+    movedAway: 0,
+  },
+];
+
+export const TRANSFERS: Transfers = {
+  since: '2026-12-20T09:00:00Z',
+  count: 5,
+  total: 52,
+  rows: [
+    { type: 'consultation', from: 'owner', to: 'technical', count: 3 },
+    { type: 'technical', from: 'technical', to: 'commercial', count: 2 },
+  ],
 };
 
 export const OWN_QUALITY: Quality = {

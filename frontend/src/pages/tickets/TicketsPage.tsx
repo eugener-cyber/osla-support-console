@@ -29,10 +29,12 @@ import {
   type QueueCreated,
   type QueueView,
   TICKET_QUEUE_LABELS,
+  TICKET_QUEUES,
   TICKET_STATUS_LABELS,
   TICKET_STATUS_TONES,
   TICKET_STATUSES,
   TICKET_TYPE_LABELS,
+  type TicketQueue,
   type TicketQueueItem,
   type TicketStatus,
   type TransferNotice,
@@ -113,6 +115,10 @@ function parseCreated(value: string | null): QueueCreated | undefined {
   return QUEUE_CREATED.find((option) => option === value);
 }
 
+function parseQueue(value: string | null): TicketQueue | undefined {
+  return TICKET_QUEUES.find((queue) => queue === value);
+}
+
 export function TicketsPage() {
   const [params, setParams] = useSearchParams();
   const status = parseStatus(params.get('status'));
@@ -124,6 +130,9 @@ export function TicketsPage() {
   // Без доступа к компаниям отбора нет: параметр из чужой ссылки сузил бы очередь без возврата.
   const byCompany = seesCompanies(me?.role);
   const company = byCompany ? (params.get('company') ?? undefined) : undefined;
+  // Коммерческий специалист видит только свои обращения: отбор по очереди ему не нужен.
+  const byQueue = me !== undefined && me.role !== 'commercial';
+  const queue = byQueue ? parseQueue(params.get('queue')) : undefined;
   const { data: sections } = useGetSectionsQuery(undefined);
   const { data: companies } = useGetCompanyOptionsQuery(undefined, { skip: !byCompany });
   // Сколько первых обращений показать; смена фильтра начинает с одной страницы.
@@ -155,7 +164,7 @@ export function TicketsPage() {
     fulfilledTimeStamp,
     refetch,
   } = useGetTicketQueueQuery(
-    { status, view, company, assignee, section, created, limit },
+    { status, view, company, assignee, section, created, queue, limit },
     // Остаток норматива считается на момент ответа сервера (#265): при каждом заходе
     // на страницу берём свежий список, а не кеш. Опроса нет — каждый GET пишется в журнал.
     { refetchOnMountOrArgChange: true },
@@ -290,6 +299,24 @@ export function TicketsPage() {
               {companies?.map((row) => (
                 <option key={row.id} value={row.id}>
                   {row.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {byQueue && (
+          <label>
+            Очередь{' '}
+            <select
+              value={queue ?? ''}
+              onChange={(e) => {
+                setParam('queue', e.target.value);
+              }}
+            >
+              <option value="">Все</option>
+              {TICKET_QUEUES.map((value) => (
+                <option key={value} value={value}>
+                  {TICKET_QUEUE_LABELS[value]}
                 </option>
               ))}
             </select>

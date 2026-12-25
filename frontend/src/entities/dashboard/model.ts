@@ -1,3 +1,5 @@
+import type { TicketQueue, TicketType } from '../ticket/model';
+
 // Дашборд руководителя на пилоте: абсолютные числа и список случаев, без долей и рейтинга
 // операторов — на 1–2 компаниях доли ничего не значат (ТЗ, «Дашборд руководителя»).
 
@@ -86,6 +88,26 @@ export interface Quality {
   timeToFirstValue: { medianMinutes: number | null; companies: number };
 }
 
+/** Инженер или коммерческий специалист за период (#285, П6): абсолютные числа. */
+export interface SpecialistRow {
+  id: string;
+  name: string;
+  role: string;
+  received: number;
+  normMet: number;
+  normTotal: number;
+  resolved: number;
+  /** Переведены от него в другую очередь. */
+  movedAway: number;
+}
+
+/** Переведено в другую очередь до решения: мера точности тем в форме, а не работы людей. */
+export interface Transfers extends Share {
+  /** Начало счёта, если история переводов короче периода. */
+  since: string | null;
+  rows: { type: TicketType; from: TicketQueue; to: TicketQueue; count: number }[];
+}
+
 export interface Dashboard {
   /** Руководитель видит всю службу, оператор — только себя. */
   scope: 'service' | 'own';
@@ -93,4 +115,7 @@ export interface Dashboard {
   operators: OperatorRow[];
   attention: AttentionItem[];
   quality: Quality;
+  /** Только руководителю, остальным — null. */
+  specialists: SpecialistRow[] | null;
+  transfers: Transfers | null;
 }

@@ -125,6 +125,64 @@ describe('время первого ответа', () => {
   });
 });
 
+describe('очереди и специалисты (#285, П6)', () => {
+  it('руководитель видит долю переводов с одним знаком, разбивку и начало счёта', async () => {
+    setOperatorLevel('lead');
+    renderDashboard();
+    const block = within(await screen.findByRole('region', { name: 'Точность тем за 30 дней' }));
+    const label = block.getByText('Переведено в другую очередь');
+    expect(label.nextSibling).toHaveTextContent('5 из 52 (9,6 %)');
+    expect(block.getByText('цель — меньше 10 % · считаем с 20.12')).toBeInTheDocument();
+    expect(block.getByText(/а не о работе сотрудников/)).toBeInTheDocument();
+    const cells = block
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent)); // prettier-ignore
+    expect(cells).toEqual([
+      ['Консультация', 'Аккаунт-менеджер компании', 'Техническая', '3'],
+      ['Технический вопрос', 'Техническая', 'Коммерческая', '2'],
+    ]);
+  });
+
+  it('строки специалистов — абсолютные числа с ролью', async () => {
+    setOperatorLevel('lead');
+    renderDashboard();
+    const block = within(
+      await screen.findByRole('region', { name: 'Инженеры и коммерческие специалисты' }),
+    );
+    const engineer = block.getByRole('rowheader', { name: /Инженер Пётр/ });
+    expect(engineer).toHaveTextContent('инженер');
+    const row = engineer.closest('tr') as HTMLElement;
+    expect(within(row).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+      '12', '9 из 11', '8', '2',
+    ]); // prettier-ignore
+    expect(block.queryByText(/%/)).toBeNull();
+  });
+
+  it('обращений и специалистов нет: «—», без таблиц и без даты', async () => {
+    setOperatorLevel('lead');
+    const backend = await import('../../app/api/fixtures/backend');
+    vi.spyOn(backend, 'getDashboard').mockReturnValue({
+      ...backend.getDashboard(),
+      specialists: [],
+      transfers: { since: null, count: 0, total: 0, rows: [] },
+    });
+    renderDashboard();
+    const block = await screen.findByRole('region', { name: 'Точность тем за 30 дней' });
+    expect(within(block).getByText('—')).toBeInTheDocument();
+    expect(within(block).getByText('обращений за период нет')).toBeInTheDocument();
+    expect(within(block).queryByRole('table')).toBeNull();
+    expect(screen.getByText('Таких сотрудников пока нет.')).toBeInTheDocument();
+  });
+
+  it('аккаунт-менеджеру этих блоков нет', async () => {
+    renderDashboard();
+    await screen.findByRole('heading', { level: 1, name: 'Мои показатели' });
+    expect(screen.queryByRole('region', { name: /Точность тем/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /коммерческие специалисты/ })).toBeNull();
+  });
+});
+
 describe('качество за 30 дней (#227)', () => {
   it('руководитель видит доли, очередь и частые разделы со ссылкой в очередь', async () => {
     setOperatorLevel('lead');
