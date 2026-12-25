@@ -717,6 +717,9 @@ export function bulkTickets(request: BulkRequest): BulkResult {
     return mergeTickets(request.main, request.ids);
   }
   if (request.action === 'assignee') {
+    if (operatorLevel() !== 'lead') {
+      throw new ForbiddenError('Исполнителя меняет руководитель');
+    }
     assignablePerson(request.assignee);
   }
   const result: BulkResult = { operation: crypto.randomUUID(), done: [], failed: [] };

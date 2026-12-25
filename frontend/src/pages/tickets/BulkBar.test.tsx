@@ -464,6 +464,15 @@ describe('исполнитель группе (#285, П5)', () => {
       expect(within(bar).queryByRole('alertdialog')).toBeNull();
     });
     expect(within(bar).getByRole('button', { name: /^Применить/ })).toBeDisabled();
+    expect(within(bar).getByRole('alert')).toHaveTextContent('Выбранного больше нет в списке');
+    expect(within(bar).getByRole('alert')).toHaveFocus();
+  });
+
+  it('имитация, как сервер, отказывает не руководителю', () => {
+    setOperatorLevel('L2');
+    expect(() =>
+      backend.bulkTickets({ ids: ['t4'], action: 'assignee', assignee: 'st3', assigneeNote: '' }),
+    ).toThrow('Исполнителя меняет руководитель');
   });
 
   it('негодный сотрудник — отказ на весь запрос, выбор остаётся', async () => {

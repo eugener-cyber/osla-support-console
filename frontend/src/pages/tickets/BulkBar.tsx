@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   useBulkTicketsMutation,
@@ -84,6 +84,8 @@ export function BulkBar({
   const [assignee, setAssignee] = useState('');
   const [assigneeNote, setAssigneeNote] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const [lost, setLost] = useState(false);
+  const lostRef = useRef<HTMLParagraphElement>(null);
   const [apply, { isLoading, error }] = useBulkTicketsMutation();
   const { data: incidents = [] } = useGetActiveIncidentsQuery(undefined, {
     skip: action !== 'incident',
@@ -127,7 +129,14 @@ export function BulkBar({
   if (confirming && !ready) {
     // Выбранное пропало из свежего списка: спрашивать уже не о чем.
     setConfirming(false);
+    setLost(true);
   }
+  useEffect(() => {
+    // Окно подтверждения закрылось само: фокус с его кнопки пропал — ставим на пояснение.
+    if (lost && document.activeElement === document.body) {
+      lostRef.current?.focus();
+    }
+  }, [lost]);
 
   function request(): BulkRequest {
     if (action === 'incident') {
@@ -364,6 +373,7 @@ export function BulkBar({
             type="button"
             disabled={!ready}
             onClick={() => {
+              setLost(false);
               setConfirming(true);
             }}
           >
@@ -387,6 +397,11 @@ export function BulkBar({
             Отмена
           </button>
         </div>
+      )}
+      {lost && !ready && (
+        <p role="alert" tabIndex={-1} ref={lostRef}>
+          Выбранного больше нет в списке. Проверьте выбор и примените ещё раз.
+        </p>
       )}
       {error !== undefined && (
         <p role="alert">{failure(error, 'Не удалось применить действие.')}</p>
