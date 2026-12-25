@@ -13,9 +13,10 @@ from dataclasses import dataclass, replace
 from typing import Final, final
 from uuid import UUID
 
-from django.db import connection, transaction
+from django.db import transaction
 from django.utils import timezone
 
+from support.locks import JOURNAL_LOCK, take_lock
 from support.models.audit import AuditAction, AuditBypassError, AuditEntry, normalize
 from support.services.audit_chain import (
     GENESIS_HASH,
@@ -39,9 +40,6 @@ class SystemActor:
 
 
 SYSTEM: Final = SystemActor()
-
-# Номер advisory-lock журнала: одна запись в журнал за раз, без разрывов seq.
-_LOCK_KEY: Final = 0x5355_5050_4155_4454  # "SUPPAUDT"
 
 _actor: ContextVar[object | None] = ContextVar("audit_actor", default=None)
 
@@ -71,8 +69,7 @@ def current_actor() -> tuple[UUID | None, str]:
 def lock_log() -> None:
     """Занять журнал до конца транзакции. Последний в порядке замков (ADR-0003, #312): строки,
     которые блокирует кто-то ещё, берут раньше. Повторный вызов в той же транзакции не ждёт."""
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_LOCK_KEY])
+    take_lock(JOURNAL_LOCK)
 
 
 def record(
