@@ -77,14 +77,15 @@ describe('макросы', () => {
     // Сосед убрал в архив и вернул: версия уже другая.
     backend.archiveMacro({ id: 'm1', archived: true, version: 1 });
     backend.archiveMacro({ id: 'm1', archived: false, version: 2 });
+    const load = vi.spyOn(backend, 'getMacros').mockClear();
     await pick(/В архив/);
     expect(await screen.findByRole('alert')).toHaveTextContent('Макрос уже изменили');
-    expect(backend.getMacros().find((macro) => macro.id === 'm1')?.archived).toBe(false);
-    // Список перечитан: со второго раза получается.
-    await vi.waitFor(async () => {
-      await pick(/В архив/);
-      expect(screen.getByRole('button', { name: 'Вернуть из архива' })).toBeInTheDocument();
+    // Отказ перечитал список: со второго раза получается.
+    await vi.waitFor(() => {
+      expect(load).toHaveBeenCalled();
     });
+    await pick(/В архив/);
+    expect(await screen.findByRole('button', { name: 'Вернуть из архива' })).toBeInTheDocument();
   });
 
   it('список не загрузился — ошибка, а не «не нашлось»', async () => {
