@@ -55,8 +55,10 @@ def test_only_the_lead_restores() -> None:
     author = staff()
     macro = create_macro(author, GOOD)
 
-    with pytest.raises(NotAllowedError, match="руководитель"):
-        restore_macro(author, macro.pk, 1, 1)
+    # Устаревшая версия отказа по праву не заслоняет (порядок проверок, ADR-0026).
+    for version in (1, 99):
+        with pytest.raises(NotAllowedError, match="возвращает руководитель"):
+            restore_macro(author, macro.pk, 1, version)
 
 
 @pytest.mark.django_db
