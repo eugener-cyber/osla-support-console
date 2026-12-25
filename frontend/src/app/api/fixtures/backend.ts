@@ -353,7 +353,12 @@ function present(ticket: Ticket): Ticket {
     incident: null,
     mergedInto: null,
     merged: [],
-    history: copy.history.filter(({ kind }) => !['problem', 'incident', 'merge'].includes(kind)),
+    // Привязка пишет номер и в заметку статуса: событие остаётся, номер — нет (`is_link_note`).
+    history: copy.history
+      .filter(({ kind }) => !['problem', 'incident', 'merge'].includes(kind))
+      .map((event) =>
+        /^(Проблема P|Инцидент INC)-\d+$/.test(event.note) ? { ...event, note: '' } : event,
+      ),
   };
 }
 
