@@ -131,6 +131,9 @@ export function BulkBar({
     setConfirming(false);
     setLost(true);
   }
+  if (lost && ready) {
+    setLost(false);
+  }
   useEffect(() => {
     // Окно подтверждения закрылось само: фокус с его кнопки пропал — ставим на пояснение.
     if (lost && document.activeElement === document.body) {
@@ -202,7 +205,13 @@ export function BulkBar({
         </button>
       </p>
       {ids.length > 0 && !confirming && (
-        <div className={styles.bulkForm}>
+        // Любая правка формы: человек уже занялся выбором, пояснение о пропавшем не нужно.
+        <div
+          className={styles.bulkForm}
+          onChange={() => {
+            setLost(false);
+          }}
+        >
           <label>
             Действие{' '}
             <select
@@ -373,7 +382,6 @@ export function BulkBar({
             type="button"
             disabled={!ready}
             onClick={() => {
-              setLost(false);
               setConfirming(true);
             }}
           >
@@ -398,7 +406,7 @@ export function BulkBar({
           </button>
         </div>
       )}
-      {lost && !ready && (
+      {lost && (
         <p role="alert" tabIndex={-1} ref={lostRef}>
           Выбранного больше нет в списке. Проверьте выбор и примените ещё раз.
         </p>

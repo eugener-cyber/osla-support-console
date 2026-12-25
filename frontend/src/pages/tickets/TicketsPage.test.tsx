@@ -7,6 +7,7 @@ import * as backend from '../../app/api/fixtures/backend';
 import { setOperatorLevel } from '../../app/api/fixtures/session';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
+import type { TicketQueue } from '../../entities/ticket/model';
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -178,6 +179,16 @@ describe('отборы очереди (#180)', () => {
       expect(router.state.location.search).toBe('');
     },
   );
+
+  it('имитация отбирает по очереди и список, и счётчики', () => {
+    setOperatorLevel('lead');
+    const rows = (queue: TicketQueue) =>
+      backend.getTicketQueue({ queue }).results.map((r) => r.number);
+    expect(rows('owner')).toEqual([1039, 1017]);
+    expect(rows('technical')).toEqual([1045, 1042]);
+    expect(rows('commercial')).toEqual([]);
+    expect(backend.getTicketQueue({ queue: 'commercial' }).counts.mine).toBe(0);
+  });
 
   it('неизвестная очередь из ссылки не отправляется', async () => {
     const queue = vi.spyOn(backend, 'getTicketQueue');
