@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from itertools import count
 from typing import Any
 from unittest.mock import patch as patch_object
 from uuid import uuid4
@@ -253,6 +254,15 @@ def clock(moment: datetime) -> Any:
     return patch_object("django.utils.timezone.now", return_value=moment)
 
 
+def running_clock(start: datetime) -> Any:
+    """Идущие часы: порядок событий одного действия в истории — по времени записи."""
+    ticks = count()
+    return patch_object(
+        "django.utils.timezone.now",
+        side_effect=lambda: start + timedelta(microseconds=next(ticks)),
+    )
+
+
 def test_period_and_history_start(
     lead: StaffMember, operator: StaffMember, owned: ClientCompany, engineer: StaffMember
 ) -> None:
@@ -344,7 +354,7 @@ def test_specialist_row_ignores_what_happened_before_the_period(
     lead: StaffMember, operator: StaffMember, owned: ClientCompany, engineer: StaffMember
 ) -> None:
     now = timezone.now()
-    with clock(now - 40 * DAY):
+    with running_clock(now - 40 * DAY):
         solved, moved = new(owned, TECHNICAL), new(owned, TECHNICAL)
         finish(solved)
         move(lead, moved, CONSULTATION)
