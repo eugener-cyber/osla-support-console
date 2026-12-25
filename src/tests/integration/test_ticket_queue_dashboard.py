@@ -338,6 +338,19 @@ def test_moved_away_follows_the_manual_assignee(
     assert moved == {"Инженер Пётр": 0, "Инженер Яков": 1, commercial.full_name: 1}
 
 
+def test_manual_handover_after_a_transfer_is_not_moving_away(
+    lead: StaffMember, operator: StaffMember, owned: ClientCompany, engineer: StaffMember
+) -> None:
+    ticket = new(owned, CONSULTATION)
+    move(operator, ticket, TECHNICAL)
+    other = named("Инженер Яков", StaffRole.ENGINEER)
+
+    assert give(lead, ticket, other).status_code == 200
+
+    assert row_of(lead, engineer)["movedAway"] == 0
+    assert row_of(lead, other)["received"] == 1
+
+
 def test_transfer_to_the_same_person_is_not_received_twice(
     lead: StaffMember, operator: StaffMember, owned: ClientCompany, engineer: StaffMember
 ) -> None:
