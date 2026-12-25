@@ -63,6 +63,46 @@ QualitySchema = inline_serializer(
     help_text="Показатели качества по истории обращений (#227, ADR-0013)",
 )
 
+SpecialistSchema = inline_serializer(
+    "DashboardSpecialist",
+    {
+        "id": serializers.UUIDField(),
+        "name": serializers.CharField(),
+        "role": serializers.CharField(help_text="engineer или commercial"),
+        "received": serializers.IntegerField(help_text="Разные обращения, назначенные за период"),
+        "normMet": serializers.IntegerField(),
+        "normTotal": serializers.IntegerField(),
+        "resolved": serializers.IntegerField(),
+        "movedAway": serializers.IntegerField(help_text="Переведены от него в другую очередь"),
+    },
+    many=True,
+    allow_null=True,
+    help_text="Инженеры и коммерческие специалисты; null — не руководителю (#285)",
+)
+TransfersSchema = inline_serializer(
+    "DashboardTransfers",
+    {
+        "since": serializers.DateTimeField(
+            allow_null=True, help_text="Начало счёта, если история короче периода"
+        ),
+        "count": serializers.IntegerField(),
+        "total": serializers.IntegerField(),
+        "rows": serializers.ListField(
+            child=inline_serializer(
+                "DashboardTransferRow",
+                {
+                    "type": serializers.CharField(help_text="Тип, выбранный пользователем"),
+                    "from": serializers.CharField(),
+                    "to": serializers.CharField(),
+                    "count": serializers.IntegerField(),
+                },
+            )
+        ),
+    },
+    allow_null=True,
+    help_text="Переведено в другую очередь до решения; null — не руководителю (#285)",
+)
+
 DashboardSchema = inline_serializer(
     "Dashboard",
     {
@@ -71,6 +111,8 @@ DashboardSchema = inline_serializer(
         "operators": serializers.ListField(child=serializers.DictField()),
         "attention": serializers.ListField(child=serializers.DictField()),
         "quality": QualitySchema,
+        "specialists": SpecialistSchema,
+        "transfers": TransfersSchema,
     },
 )
 
