@@ -313,8 +313,24 @@ describe('исполнитель (П5)', () => {
     expect(await screen.findByText(/^Сохранено. Карточку обновить не удалось/)).toBeVisible();
     handlers[`GET ${URL_T4}`] = () => ({ body: after() });
     await userEvent.click(screen.getByRole('button', { name: 'Обновить карточку' }));
+    expect(document.body).not.toHaveFocus();
     expect(await screen.findByText('Исполнитель: Пётр')).toBeInTheDocument();
     expect(screen.queryByText(/Карточку обновить не удалось/)).toBeNull();
+  });
+
+  it('пока назначение идёт, руководитель пишет ответ: фокус остаётся в поле', async () => {
+    const put = held();
+    handlers[PUT] = () => put.answer;
+    open();
+    await choose();
+    await userEvent.click(assign());
+    const reply = screen.getByRole('textbox', { name: /Ответ пользователю/ });
+    await userEvent.type(reply, 'Добр');
+    handlers[`GET ${URL_T4}`] = () => ({ body: after() });
+    put.release({ body: after() });
+    expect(await screen.findByText('Исполнитель: Пётр')).toBeInTheDocument();
+    expect(reply).toHaveFocus();
+    expect(reply).toHaveValue('Добр');
   });
 
   it('второй щелчок ничего не шлёт; после отказа выбор и заметка на месте', async () => {

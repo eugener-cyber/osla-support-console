@@ -21,6 +21,7 @@ export function AssigneeForm({
   onSaved: () => void;
 }) {
   const current = useRef<HTMLParagraphElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const [choice, setChoice] = useState('');
   const [note, setNote] = useState('');
   const closed = ticket.status === 'closed';
@@ -40,13 +41,18 @@ export function AssigneeForm({
       setChoice('');
       setNote('');
       onSaved();
-      // Кнопка станет неактивной и потеряет фокус.
-      current.current?.focus();
+      // Кнопка станет неактивной и потеряет фокус. Если руководитель уже работает в другом поле,
+      // например пишет ответ, фокус не отбираем.
+      const active = document.activeElement;
+      if (active === null || active === document.body || form.current?.contains(active)) {
+        current.current?.focus();
+      }
     }
   }
 
   return (
     <form
+      ref={form}
       className={styles.panel}
       onSubmit={(event) => {
         event.preventDefault();
