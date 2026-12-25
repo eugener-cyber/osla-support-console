@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useState } from 'react';
+import { type SyntheticEvent, useRef, useState } from 'react';
 
 import { failure } from '../../shared/lib/failure';
 import { ReplyField } from '../../shared/ui/ReplyField';
@@ -22,6 +22,7 @@ import {
   type TicketType,
   TRANSFER_NOTE_MAX,
 } from '../../entities/ticket/model';
+import { MacroTools } from './MacroTools';
 import styles from './TicketPage.module.scss';
 
 /**
@@ -37,6 +38,7 @@ export function ReplyForm({
   setText: (text: string) => void;
 }) {
   const [reply, { isLoading, isError }] = useReplyTicketMutation();
+  const field = useRef<HTMLTextAreaElement>(null);
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,16 +49,20 @@ export function ReplyForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className={styles.panel}>
-      <ReplyField
-        label="Ответ пользователю"
-        text={text}
-        setText={setText}
-        rows={4}
-        sending={isLoading}
-      />
-      {isError && <p role="alert">Не удалось отправить ответ.</p>}
-    </form>
+    <div className={styles.panel}>
+      <MacroTools text={text} setText={setText} field={field} />
+      <form onSubmit={(event) => void submit(event)}>
+        <ReplyField
+          label="Ответ пользователю"
+          text={text}
+          setText={setText}
+          rows={4}
+          sending={isLoading}
+          fieldRef={field}
+        />
+        {isError && <p role="alert">Не удалось отправить ответ.</p>}
+      </form>
+    </div>
   );
 }
 
