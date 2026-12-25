@@ -10,11 +10,11 @@ from collections.abc import Callable
 import pytest
 
 from support import applications, staff_admin, staffing
-from support.applications import ASSIGNMENT_LOCK
+from support.locks import ASSIGNMENT_LOCK, STAFF_LOCK
 from support.models import ClientCompany, StaffMember, Ticket
 from support.services.tickets import TicketType
 from support.services.visibility import StaffRole
-from support.staff_admin import STAFF_LOCK, StaffChanges
+from support.staff_admin import StaffChanges
 from tests.integration.test_applications_service import company_of, create, staff
 from tests.integration.test_staffing_race import _queued
 from tests.integration.test_ticket_reassign import give, give_all
