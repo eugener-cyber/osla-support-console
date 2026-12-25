@@ -66,6 +66,13 @@ from support.api.incidents import (
     IncidentView,
 )
 from support.api.kb import KbArticleView, KbImageView, KbListView
+from support.api.macros import (
+    MacroArchiveView,
+    MacroDetailView,
+    MacroHistoryView,
+    MacroListView,
+    MacroRestoreView,
+)
 from support.api.modules import ModuleListView, ModuleView
 from support.api.portfolio import CompanyCardView, CompanyOptionsView, PortfolioView
 from support.api.problems import ProblemNotifyView, ProblemsView, ProblemView
@@ -164,6 +171,11 @@ urlpatterns = [
         DealCompanySummaryView.as_view(),
         name="deal-company-summary",
     ),
+    path("macros/", MacroListView.as_view(), name="macros"),
+    path("macros/<uuid:macro_id>/", MacroDetailView.as_view(), name="macro"),
+    path("macros/<uuid:macro_id>/archive/", MacroArchiveView.as_view(), name="macro-archive"),
+    path("macros/<uuid:macro_id>/history/", MacroHistoryView.as_view(), name="macro-history"),
+    path("macros/<uuid:macro_id>/restore/", MacroRestoreView.as_view(), name="macro-restore"),
     path("modules/<str:key>/", ModuleView.as_view(), name="module"),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("work-hours/", WorkHoursView.as_view(), name="work-hours"),

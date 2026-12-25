@@ -280,3 +280,23 @@ class CanChangeTicketRouting(CanChangeWorkHours):
     """Правила «тип → очередь» — руководителю и администратору, как рабочие часы (#285)."""
 
     message = "Правила очередей меняют руководитель и администратор"
+
+
+class IsMacroStaff(IsActiveStaff):
+    """Макросы (#331): те, кто отвечает на обращения, и руководитель."""
+
+    message = "Макросами пользуются сотрудники, которые отвечают на обращения"
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and getattr(request.user, "role", None) in (
+            "lead",
+            "operator",
+            "engineer",
+            "commercial",
+        )
+
+
+class IsMacroLead(IsLead):
+    """Историю макроса смотрит и возвращает версии только руководитель (#331)."""
+
+    message = "История макросов доступна руководителю"

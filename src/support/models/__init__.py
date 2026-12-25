@@ -17,6 +17,7 @@ from support.models.feedback import (
 )
 from support.models.funnel import CompanyStage, CompanyUserActivity, FunnelCursor
 from support.models.kb import KbArticle, KbImage, KbSource
+from support.models.macros import Macro, MacroOp, MacroVersion
 from support.models.modules import ConsoleModule, ModuleKey
 from support.models.routing import TicketRoutingChange
 from support.models.staff import (
@@ -66,6 +67,9 @@ __all__ = (
     "KbArticle",
     "KbImage",
     "KbSource",
+    "Macro",
+    "MacroOp",
+    "MacroVersion",
     "ConsoleModule",
     "ModuleKey",
     "Incident",

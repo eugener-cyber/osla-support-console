@@ -82,6 +82,7 @@ def world() -> dict[str, str]:
         "feedback_id": str(uuid4()), "number": "1", "article_id": "x", "key": "crm",
         "deal_id": str(uuid4()), "task_id": str(uuid4()), "escalation_id": str(uuid4()),
         "code": "disk", "problem_id": str(uuid4()), "incident_id": str(uuid4()), "name": "a.png",
+        "macro_id": str(uuid4()),
     }  # fmt: skip
 
 
