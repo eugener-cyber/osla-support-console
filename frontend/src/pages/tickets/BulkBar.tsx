@@ -17,7 +17,7 @@ import {
   WAITING_NOTE_MAX,
 } from '../../entities/ticket/model';
 import { failure } from '../../shared/lib/failure';
-import { ticketsCount } from '../../shared/lib/format';
+import { duplicatesClosed, ticketsCount } from '../../shared/lib/format';
 import styles from './TicketsPage.module.scss';
 
 type Action = 'status' | 'incident' | 'problem' | 'merge';
@@ -125,7 +125,7 @@ export function BulkBar({
   function question(): string {
     const count = ticketsCount(ids.length);
     if (action === 'merge' && main) {
-      return `Объединить ${count} в № ${String(main.number)}? Остальные будут закрыты как дубли, клиенту придёт письмо.`;
+      return `Объединить ${count} в № ${String(main.number)}? Основное остаётся, ${duplicatesClosed(ids.length - 1)}, клиенту придёт письмо.`;
     }
     if (action === 'incident' && chosenIncident) {
       const label = `INC-${String(chosenIncident.number)}`;

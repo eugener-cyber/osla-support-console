@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { useGetMeQuery, useUnmergeTicketMutation } from '../../app/api/consoleApi';
@@ -14,7 +14,9 @@ import styles from './TicketPage.module.scss';
 export function TicketMerge({ ticket }: { ticket: Ticket }) {
   const { data: me } = useGetMeQuery(undefined);
   const [confirming, setConfirming] = useState(false);
-  const [unmerge, { isLoading, error }] = useUnmergeTicketMutation();
+  const [unmerge, { isLoading, error, reset }] = useUnmergeTicketMutation();
+  // После «Отмены» фокус возвращается на «Отсоединить» (#302): кнопка появляется заново.
+  const focusBack = useRef(false);
   const main = ticket.mergedInto;
   if (main === null && ticket.merged.length === 0) {
     return null;
@@ -33,7 +35,14 @@ export function TicketMerge({ ticket }: { ticket: Ticket }) {
           {lead && !confirming && (
             <button
               type="button"
+              ref={(node) => {
+                if (node && focusBack.current) {
+                  focusBack.current = false;
+                  node.focus();
+                }
+              }}
               onClick={() => {
+                reset();
                 setConfirming(true);
               }}
             >
@@ -46,30 +55,46 @@ export function TicketMerge({ ticket }: { ticket: Ticket }) {
                 Отсоединить № {ticket.number} от № {main.number}? Обращение вернётся «В работе», в №{' '}
                 {main.number} появится сообщение для клиента.
               </p>
+              {/* aria-disabled, а не disabled: фокус остаётся на кнопке во время запроса и после
+                  отказа (#302). Окно закрывается только при успехе; при ошибке — повтор той же кнопкой. */}
               <button
                 type="button"
-                disabled={isLoading}
+                aria-disabled={isLoading}
                 onClick={() => {
-                  void unmerge({ id: ticket.id, mainId: main.id }).then(() => {
-                    setConfirming(false);
-                  });
+                  if (isLoading) {
+                    return;
+                  }
+                  reset();
+                  unmerge({ id: ticket.id, mainId: main.id })
+                    .unwrap()
+                    .then(
+                      () => {
+                        setConfirming(false);
+                      },
+                      () => undefined,
+                    );
                 }}
               >
                 Да, отсоединить
               </button>
               <button
                 type="button"
-                disabled={isLoading}
+                aria-disabled={isLoading}
                 onClick={() => {
+                  if (isLoading) {
+                    return;
+                  }
+                  reset();
+                  focusBack.current = true;
                   setConfirming(false);
                 }}
               >
                 Отмена
               </button>
+              {error !== undefined && (
+                <p role="alert">{failure(error, 'Не удалось отсоединить обращение.')}</p>
+              )}
             </div>
-          )}
-          {error !== undefined && (
-            <p role="alert">{failure(error, 'Не удалось отсоединить обращение.')}</p>
           )}
         </>
       )}

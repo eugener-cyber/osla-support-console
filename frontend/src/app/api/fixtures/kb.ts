@@ -28,6 +28,7 @@ const ARTICLES: KbArticle[] = [
       '3. Сохраните',
     ].join('\n'),
     related: [{ id: 'OSLA-KB-002', title: 'Обзор раздела «Сметы»' }],
+    replacedFrom: null,
   },
   {
     id: 'OSLA-KB-002',
@@ -44,6 +45,7 @@ const ARTICLES: KbArticle[] = [
     reviewFlags: ['Нет описания фильтров'],
     body: '# Обзор раздела «Сметы»\n\nВ разделе собраны сметы по объектам:\n\n- загрузка\n- проверка',
     related: [],
+    replacedFrom: null,
   },
   {
     id: 'OSLA-KB-003',
@@ -60,6 +62,77 @@ const ARTICLES: KbArticle[] = [
     reviewFlags: [],
     body: '# Как загрузить файл на Диск\n\n1. Откройте Диск\n2. Нажмите **«Загрузить»**',
     related: [],
+    replacedFrom: null,
+  },
+  // Дерево разделов (#295): подраздел «Проекты» из двух статей, обзор модуля без второго
+  // уровня и статья без модуля и категории — в «Прочее».
+  {
+    id: 'OSLA-KB-004',
+    title: 'Как создать проект',
+    type: 'Инструкция',
+    module: 'Управление',
+    path: 'Управление › Проекты',
+    category: '',
+    tags: [],
+    flagged: false,
+    roles: [],
+    keywords: [],
+    questions: [],
+    reviewFlags: [],
+    body: '# Как создать проект\n\n1. Нажмите **«Создать»**',
+    related: [],
+    replacedFrom: null,
+  },
+  {
+    id: 'OSLA-KB-005',
+    title: 'Как архивировать проект',
+    type: 'Инструкция',
+    module: 'Управление',
+    path: 'Управление › Проекты › Архив',
+    category: '',
+    tags: [],
+    flagged: false,
+    roles: [],
+    keywords: [],
+    questions: [],
+    reviewFlags: [],
+    body: '# Как архивировать проект\n\n1. Нажмите **«В архив»**',
+    related: [],
+    replacedFrom: null,
+  },
+  {
+    id: 'OSLA-KB-006',
+    title: 'Обзор модуля «Управление»',
+    type: 'Обзор раздела',
+    module: 'Управление',
+    path: 'Управление',
+    category: '',
+    tags: [],
+    flagged: false,
+    roles: [],
+    keywords: [],
+    questions: [],
+    reviewFlags: [],
+    body: '# Обзор модуля «Управление»\n\nОбъекты, проекты и Диск.',
+    related: [],
+    replacedFrom: null,
+  },
+  {
+    id: 'OSLA-KB-007',
+    title: 'Горячие клавиши',
+    type: 'Справка',
+    module: '',
+    path: '',
+    category: '',
+    tags: [],
+    flagged: false,
+    roles: [],
+    keywords: [],
+    questions: [],
+    reviewFlags: [],
+    body: '# Горячие клавиши\n\nСочетания клавиш консоли.',
+    related: [],
+    replacedFrom: null,
   },
   {
     // Статья справочного центра (#255): UUID, категория и теги; полей пакета нет.
@@ -77,6 +150,7 @@ const ARTICLES: KbArticle[] = [
     reviewFlags: [],
     body: '1. Откройте «Сотрудники»\n2. Нажмите **«Пригласить»**',
     related: [{ id: 'OSLA-KB-003', title: 'Как загрузить файл на Диск' }],
+    replacedFrom: null,
   },
 ];
 
@@ -115,8 +189,13 @@ export function getKbArticles(params: KbQuery): KbListItem[] {
   ).map(listItem);
 }
 
+/** Заменённые дубли (#290): адрес дубля открывает основную статью, как на сервере. */
+const REPLACED: Record<string, string> = { 'OSLA-KB-009': 'OSLA-KB-002' };
+
 export function getKbArticle(id: string): KbArticle | null {
-  return ARTICLES.find((item) => item.id === id) ?? null;
+  const main = REPLACED[id];
+  const article = ARTICLES.find((item) => item.id === (main ?? id));
+  return article ? { ...article, replacedFrom: main === undefined ? null : id } : null;
 }
 
 // Подбор к обращению — тот же алгоритм, что в support/kb_suggest.py (#196).

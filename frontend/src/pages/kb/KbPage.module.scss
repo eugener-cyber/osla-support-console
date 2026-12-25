@@ -54,3 +54,109 @@
   border: 1px solid var(--osla-semantic-border-secondary);
   border-radius: 8px;
 }
+
+// Дерево разделов (#295): строка — кнопка во всю ширину, шеврон справа поворачивается на 90°.
+.treeActions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tree,
+.subs,
+.articles {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree {
+  max-width: 820px;
+  background: var(--osla-semantic-fill-primary);
+  border: 1px solid var(--osla-semantic-border-secondary);
+  border-radius: 8px;
+}
+
+.section + .section {
+  border-top: 1px solid var(--osla-semantic-border-secondary);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--osla-semantic-fill-secondary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--osla-semantic-border-focus);
+    outline-offset: -2px;
+  }
+}
+
+.section > .row {
+  font-weight: 500;
+}
+
+.rowTitle {
+  flex: 1;
+}
+
+.count {
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}
+
+.chevron {
+  flex: none;
+  color: var(--osla-semantic-text-secondary);
+  transition: transform 0.15s;
+}
+
+.row[aria-expanded='true'] .chevron {
+  transform: rotate(90deg);
+}
+
+.rowBody {
+  padding: 0 14px 8px 28px;
+}
+
+.subsection .row {
+  padding: 8px 0;
+}
+
+.subsection .rowBody {
+  padding: 0 0 8px 20px;
+}
+
+.articles li {
+  padding: 6px 0;
+}
+
+.number {
+  margin-left: 8px;
+  color: var(--osla-semantic-text-secondary);
+  font-size: 13px;
+}
+
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

@@ -1,4 +1,4 @@
-"""Миграция 0044: очередь существующих обращений по типу, откат удаляет поле (#285)."""
+"""Миграция 0046: очередь существующих обращений по типу, откат удаляет поле (#285)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from django.db.migrations.executor import MigrationExecutor
 from support.models import ClientCompany
 from tests.integration.test_contacts import company, member
 
-BEFORE = [("support", "0043_ticket_merge")]
-AFTER = [("support", "0044_ticket_queue")]
+BEFORE = [("support", "0045_kb_module_order")]
+AFTER = [("support", "0046_ticket_queue")]
 NUMBERS = count(900_000)
 
 
