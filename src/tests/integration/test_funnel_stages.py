@@ -15,6 +15,7 @@ from support.funnel.stages import (
     stage_by_number,
     update_stages,
 )
+from support.locks import FUNNEL_LOCK
 from support.models import (
     ClientCompany,
     CompanyStage,
@@ -169,14 +170,14 @@ def test_a_running_recount_makes_the_second_one_skip() -> None:
     other = connection.copy()
     try:
         with other.cursor() as db:
-            db.execute("SELECT pg_advisory_lock(%s)", [stages._LOCK_KEY])
+            db.execute("SELECT pg_advisory_lock(%s)", [FUNNEL_LOCK])
         login(A, 0)
 
         assert update_stages() is None
         assert not CompanyStage.objects.exists()
     finally:
         with other.cursor() as db:
-            db.execute("SELECT pg_advisory_unlock(%s)", [stages._LOCK_KEY])
+            db.execute("SELECT pg_advisory_unlock(%s)", [FUNNEL_LOCK])
         other.close()
 
 

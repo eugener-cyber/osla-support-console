@@ -18,10 +18,11 @@ from django.db.models import Q
 from django.utils import timezone
 
 from support import applications, staff_admin, staffing
+from support.locks import STAFF_LOCK
 from support.models import ClientCompany, CompanyAssignment, StaffMember, Ticket
 from support.services.applications import ApplicationRuleError
 from support.services.visibility import StaffRole
-from support.staff_admin import STAFF_LOCK, StaffChanges, StaffRuleError
+from support.staff_admin import StaffChanges, StaffRuleError
 from tests.integration.test_applications_service import company_of, create, staff
 from tests.integration.test_contacts import member
 
