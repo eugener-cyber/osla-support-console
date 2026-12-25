@@ -98,10 +98,13 @@ def test_only_lead_reassigns(
     ticket = new(owned, TicketType.CONSULTATION)
     who = operator if role is StaffRole.OPERATOR else staff(role)
 
-    single, group = give(who, ticket, commercial), give_all(who, [ticket], commercial)
+    with CaptureQueriesContext(connection) as captured:
+        single, group = give(who, ticket, commercial), give_all(who, [ticket], commercial)
 
     assert (single.status_code, group.status_code) == (403, 403)
     assert single.json()["detail"] == "Исполнителя меняет руководитель"
+    # Отказ — до общих замков: посторонний не задерживает заявки.
+    assert not any("pg_advisory_xact_lock" in q["sql"] for q in captured.captured_queries)
     ticket.refresh_from_db()
     assert ticket.assignee == operator
 
