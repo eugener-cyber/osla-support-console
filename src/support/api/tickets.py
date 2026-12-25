@@ -1254,8 +1254,8 @@ class TicketAssigneesView(APIView):
         summary="Исполнители обращений",
         description="Руководитель. Активные аккаунт-менеджеры, инженеры, коммерческие "
         "специалисты и руководители, а также заблокированные и сменившие роль, пока за ними есть "
-        "незакрытые обращения (active = false). С ticket — кому можно передать это обращение: руководителей "
-        "нет, для закрытого список пуст.",
+        "незакрытые обращения (active = false). С ticket — кому можно передать это "
+        "обращение: руководителей нет, для закрытого список пуст.",
         tags=["tickets"],
         parameters=[OpenApiParameter("ticket", OpenApiTypes.UUID, required=False)],
         responses=AssigneeSerializer(many=True),
