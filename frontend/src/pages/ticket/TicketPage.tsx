@@ -28,6 +28,7 @@ import { FeedSessions } from '../../widgets/feed-sessions/FeedSessions';
 import { NotFoundPage } from '../not-found/NotFoundPage';
 import { KbSuggestions } from './KbSuggestions';
 import { ReplyForm, StatusForm } from './TicketActions';
+import { AssigneeForm } from './TicketAssignee';
 import { TicketIncident } from './TicketIncident';
 import { TicketMerge } from './TicketMerge';
 import { TicketProblem } from './TicketProblem';
@@ -114,11 +115,13 @@ function ShortCompany({ card }: { card: TicketCompanyCard }) {
   );
 }
 
-/** Что сохранили в этом обращении; `at` — момент отправки. */
+/** Что сохранили в этом обращении. */
 interface Saved {
   ticketId: string;
-  at: number;
-  status: TicketStatus;
+  /** Какой запрос карточки был на экране при отправке: другой — значит, карточку перечитали. */
+  shown: number | undefined;
+  /** null — статус не меняли. */
+  status: TicketStatus | null;
   movedTo: TicketQueue | null;
 }
 
@@ -169,6 +172,7 @@ export function TicketPage() {
     isFetching,
     startedTimeStamp,
     fulfilledTimeStamp,
+    refetch,
   } = useGetTicketQuery(ticketId, { refetchOnMountOrArgChange: true });
   // Черновик ответа — своего обращения: при переходе к другому обращению поле пустое.
   const [draft, setDraft] = useState({ ticketId, text: '' });
@@ -178,11 +182,13 @@ export function TicketPage() {
   };
   // Последнее сохранение здесь: объясняет, почему обращение стало недоступно.
   const [saved, setSaved] = useState<Saved | null>(null);
-  if (saved && !error && !isFetching && (startedTimeStamp ?? 0) > saved.at) {
+  if (saved && !error && !isFetching && startedTimeStamp !== saved.shown) {
     // Запрос, начатый после сохранения, вернул обращение: доступ остался, объяснять нечего.
     // Время окончания не годится: так завершается и запрос, начатый до сохранения.
     setSaved(null);
   }
+  // Сохранили, а новый ответ ещё не запрошен: перечитывание ждёт остальных запросов страницы.
+  const outdated = saved?.ticketId === ticketId && startedTimeStamp === saved.shown;
   const { data: me } = useGetMeQuery(undefined);
   const companyOpen = seesCompanies(me?.role);
 
@@ -198,7 +204,7 @@ export function TicketPage() {
       const state: TransferNotice = { transferredTo: saved.movedTo };
       return <Navigate to="/tickets" replace state={state} />;
     }
-    return FINAL_STATUSES.has(saved.status) ? (
+    return saved.status !== null && FINAL_STATUSES.has(saved.status) ? (
       <AccessEnded status={saved.status} />
     ) : (
       <NotFoundPage />
@@ -230,14 +236,37 @@ export function TicketPage() {
           <TicketMerge ticket={ticket} />
           <Conversation ticket={ticket} />
           <ReplyForm ticketId={ticket.id} text={reply} setText={setReply} />
+          {/* Живая область есть всегда: пояснение, почему кнопки ниже ждут. */}
+          <div role="status">{outdated && 'Сохранено, обновляем карточку…'}</div>
+          {error && !isFetching && !outdated && (
+            <div className={styles.panel}>
+              <p role="alert">
+                {saved?.ticketId === ticketId && 'Сохранено. '}
+                Карточку обновить не удалось: на экране прежние данные.
+              </p>
+              <button type="button" onClick={() => void refetch()}>
+                Обновить карточку
+              </button>
+            </div>
+          )}
           <StatusForm
             key={`${ticket.status}-${ticket.type}`}
             ticket={ticket}
-            refreshing={isFetching}
+            refreshing={isFetching || outdated}
             onSaved={(result) => {
-              setSaved({ ticketId, ...result });
+              setSaved({ ticketId, shown: startedTimeStamp, ...result });
             }}
           />
+          {me?.role === 'lead' && (
+            <AssigneeForm
+              key={ticket.id}
+              ticket={ticket}
+              refreshing={isFetching || outdated}
+              onSaved={() => {
+                setSaved({ ticketId, shown: startedTimeStamp, status: null, movedTo: null });
+              }}
+            />
+          )}
           <SectionForm key={ticket.section?.code ?? ''} ticket={ticket} />
           <TicketIncident
             ticket={ticket}

@@ -164,6 +164,20 @@ export interface TicketTransfer {
   assigneeName: string | null;
 }
 
+/** Кому может быть назначено обращение (GET tickets/assignees/, #285); `role` — код роли. */
+export interface TicketAssignee {
+  id: string;
+  fullName: string;
+  role: string;
+}
+
+/** Смена исполнителя руководителем (PUT tickets/{id}/assignee/, П5). */
+export interface TicketReassign {
+  id: string;
+  assignee: string;
+  assigneeNote: string;
+}
+
 /** Краткая карточка компании в обращении (#285): её видит и роль без доступа к компаниям. */
 export interface TicketCompanyCard {
   name: string;
@@ -173,7 +187,7 @@ export interface TicketCompanyCard {
   operatorName: string | null;
 }
 
-export interface Ticket extends Omit<TicketQueueItem, 'assigneeId' | 'assigneeName'> {
+export interface Ticket extends TicketQueueItem {
   queue: TicketQueue;
   companyCard: TicketCompanyCard;
   authorId: string;
@@ -298,6 +312,7 @@ export interface TicketUpdate {
 }
 
 export const TRANSFER_NOTE_MAX = 300;
+export const ASSIGNEE_NOTE_MAX = 300;
 
 /** Сообщение списку обращений: переданное больше не видно (состояние перехода). */
 export interface TransferNotice {
@@ -331,7 +346,7 @@ export function eventValue(
 /** Сколько обращений можно выбрать для одного группового действия (#267, ADR-0023). */
 export const BULK_LIMIT = 100;
 
-/** Групповое действие: смена статуса, привязка к инциденту либо проблеме, объединение дублей. */
+/** Групповое действие: статус, привязка, объединение дублей, исполнитель. */
 export type BulkRequest =
   | {
       action: 'status';
@@ -343,7 +358,9 @@ export type BulkRequest =
   | { action: 'incident'; ids: string[]; incident: string }
   | { action: 'problem'; ids: string[]; problem: string }
   /** Объединение дублей одного клиента (#277): `main` — основное, в `ids` не входит. */
-  | { action: 'merge'; ids: string[]; main: string };
+  | { action: 'merge'; ids: string[]; main: string }
+  /** Смена исполнителя (#285, П5): только руководитель. */
+  | { action: 'assignee'; ids: string[]; assignee: string; assigneeNote: string };
 
 /** Итог: что сделано и что отказало; у невидимого обращения номера нет. */
 export interface BulkResult {

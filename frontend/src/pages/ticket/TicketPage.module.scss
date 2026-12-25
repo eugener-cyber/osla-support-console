@@ -35,6 +35,11 @@
   border-radius: 6px;
   background: var(--osla-semantic-fill-primary);
   margin-bottom: 16px;
+
+  // Длинное имя с ролью не распирает узкую колонку.
+  select {
+    max-width: 100%;
+  }
 }
 
 // Статьи по теме обращения (#196).

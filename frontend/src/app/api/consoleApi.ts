@@ -90,6 +90,8 @@ import type {
   TicketUpdate,
   BulkRequest,
   BulkResult,
+  TicketAssignee,
+  TicketReassign,
   TicketTransfer,
   TicketType,
 } from '../../entities/ticket/model';
@@ -389,11 +391,21 @@ export const consoleApi = createApi({
         () => 'companies/',
       ),
     }),
-    getTicketAssignees: build.query<{ id: string; fullName: string }[], undefined>({
+    /** С id обращения — только те, кому можно передать именно его (#285, П5). */
+    getTicketAssignees: build.query<TicketAssignee[], string | undefined>({
       queryFn: endpoint(
-        (backend) => backend.getTicketAssignees(),
-        () => 'tickets/assignees/',
+        (backend, ticket) => backend.getTicketAssignees(ticket),
+        (ticket) => ({ url: 'tickets/assignees/', params: withoutUndefined({ ticket }) }),
       ),
+      providesTags: (_result, _error, id) => (id === undefined ? [] : [{ type: 'Ticket', id }]),
+    }),
+    reassignTicket: build.mutation<Ticket, TicketReassign>({
+      queryFn: endpoint(
+        (backend, change) => backend.reassignTicket(change),
+        ({ id, ...body }) => ({ url: `tickets/${id}/assignee/`, method: 'PUT', body }),
+      ),
+      // И при отказе: список сотрудников мог устареть.
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'Ticket', id }, 'TicketQueue'],
     }),
     getTicket: build.query<Ticket, string>({
       queryFn: endpoint(
@@ -1143,6 +1155,7 @@ export const {
   useGetPortfolioQuery,
   useGetTicketQuery,
   useGetTicketTransferQuery,
+  useReassignTicketMutation,
   useGetTicketQueueQuery,
   useGetTicketAssigneesQuery,
   useGetCompanyOptionsQuery,

@@ -160,6 +160,19 @@ describe('доступ после передачи пропал', () => {
     expect(router.state.location.search).toBe('?view=mine');
   });
 
+  it('сменили отбор и вернули: сообщения больше нет', async () => {
+    open('/tickets/t4');
+    await pickType('Технический вопрос');
+    await send();
+    await screen.findByText('Обращение передано: Техническая.');
+    const mine = screen.getByRole('button', { name: /^Мои/ });
+    await userEvent.click(mine);
+    expect(screen.queryByText(/Обращение передано/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Все' }));
+    expect(screen.getByRole('button', { name: 'Все' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText(/Обращение передано/)).toBeNull();
+  });
+
   it('обычный вход в список сообщения не показывает', async () => {
     open('/tickets');
     await screen.findByRole('table');

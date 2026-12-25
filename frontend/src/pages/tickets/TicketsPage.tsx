@@ -132,8 +132,12 @@ export function TicketsPage() {
   // Состояние живёт в истории браузера, поэтому гасим его: иначе «назад» покажет сообщение снова.
   const location = useLocation();
   const navigate = useNavigate();
-  const [arrival] = useState({ key, notice: location.state as TransferNotice | null });
-  const notice = arrival.key === key ? arrival.notice : null;
+  const [arrival, setArrival] = useState({ key, notice: location.state as TransferNotice | null });
+  if (arrival.notice !== null && arrival.key !== key) {
+    // Отбор сменили: при возврате к прежнему сообщение не оживёт.
+    setArrival({ key, notice: null });
+  }
+  const { notice } = arrival;
   const noticeRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (location.state !== null) {
@@ -341,6 +345,7 @@ export function TicketsPage() {
           ids={selected}
           rows={selected.flatMap((id) => rows.filter((ticket) => ticket.id === id))}
           canLink={{ incident: allowedTo('incidents'), problem: allowedTo('problems') }}
+          canAssign={role === 'lead'}
           onDone={finished}
           onRun={() => {
             setOutcome(null);

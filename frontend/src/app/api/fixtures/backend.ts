@@ -34,13 +34,15 @@ import {
   type BulkRequest,
   type BulkResult,
   type TicketQueue,
+  type TicketAssignee,
+  type TicketReassign,
   type TicketTransfer,
   type TicketType,
 } from '../../../entities/ticket/model';
 import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
 import { FEEDS } from './feeds';
 import { sectionFor } from './sections';
-import { TICKETS } from './tickets';
+import { ownerOf, TICKETS } from './tickets';
 import {
   ATTENTION,
   OPERATORS,
@@ -353,7 +355,7 @@ function canSee(ticket: Ticket): boolean {
 
 /** Ответ сервера: копия, а специалисту — без контекста, привязок и дублей (ADR-0025). */
 function present(ticket: Ticket): Ticket {
-  const copy = structuredClone(ticket);
+  const copy = { ...structuredClone(ticket), ...assigneeOf(ticket) };
   if (operatorLevel() !== 'commercial') {
     return copy;
   }
@@ -375,7 +377,7 @@ function present(ticket: Ticket): Ticket {
 
 /** Очередь обращений компаний из портфеля оператора; фильтр по статусу — на сервере. */
 /** Очередь страницей, как у сервера. Правило «старые закрытые — по фильтру» имитация не повторяет: в фикстурах нет времени решения. */
-/** Исполнитель в имитации: обращения «Балтийской» ведёт Борис, остальные — текущий оператор. */
+/** Исполнитель в имитации: переданному — новый, остальным — аккаунт-менеджер компании. */
 function assigneeOf(ticket: Ticket): {
   assigneeId: string | null;
   assigneeName: string | null;
@@ -387,9 +389,7 @@ function assigneeOf(ticket: Ticket): {
   if (isSpecialistOwn(ticket)) {
     return { assigneeId: ME.commercial.id, assigneeName: ME.commercial.fullName };
   }
-  return ticket.companyName.startsWith('Балтийск')
-    ? { assigneeId: 'op2', assigneeName: 'Оператор Борис' }
-    : { assigneeId: CURRENT_OPERATOR_ID, assigneeName: 'Оператор Анна' };
+  return { assigneeId: ticket.assigneeId, assigneeName: ticket.assigneeName };
 }
 
 /** Автор событий истории в имитации: сервер отдаёт ФИО сотрудника. */
@@ -441,15 +441,87 @@ export function getCompanyOptions(): { id: string; name: string }[] {
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }
 
-/** Исполнители для отбора — только руководителю, как на сервере. */
-export function getTicketAssignees(): { id: string; fullName: string }[] {
+/** Почему обращение нельзя передать сотруднику — как `reassign.refusal` на сервере. */
+function reassignRefusal(ticket: Ticket, person: TicketAssignee): string | null {
+  if (ticket.status === 'closed') {
+    return 'Обращение закрыто: исполнитель не меняется';
+  }
+  if (person.role === 'commercial' && (ticket.problem !== null || ticket.incident !== null)) {
+    return 'Сначала отвяжите обращение от проблемы или инцидента';
+  }
+  return person.role === 'operator' && person.id !== ownerOf(ticket.companyName).id
+    ? 'Компания за этим сотрудником не закреплена: передайте компанию'
+    : null;
+}
+
+/** Сотрудник, которому можно передавать обращения, или отказ на весь запрос. */
+function assignablePerson(id: string): TicketAssignee {
+  const person = getTicketAssignees()?.find((row) => row.id === id);
+  if (!person || person.role === 'lead') {
+    throw new ValidationError(
+      'Нужен действующий аккаунт-менеджер, инженер или коммерческий специалист',
+    );
+  }
+  return person;
+}
+
+/** Сменить исполнителя (#285, П5); null — обращение не видно (404). */
+export function reassignTicket(change: TicketReassign): Ticket | null {
+  if (operatorLevel() !== 'lead') {
+    throw new ForbiddenError('Исполнителя меняет руководитель');
+  }
+  const ticket = findTicket(change.id);
+  if (!ticket) {
+    return null;
+  }
+  const person = assignablePerson(change.assignee);
+  const refusal = reassignRefusal(ticket, person);
+  if (refusal !== null) {
+    throw new ValidationError(refusal);
+  }
+  const was = assigneeOf(ticket);
+  const note = change.assigneeNote.trim();
+  if (was.assigneeId === person.id) {
+    if (note !== '') {
+      throw new ValidationError('Обращение уже у этого сотрудника');
+    }
+    return present(ticket);
+  }
+  ticket.history = [
+    ...ticket.history,
+    {
+      at: new Date().toISOString(),
+      kind: 'assignee',
+      before: was.assigneeName ?? '',
+      after: person.fullName,
+      staffName: STAFF_NAME,
+      note,
+    },
+  ];
+  transferred.set(ticket, { id: person.id, fullName: person.fullName });
+  return present(ticket);
+}
+
+/** Исполнители — только руководителю, как на сервере; с id обращения — кому его можно передать. */
+export function getTicketAssignees(ticketId?: string): TicketAssignee[] | null {
   if (operatorLevel() !== 'lead') {
     throw new ForbiddenError('Список исполнителей видит руководитель');
   }
-  return [
-    { id: 'op2', fullName: 'Оператор Борис' },
-    { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна' },
+  const people: TicketAssignee[] = [
+    ...ENGINEERS.map((person) => ({ ...person, role: 'engineer' })),
+    { ...ME.commercial, role: 'commercial' },
+    { id: 'op2', fullName: 'Оператор Борис', role: 'operator' },
+    { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна', role: 'operator' },
+    { id: 'lead1', fullName: 'Руководитель Лидия', role: 'lead' },
   ];
+  if (ticketId === undefined) {
+    return people;
+  }
+  const ticket = findTicket(ticketId);
+  return (
+    ticket &&
+    people.filter((person) => person.role !== 'lead' && reassignRefusal(ticket, person) === null)
+  );
 }
 
 /** Обращение компании из портфеля оператора; чужое или несуществующее — null (404). */
@@ -516,9 +588,7 @@ function candidateOf(ticket: Ticket, queue: TicketQueue): Person {
   if (queue === 'commercial') {
     return ME.commercial;
   }
-  return ticket.companyName.startsWith('Балтийск')
-    ? { id: 'op2', fullName: 'Оператор Борис' }
-    : { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна' };
+  return ownerOf(ticket.companyName);
 }
 
 /** Очередь после смены типа или отказ — как `_queue_for` на сервере. */
@@ -646,6 +716,9 @@ export function bulkTickets(request: BulkRequest): BulkResult {
   if (request.action === 'merge') {
     return mergeTickets(request.main, request.ids);
   }
+  if (request.action === 'assignee') {
+    assignablePerson(request.assignee);
+  }
   const result: BulkResult = { operation: crypto.randomUUID(), done: [], failed: [] };
   for (const id of request.ids) {
     const before = findTicket(id);
@@ -656,7 +729,8 @@ export function bulkTickets(request: BulkRequest): BulkResult {
     try {
       const unchanged =
         (request.action === 'incident' && before.incident?.id === request.incident) ||
-        (request.action === 'problem' && before.problem?.id === request.problem);
+        (request.action === 'problem' && before.problem?.id === request.problem) ||
+        (request.action === 'assignee' && assigneeOf(before).assigneeId === request.assignee);
       const after =
         request.action === 'status'
           ? updateTicket({
@@ -667,7 +741,13 @@ export function bulkTickets(request: BulkRequest): BulkResult {
             })
           : request.action === 'incident'
             ? linkIncident({ id, incident: request.incident })
-            : linkProblem({ id, problem: request.problem });
+            : request.action === 'problem'
+              ? linkProblem({ id, problem: request.problem })
+              : reassignTicket({
+                  id,
+                  assignee: request.assignee,
+                  assigneeNote: unchanged ? '' : request.assigneeNote,
+                });
       if (after === null) {
         result.failed.push({ id, number: null, reason: 'Обращение не найдено' });
       } else {
