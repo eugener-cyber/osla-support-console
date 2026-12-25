@@ -211,7 +211,7 @@ def test_seed_is_idempotent(fake: FakeAsu) -> None:
 
     assert (StaffMember.objects.count(), CompanyAssignment.objects.count()) == (staff, assignments)
     roles = set(StaffMember.objects.values_list("role", flat=True))
-    assert roles == {"lead", "operator", "engineer", "auditor", "admin", "sales"}
+    assert roles == {"lead", "operator", "engineer", "auditor", "admin", "sales", "commercial"}
     assert assignments == 4
     assert StaffMember.objects.get(yandex_login=account("blocked").email).is_blocked
 
