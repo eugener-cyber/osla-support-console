@@ -380,6 +380,9 @@ class TicketEvent(BaseModel):
         # Объединение дублей (#277): у дубля «#N» — номер основного, у основного «+#N» —
         # присоединённого; при отмене значение уходит в «Было».
         MERGE = "merge", "Объединение"
+        # Маршрутизация (#285, П4): id сотрудников без дефисов (32 знака) и коды очередей.
+        ASSIGNEE = "assignee", "Исполнитель"
+        QUEUE = "queue", "Очередь"
 
     ticket = models.ForeignKey(Ticket, on_delete=models.PROTECT, related_name="events")
     kind = models.CharField("Что изменилось", max_length=16, choices=Kind.choices)

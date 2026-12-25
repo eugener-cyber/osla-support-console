@@ -168,7 +168,9 @@ def role_blockers(
     return [f"{kind}: {count}" for kind, rows in found.items() if (count := rows.count())]
 
 
-def _release_removed(staff: StaffMember, now: datetime, removed: Collection[UUID]) -> None:
+def _release_removed(
+    staff: StaffMember, now: datetime, removed: Collection[UUID], admin: StaffMember
+) -> None:
     """Закрыть закрепления удалённых в Core компаний; их открытые обращения — без исполнителя.
 
     Решение Архитектора 20.12.2026 (#135): восстановленная в Core компания приходит свободной,
@@ -183,7 +185,7 @@ def _release_removed(staff: StaffMember, now: datetime, removed: Collection[UUID
     for assignment in released:
         assignment.ends_at = now
         assignment.save()
-        move_tickets(assignment.company_id, staff, None, reason="role_change")
+        move_tickets(assignment.company_id, staff, None, admin, reason="role_change")
 
 
 def new_staff(full_name: str, yandex_login: str, role: str) -> StaffMember:
@@ -235,7 +237,7 @@ def update_staff(actor: StaffMember, staff_id: UUID, changes: StaffChanges) -> S
         changed = [name for name in _EDITABLE if getattr(staff, name) != before[name]]
         if changed:
             with acting_as(admin):
-                _release_removed(staff, now, released)
+                _release_removed(staff, now, released, admin)
                 staff.save(update_fields=changed)
     return staff
 

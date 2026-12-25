@@ -102,7 +102,9 @@ def assign_company(actor: StaffMember, company_id: UUID, operator_id: UUID) -> A
             if current is not None:
                 current.ends_at = now
                 current.save()
-                moved = move_tickets(company_id, current.operator, operator.pk, reason="transfer")
+                moved = move_tickets(
+                    company_id, current.operator, operator.pk, lead, reason="transfer"
+                )
             assignment = CompanyAssignment(company_id=company_id, operator=operator, starts_at=now)
             assignment.save()
     return AssignResult(assignment, moved)

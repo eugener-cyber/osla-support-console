@@ -124,6 +124,7 @@ def open_ticket(
         except CalendarGapError:
             ticket.arrived_after_hours = False
         ticket.queue, ticket.assignee = route(ticket_type, company.id, ticket.created_at)
+        _event(ticket, TicketEvent.Kind.ASSIGNEE, "", _staff_code(ticket.assignee_id))
         if ticket.arrived_after_hours:
             TicketMessage.objects.create(
                 ticket=ticket,
@@ -197,11 +198,22 @@ def route(
     внутри транзакции.
     """
     queue = current_routes()[ticket_type]
+    return queue, _assign(queue, company_id, now)
+
+
+def _assign(queue: TicketQueue, company_id: UUID, now: datetime) -> StaffMember | None:
+    """Выбрать исполнителя для назначения; вызывать внутри транзакции."""
+    if queue is not TicketQueue.OWNER:
+        with connection.cursor() as cursor:
+            # Два обращения подряд не уходят одному по устаревшей нагрузке (ревью #285, N1).
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [ROUTING_LOCK])
+    return _candidate(queue, company_id, now)
+
+
+def _candidate(queue: TicketQueue, company_id: UUID, now: datetime) -> StaffMember | None:
+    """Кому очередь отдала бы обращение сейчас; без замка — годится и для предпросмотра."""
     if queue is TicketQueue.OWNER:
-        return queue, assignee_for(company_id, now)
-    with connection.cursor() as cursor:
-        # Два обращения подряд не уходят одному по устаревшей нагрузке (ревью плана #285, N1).
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [ROUTING_LOCK])
+        return assignee_for(company_id, now)
     absent = Substitution.objects.live().filter(starts_at__lte=now, ends_at__gt=now)
     unfinished = ~Q(tickets__status__in=[s.value for s in FINAL_STATUSES])
     rows = list(
@@ -210,7 +222,7 @@ def route(
         .annotate(load=Count("tickets", filter=unfinished), last=Max("tickets__created_at"))
     )
     chosen = pick_assignee([Candidate(r.pk, r.load, r.last) for r in rows])
-    return queue, next((r for r in rows if r.pk == chosen), None)
+    return next((r for r in rows if r.pk == chosen), None)
 
 
 def _locked(ticket_id: UUID) -> Ticket:
@@ -230,6 +242,46 @@ def _event(
         TicketEvent.objects.create(
             ticket=ticket, kind=kind, before=before, after=after, staff=staff, note=note
         )
+
+
+def _staff_code(staff_id: UUID | None) -> str:
+    """Сотрудник в истории: 32 знака без дефисов — ровно длина ``before`` и ``after``."""
+    return staff_id.hex if staff_id else ""
+
+
+def _queue_for(ticket: Ticket, new_type: TicketType) -> TicketQueue:
+    """Очередь обращения после смены типа (#285, П4) или отказ. Тип прежний — очередь прежняя,
+    даже если правила с тех пор сменились."""
+    if TicketStatus(ticket.status) is TicketStatus.CLOSED:
+        raise TicketRuleError("Обращение закрыто: тип не меняется")
+    current = TicketQueue(ticket.queue)
+    if new_type == ticket.type:
+        return current
+    queue = current_routes()[new_type]
+    linked = ticket.problem_id is not None or ticket.incident_id is not None
+    if queue is TicketQueue.COMMERCIAL and queue is not current and linked:
+        # Коммерческий специалист проблем и инцидентов не видит.
+        raise TicketRuleError("Сначала отвяжите обращение от проблемы или инцидента")
+    return queue
+
+
+@dataclass(frozen=True, slots=True)
+class Transfer:
+    """Куда уйдёт обращение при смене типа; ``moves`` — очередь другая."""
+
+    moves: bool
+    queue: TicketQueue
+    assignee: StaffMember | None
+
+
+def preview_transfer(ticket: Ticket, new_type: TicketType) -> Transfer:
+    """Предпросмотр смены типа: те же отказы, что при сохранении, без записи и замков.
+
+    Исполнитель окончательно выбирается при сохранении: нагрузка могла измениться."""
+    queue = _queue_for(ticket, new_type)
+    if queue == ticket.queue:
+        return Transfer(False, queue, ticket.assignee)
+    return Transfer(True, queue, _candidate(queue, ticket.company_id, timezone.now()))
 
 
 def change_status(
@@ -255,14 +307,35 @@ def change_status(
 
 
 def change_type(
-    ticket_id: UUID, new_type: TicketType, due_for: DueFor, staff: StaffMember | None = None
+    ticket_id: UUID,
+    new_type: TicketType,
+    due_for: DueFor,
+    staff: StaffMember | None = None,
+    note: str = "",
+    expected: TicketQueue | None = None,
 ) -> Ticket:
-    """Оператор меняет тип; до первого ответа срок пересчитывается от создания."""
+    """Сотрудник меняет тип; до первого ответа срок пересчитывается от создания.
+
+    Новый тип другой очереди — перевод (#285, П4): очередь и исполнитель выбираются заново на
+    текущий момент, ``note`` обязательна. ``expected`` — очередь, которую сотрудник видел в
+    предпросмотре: правила успели смениться — отказ. Очередь прежняя — исполнитель прежний,
+    заметка остаётся в событии «Тип».
+    """
+    note = note.strip()
     with transaction.atomic():
         ticket = _locked(ticket_id)
-        if TicketStatus(ticket.status) is TicketStatus.CLOSED:
-            raise TicketRuleError("Обращение закрыто: тип не меняется")
-        _event(ticket, TicketEvent.Kind.TYPE, ticket.type, new_type.value, staff)
+        queue = _queue_for(ticket, new_type)
+        if new_type == ticket.type and note:
+            raise TicketRuleError("Обращение уже этого типа")
+        if expected is not None and expected is not queue:
+            raise TicketRuleError("Правила очередей изменились: проверьте, куда уйдёт обращение")
+        moves = queue != ticket.queue
+        if moves and not note:
+            raise TicketRuleError("Укажите, почему обращение передаётся")
+        _event(
+            ticket, TicketEvent.Kind.TYPE, ticket.type, new_type.value, staff,
+            "" if moves else note,
+        )  # fmt: skip
         ticket.type = new_type.value
         ticket.first_response_due_at = due_after_type_change(
             new_type,
@@ -271,8 +344,24 @@ def change_type(
             ticket.first_response_due_at,
             due_for,
         )
-        ticket.save(update_fields=["type", "first_response_due_at", "updated_at"])
+        if moves:
+            _transfer(ticket, queue, staff, note)
+        ticket.save(
+            update_fields=["type", "first_response_due_at", "queue", "assignee", "updated_at"]
+        )
         return ticket
+
+
+def _transfer(ticket: Ticket, queue: TicketQueue, staff: StaffMember | None, note: str) -> None:
+    """Сменить очередь и исполнителя заблокированного обращения; сохраняет вызывающий."""
+    _event(ticket, TicketEvent.Kind.QUEUE, ticket.queue, queue.value, staff)
+    before = _staff_code(ticket.assignee_id)
+    ticket.queue, ticket.assignee = queue, _assign(queue, ticket.company_id, timezone.now())
+    # Пишется, даже если исполнитель не сменился или его нет с обеих сторон: в нём заметка.
+    TicketEvent.objects.create(
+        ticket=ticket, kind=TicketEvent.Kind.ASSIGNEE, before=before,
+        after=_staff_code(ticket.assignee_id), staff=staff, note=note,
+    )  # fmt: skip
 
 
 def operator_reply(ticket_id: UUID, staff: StaffMember, text: str) -> TicketMessage:
