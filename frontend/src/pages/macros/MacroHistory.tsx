@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useGetMacroHistoryQuery, useRestoreMacroMutation } from '../../app/api/consoleApi';
 import {
@@ -43,10 +43,23 @@ export function MacroHistory({ macro }: { macro: Macro }) {
   });
   const [restore, restoring] = useRestoreMacroMutation();
   const [confirming, setConfirming] = useState<number | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
+
+  // Нажатая кнопка исчезает: фокус — на подтверждение, после него — к началу истории.
+  useEffect(() => {
+    if (confirming !== null) {
+      confirm.current?.focus();
+    } else if (document.activeElement === document.body) {
+      heading.current?.focus();
+    }
+  }, [confirming]);
 
   return (
     <section aria-label="История изменений">
-      <h3>История изменений</h3>
+      <h3 ref={heading} tabIndex={-1}>
+        История изменений
+      </h3>
       {isLoading && <p role="status">Загрузка…</p>}
       {isError && (
         <p role="alert">{failure(error, `Не удалось загрузить историю: ${SERVER_DOWN}`)}</p>
@@ -91,6 +104,7 @@ export function MacroHistory({ macro }: { macro: Macro }) {
                   Название, категория и текст станут как в версии {row.version}. Нынешние останутся
                   в истории.{' '}
                   <button
+                    ref={confirm}
                     type="button"
                     className="primary"
                     disabled={restoring.isLoading}

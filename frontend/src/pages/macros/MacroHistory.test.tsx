@@ -54,6 +54,10 @@ describe('история макроса', () => {
     const first = screen.getByRole('listitem', { name: 'Версия 1' });
     await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
     expect(backend.getMacros().find((m) => m.id === 'm1')?.version).toBe(2);
+    expect(within(first).getByRole('button', { name: 'Вернуть' })).toHaveFocus();
+    await user.click(within(first).getByRole('button', { name: 'Отмена' }));
+    expect(screen.getByRole('heading', { name: 'История изменений' })).toHaveFocus();
+    await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
     await user.click(within(first).getByRole('button', { name: 'Вернуть' }));
 
     const restored = await screen.findByRole('listitem', { name: 'Версия 3' });
