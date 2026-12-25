@@ -4,8 +4,11 @@ import {
   useBulkTicketsMutation,
   useGetActiveIncidentsQuery,
   useGetProblemsQuery,
+  useGetTicketAssigneesQuery,
 } from '../../app/api/consoleApi';
+import { roleLabel } from '../../app/router/access';
 import {
+  ASSIGNEE_NOTE_MAX,
   BULK_LIMIT,
   type BulkRequest,
   type BulkResult,
@@ -20,13 +23,14 @@ import { failure } from '../../shared/lib/failure';
 import { duplicatesClosed, ticketsCount } from '../../shared/lib/format';
 import styles from './TicketsPage.module.scss';
 
-type Action = 'status' | 'incident' | 'problem' | 'merge';
+type Action = 'status' | 'incident' | 'problem' | 'merge' | 'assignee';
 
 const ACTION_LABELS: Record<Action, string> = {
   status: 'Сменить статус',
   incident: 'Привязать к инциденту',
   problem: 'Привязать к проблеме',
   merge: 'Объединить в одно',
+  assignee: 'Назначить исполнителя',
 };
 
 /** Выбранная строка очереди: для выбора основного при объединении (#277). */
@@ -49,12 +53,13 @@ const TARGETS = TICKET_STATUSES.filter((status) => status !== 'new');
  * применяется после подтверждения с числом обращений; итог — сколько сделано и почему отказали.
  * Привязка к инциденту и проблеме — только ролям, которым она доступна в карточке. Объединение
  * дублей (#277, ADR-0024) — тем же ролям, что смена статуса: из выбранных одно основное, остальные
- * закрываются как дубли; клиенту приходит одно письмо.
+ * закрываются как дубли; клиенту приходит одно письмо. Исполнителя меняет руководитель (#285, П5).
  */
 export function BulkBar({
   ids,
   rows,
   canLink,
+  canAssign,
   onDone,
   onRun,
   onClear,
@@ -63,6 +68,7 @@ export function BulkBar({
   /** Выбранные строки в порядке `ids`. */
   rows: readonly BulkRow[];
   canLink: { incident: boolean; problem: boolean };
+  canAssign: boolean;
   onDone: (result: BulkResult) => void;
   /** Перед новым применением: страница убирает итог прошлого (#280). */
   onRun: () => void;
@@ -75,6 +81,8 @@ export function BulkBar({
   const [incident, setIncident] = useState('');
   const [problem, setProblem] = useState('');
   const [mainChoice, setMainChoice] = useState('');
+  const [assignee, setAssignee] = useState('');
+  const [assigneeNote, setAssigneeNote] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [apply, { isLoading, error }] = useBulkTicketsMutation();
   const { data: incidents = [] } = useGetActiveIncidentsQuery(undefined, {
@@ -84,14 +92,24 @@ export function BulkBar({
     { open: true },
     { skip: action !== 'problem' },
   );
-  const actions = (['status', 'incident', 'problem', 'merge'] as const).filter(
-    (value) => value === 'status' || value === 'merge' || canLink[value],
+  const { data: staff } = useGetTicketAssigneesQuery(undefined, {
+    skip: action !== 'assignee',
+    refetchOnMountOrArgChange: true,
+  });
+  // В общем списке есть и руководители: он служит отбору очереди. Передать им нельзя.
+  const people = (staff ?? []).filter((person) => person.role !== 'lead');
+  const actions = (['status', 'incident', 'problem', 'merge', 'assignee'] as const).filter(
+    (value) =>
+      value === 'status' ||
+      value === 'merge' ||
+      (value === 'assignee' ? canAssign : canLink[value]),
   );
   // Выбор основного живёт, пока основное среди выбранных; иначе — самое раннее.
   const main = rows.find((row) => row.id === mainChoice) ?? earliest(rows);
   const final = FINAL_STATUSES.has(status);
   const chosenIncident = incidents.find((row) => row.id === incident);
   const chosenProblem = problems.find((row) => row.id === problem);
+  const chosenPerson = people.find((person) => person.id === assignee);
   const ready =
     action === 'status'
       ? (!final || reason !== '') && (status !== 'waiting_staff' || note.trim() !== '')
@@ -99,7 +117,9 @@ export function BulkBar({
         ? chosenIncident !== undefined
         : action === 'problem'
           ? chosenProblem !== undefined
-          : main !== undefined && ids.length >= 2;
+          : action === 'assignee'
+            ? chosenPerson !== undefined
+            : main !== undefined && ids.length >= 2;
 
   function request(): BulkRequest {
     if (action === 'incident') {
@@ -112,6 +132,9 @@ export function BulkBar({
       // Кнопка без основного неактивна (`ready`); `main` здесь всегда есть.
       const target = main?.id ?? '';
       return { action, ids: ids.filter((id) => id !== target), main: target };
+    }
+    if (action === 'assignee') {
+      return { action, ids, assignee, assigneeNote: assigneeNote.trim() };
     }
     return {
       action: 'status',
@@ -134,6 +157,9 @@ export function BulkBar({
     if (action === 'problem' && chosenProblem) {
       const label = `P-${String(chosenProblem.number)}`;
       return `Привязать ${count} к ${label}? Они перейдут в «Ждём специалиста» с заметкой «Проблема ${label}».`;
+    }
+    if (action === 'assignee' && chosenPerson) {
+      return `Передать ${count}? Новый исполнитель — ${chosenPerson.fullName} (${roleLabel(chosenPerson.role)}).`;
     }
     const tail = final ? ` с причиной «${reason}»` : '';
     return `Перевести ${count} в «${TICKET_STATUS_LABELS[status]}»${tail}?`;
@@ -284,6 +310,40 @@ export function BulkBar({
               </select>
             </label>
           )}
+          {action === 'assignee' && (
+            <>
+              <label>
+                Новый исполнитель{' '}
+                <select
+                  value={assignee}
+                  onChange={(e) => {
+                    setAssignee(e.target.value);
+                  }}
+                >
+                  <option value="">Выберите…</option>
+                  {people.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.fullName} ({roleLabel(person.role)})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Заметка исполнителю, необязательно{' '}
+                <input
+                  value={assigneeNote}
+                  maxLength={ASSIGNEE_NOTE_MAX}
+                  onChange={(e) => {
+                    setAssigneeNote(e.target.value);
+                  }}
+                />
+              </label>
+              <span className={styles.sub}>
+                Одна для всех; если обращение уже у этого сотрудника, не запишется. Без номеров
+                проблем и инцидентов.
+              </span>
+            </>
+          )}
           <button
             type="button"
             disabled={!ready}
@@ -329,7 +389,7 @@ export function BulkOutcome({ result, onClose }: { result: BulkResult; onClose: 
     <div className={styles.bulk}>
       <p>
         Сделано: {result.done.length}
-        {unchanged > 0 && ` (уже были привязаны: ${String(unchanged)})`}. Не удалось:{' '}
+        {unchanged > 0 && ` (из них без изменений: ${String(unchanged)})`}. Не удалось:{' '}
         {result.failed.length}.
       </p>
       {result.failed.length > 0 && (

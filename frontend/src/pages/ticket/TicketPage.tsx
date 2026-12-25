@@ -28,6 +28,7 @@ import { FeedSessions } from '../../widgets/feed-sessions/FeedSessions';
 import { NotFoundPage } from '../not-found/NotFoundPage';
 import { KbSuggestions } from './KbSuggestions';
 import { ReplyForm, StatusForm } from './TicketActions';
+import { AssigneeForm } from './TicketAssignee';
 import { TicketIncident } from './TicketIncident';
 import { TicketMerge } from './TicketMerge';
 import { TicketProblem } from './TicketProblem';
@@ -238,6 +239,9 @@ export function TicketPage() {
               setSaved({ ticketId, ...result });
             }}
           />
+          {me?.role === 'lead' && (
+            <AssigneeForm key={ticket.id} ticket={ticket} refreshing={isFetching} />
+          )}
           <SectionForm key={ticket.section?.code ?? ''} ticket={ticket} />
           <TicketIncident
             ticket={ticket}

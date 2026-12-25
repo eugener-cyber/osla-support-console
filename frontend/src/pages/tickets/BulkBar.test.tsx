@@ -4,9 +4,10 @@ import { Provider } from 'react-redux';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
+import { reassignTicket } from '../../app/api/fixtures/backend';
 import { createIncident } from '../../app/api/fixtures/incidents';
 import { type OperatorLevel, setOperatorLevel } from '../../app/api/fixtures/session';
-import { TICKETS } from '../../app/api/fixtures/tickets';
+import { resetTickets, TICKETS } from '../../app/api/fixtures/tickets';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
 import { BULK_LIMIT, CLOSE_REASONS, WAITING_NOTE_MAX } from '../../entities/ticket/model';
@@ -39,6 +40,7 @@ function addTickets(count: number) {
 }
 
 afterEach(() => {
+  resetTickets();
   setOperatorLevel('L2');
 });
 
@@ -292,6 +294,7 @@ describe('BulkBar: действия по правам (#280)', () => {
           ids={['a']}
           rows={[{ id: 'a', number: 1, createdAt: '2026-12-01T00:00:00Z' }]}
           canLink={canLink}
+          canAssign={false}
           onDone={() => {}}
           onRun={() => {}}
           onClear={() => {}}
@@ -396,5 +399,51 @@ describe('объединение дублей (#277)', () => {
     expect(
       screen.getByText('№ 1042: Другой автор: объединяются только обращения одного клиента'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('исполнитель группе (#285, П5)', () => {
+  it('аккаунт-менеджеру действие не предлагается', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    await user.click(box(1045));
+    expect(screen.queryByRole('option', { name: 'Назначить исполнителя' })).toBeNull();
+  });
+
+  it('руководитель передаёт группу; прежнему исполнителю — без изменений', async () => {
+    const user = userEvent.setup();
+    setOperatorLevel('lead');
+    const [first, second] = TICKETS.filter((ticket) => [1045, 1039].includes(ticket.number));
+    if (!first || !second) throw new Error('нет обращений');
+    reassignTicket({ id: first.id, assignee: 'st3', assigneeNote: '' });
+    renderQueue('lead');
+    await screen.findByRole('table');
+    await user.click(box(1045));
+    await user.click(box(1039));
+    const bar = screen.getByRole('region', { name: 'Групповое действие' });
+    await user.selectOptions(within(bar).getByLabelText('Действие'), 'Назначить исполнителя');
+    const select = within(bar).getByLabelText('Новый исполнитель');
+    await within(select).findByRole('option', { name: 'Инженер Пётр (инженер)' });
+    expect(within(select).queryByRole('option', { name: /руководитель/ })).toBeNull();
+    const apply = within(bar).getByRole('button', { name: 'Применить к 2 обращения' });
+    expect(apply).toBeDisabled();
+    await user.selectOptions(select, 'Инженер Пётр (инженер)');
+    await user.type(within(bar).getByLabelText(/Заметка исполнителю/), 'Разберите вместе');
+    await user.click(apply);
+    const confirm = within(bar).getByRole('alertdialog', { name: 'Подтверждение' });
+    expect(confirm).toHaveTextContent(
+      'Передать 2 обращения? Новый исполнитель — Инженер Пётр (инженер).',
+    );
+    await user.click(within(confirm).getByRole('button', { name: 'Да, применить' }));
+    expect(
+      await screen.findByText('Сделано: 2 (из них без изменений: 1). Не удалось: 0.'),
+    ).toBeInTheDocument();
+    expect(first.history.at(-1)?.note).toBe('');
+    expect(second.history.at(-1)).toMatchObject({
+      kind: 'assignee',
+      after: 'Инженер Пётр',
+      note: 'Разберите вместе',
+    });
   });
 });

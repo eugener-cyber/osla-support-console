@@ -341,6 +341,7 @@ export function TicketsPage() {
           ids={selected}
           rows={selected.flatMap((id) => rows.filter((ticket) => ticket.id === id))}
           canLink={{ incident: allowedTo('incidents'), problem: allowedTo('problems') }}
+          canAssign={role === 'lead'}
           onDone={finished}
           onRun={() => {
             setOutcome(null);
