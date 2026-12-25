@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { useGetMacroHistoryQuery, useRestoreMacroMutation } from '../../app/api/consoleApi';
+import {
+  useGetMacroHistoryQuery,
+  useGetMacrosQuery,
+  useRestoreMacroMutation,
+} from '../../app/api/consoleApi';
 import {
   changeOf,
   type Macro,
@@ -41,6 +45,8 @@ export function MacroHistory({ macro }: { macro: Macro }) {
   const { data, isLoading, isError, error } = useGetMacroHistoryQuery(macro.id, {
     refetchOnMountOrArgChange: true,
   });
+  // Список перечитывается вместе с историей: возврат идёт от той версии, что видна в ней.
+  useGetMacrosQuery(undefined, { refetchOnMountOrArgChange: true });
   const [restore, restoring] = useRestoreMacroMutation();
   const [confirming, setConfirming] = useState<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);

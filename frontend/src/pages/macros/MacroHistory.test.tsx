@@ -114,6 +114,25 @@ describe('история макроса', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('макрос изменили до открытия истории — возврат проходит с первого раза', async () => {
+    await openMacro('lead', /^Вход/);
+    backend.editMacro({
+      id: 'm1',
+      title: 'Вход',
+      category: 'Вход',
+      text: 'Сосед',
+      shared: true,
+      version: 2,
+    });
+    await user.click(screen.getByRole('button', { name: 'История' }));
+    expect(await screen.findByRole('article')).toHaveTextContent('Сосед');
+    const first = await screen.findByRole('listitem', { name: 'Версия 1' });
+    await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
+    await user.click(within(first).getByRole('button', { name: 'Вернуть' }));
+    expect(await screen.findByRole('listitem', { name: 'Версия 4' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('история не загрузилась — ошибка на экране', async () => {
     vi.spyOn(backend, 'getMacroHistory').mockImplementation(() => {
       throw new Error('нет связи');
