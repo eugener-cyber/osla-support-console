@@ -74,7 +74,7 @@ export function StatusForm({
   /** Карточка перечитывается: сохранять по прежним данным нельзя. */
   refreshing: boolean;
   /** Что сохранено: после решения и передачи доступ к обращению может пропасть (#285). */
-  onSaved: (saved: { at: number; status: TicketStatus; movedTo: TicketQueue | null }) => void;
+  onSaved: (saved: { status: TicketStatus; movedTo: TicketQueue | null }) => void;
 }) {
   const [status, setStatus] = useState<TicketStatus>(ticket.status);
   const [type, setType] = useState<TicketType>(ticket.type);
@@ -100,7 +100,6 @@ export function StatusForm({
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    const at = Date.now();
     const result = await update({
       id: ticket.id,
       status: statusChanged ? status : undefined,
@@ -111,7 +110,7 @@ export function StatusForm({
       transferQueue: transfer?.queue,
     });
     if ('data' in result && result.data) {
-      onSaved({ at, status: result.data.status, movedTo: moves ? result.data.queue : null });
+      onSaved({ status: result.data.status, movedTo: moves ? result.data.queue : null });
     }
   }
 

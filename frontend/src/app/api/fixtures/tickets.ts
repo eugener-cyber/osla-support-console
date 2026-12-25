@@ -1,9 +1,11 @@
 import type { Ticket } from '../../../entities/ticket/model';
+import type { Person } from '../../../entities/staffing/model';
+import { CURRENT_OPERATOR_ID } from './session';
 import { companyCardOf } from './companies';
 import { queueOf } from './routing';
 
 // Синтетические обращения: вымышленные люди и тексты.
-const INITIAL: readonly Omit<Ticket, 'companyCard' | 'queue'>[] = [
+const INITIAL: readonly Omit<Ticket, 'companyCard' | 'queue' | 'assigneeId' | 'assigneeName'>[] = [
   {
     id: 't1',
     number: 1042,
@@ -217,9 +219,18 @@ const INITIAL: readonly Omit<Ticket, 'companyCard' | 'queue'>[] = [
   },
 ];
 
+/** Аккаунт-менеджер компании в имитации: «Балтийскую» ведёт Борис, остальные — «Анна». */
+export function ownerOf(companyName: string): Person {
+  return companyName.startsWith('Балтийск')
+    ? { id: 'op2', fullName: 'Оператор Борис' }
+    : { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна' };
+}
+
 function seed(): Ticket[] {
   return structuredClone([...INITIAL]).map((ticket) => ({
     ...ticket,
+    assigneeId: ownerOf(ticket.companyName).id,
+    assigneeName: ownerOf(ticket.companyName).fullName,
     queue: queueOf(ticket.type),
     companyCard: companyCardOf(ticket.companyId),
   }));
