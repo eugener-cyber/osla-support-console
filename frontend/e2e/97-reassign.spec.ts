@@ -87,7 +87,7 @@ test('обращения заблокированного сотрудника �
   await admin.close();
 
   await page.goto('/tickets');
-  const filter = page.getByLabel('Исполнитель', { exact: true });
+  const filter = page.getByRole('combobox', { name: /^Исполнитель/ });
   await filter.selectOption({ label: `${LEAVER} (не работает с обращениями)` });
   for (const subject of subjects) {
     await expect(page.getByRole('link', { name: subject })).toBeVisible();
