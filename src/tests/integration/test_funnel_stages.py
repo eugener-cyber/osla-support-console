@@ -172,6 +172,9 @@ def test_a_running_recount_makes_the_second_one_skip() -> None:
         with other.cursor() as db:
             db.execute("SELECT pg_advisory_lock(%s)", [FUNNEL_LOCK])
         login(A, 0)
+        with connection.cursor() as db:
+            # Замок держит сам тест: пересчёт, который ждёт, а не пропускает, упадёт, а не повиснет.
+            db.execute("SET LOCAL lock_timeout = '2s'")
 
         assert update_stages() is None
         assert not CompanyStage.objects.exists()

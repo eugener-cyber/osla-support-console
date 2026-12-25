@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -29,7 +31,6 @@ def test_first_marks_wait_for_each_other_instead_of_failing(
         full_name="Руководитель", yandex_login="lead@osla.example", role=StaffRole.LEAD
     )
     url = f"/api/v1/companies/{company.id}/stages/1/"
-    holder = connection.copy()
     started = threading.Event()
 
     def mark(day: str) -> int:
@@ -41,20 +42,19 @@ def test_first_marks_wait_for_each_other_instead_of_failing(
         finally:
             connection.close()
 
-    try:
-        with holder.cursor() as db:
-            # Держим строку компании, пока оба запроса не встанут в очередь за ней.
-            db.execute("BEGIN")
-            db.execute("SELECT 1 FROM support_clientcompany WHERE id = %s FOR UPDATE", [company.id])
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                first = pool.submit(mark, "2026-11-20T10:00:00+03:00")
-                second = pool.submit(mark, "2026-11-21T10:00:00+03:00")
-                assert started.wait(5)
-                assert not first.done() or not second.done()
-                db.execute("COMMIT")
-                assert (first.result(10), second.result(10)) == (200, 200)
-    finally:
-        holder.close()
+    # При ошибке соединение закрывается раньше, чем пул ждёт потоки: замок свободен, тест падает.
+    with ThreadPoolExecutor(max_workers=2) as pool, closing(connection.copy()) as holder:
+        db = holder.cursor()
+        # Держим строку компании, пока оба запроса не встанут в очередь за ней.
+        db.execute("BEGIN")
+        db.execute("SELECT 1 FROM support_clientcompany WHERE id = %s FOR UPDATE", [company.id])
+        first = pool.submit(mark, "2026-11-20T10:00:00+03:00")
+        second = pool.submit(mark, "2026-11-21T10:00:00+03:00")
+        assert started.wait(5)
+        time.sleep(0.3)
+        assert not first.done() and not second.done()
+        db.execute("COMMIT")
+        assert (first.result(10), second.result(10)) == (200, 200)
 
     assert CompanyStage.objects.filter(company_id=company.id).count() == 1
     assert AuditEntry.objects.filter(action="company_stage_changed").count() == 2
