@@ -257,7 +257,7 @@ class ApplicationsView(APIView):
         operation_id="applications_create",
         summary="Завести заявку вручную",
         description="Заявку аккаунт-менеджера получает он сам, она сразу «В работе». "
-        "Заявку руководителя консоль распределяет сама.",
+        "Заявку руководителя SupDesk распределяет сам.",
         tags=["applications"],
         request=ApplicationCreateSerializer,
         responses={201: ApplicationCardSchema},

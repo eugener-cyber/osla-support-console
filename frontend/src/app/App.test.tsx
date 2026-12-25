@@ -60,7 +60,7 @@ describe('оболочка консоли', () => {
 
   it('навигация доступна и отмечает текущий раздел', async () => {
     renderAt('/portfolio');
-    const nav = screen.getByRole('navigation', { name: 'Разделы консоли' });
+    const nav = screen.getByRole('navigation', { name: 'Разделы SupDesk' });
     expect(nav).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Портфель' })).toHaveAttribute(
       'aria-current',

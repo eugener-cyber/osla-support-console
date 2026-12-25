@@ -232,7 +232,7 @@ export function Layout() {
     <div className={styles.layout}>
       <header className={styles.bar}>
         <img className={styles.logo} src={logo} alt="OSLA" />
-        <span className={styles.product}>КОНСОЛЬ</span>
+        <span className={styles.product}>SupDesk</span>
         <span className={styles.crumb}>{sectionTitle(pathname)}</span>
         {me !== undefined && seesIncidents(me.role) && <IncidentBanner />}
         <span className={styles.spacer} />
@@ -240,7 +240,7 @@ export function Layout() {
         <ThemeSwitch />
         <Account />
       </header>
-      <nav className={styles.rail} aria-label="Разделы консоли">
+      <nav className={styles.rail} aria-label="Разделы SupDesk">
         {sections.map((section) =>
           section.key === 'applications' ? (
             <ApplicationsLink key={section.to} section={section} />

@@ -67,7 +67,7 @@ test('CRM: включение, сделка, задача, отказ', async ({
   for (const account of [STAFF.olga, STAFF.engineer, STAFF.auditor, STAFF.admin]) {
     const page = await browser.newPage();
     await loginAs(page, account);
-    await expect(page.getByRole('navigation', { name: 'Разделы консоли' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Разделы SupDesk' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Продажи', exact: true })).toHaveCount(0);
     await page.close();
   }

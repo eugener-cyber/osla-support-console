@@ -128,7 +128,7 @@ describe('модуль выключен на сервере', () => {
     const me = backend.getMe();
     vi.spyOn(backend, 'getMe').mockReturnValue({ ...me, feedback: false });
     renderConsole();
-    await screen.findByRole('navigation', { name: 'Разделы консоли' });
+    await screen.findByRole('navigation', { name: 'Разделы SupDesk' });
     await screen.findByText(new RegExp(me.fullName));
     expect(screen.queryByRole('button', { name: 'Идея / Проблема' })).toBeNull();
   });

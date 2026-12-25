@@ -159,7 +159,7 @@ def application_notice(app: Application, console_url: str) -> tuple[str, str]:
     ]
     if console_url:
         lines.append(f"Открыть: {console_url}/applications/{app.id}")
-    return f"Заявка №{app.number} в консоли OSLA", "\n".join(lines)
+    return f"Заявка №{app.number} в SupDesk", "\n".join(lines)
 
 
 @shared_task(**RETRY)  # type: ignore[untyped-decorator]  # у celery нет типов
@@ -241,10 +241,10 @@ def send_deal_task_reminder(task_id: str, kind: str) -> None:
 def escalation_notice(escalation: Escalation, console_url: str) -> tuple[str, str]:
     """Тема и текст письма инженеру: срок и ссылка, без названия компании и данных клиента."""
     local = timezone.localtime(escalation.due_at, settings.SUPPORT_SCHEDULE.timezone)
-    lines = [f"Вам эскалирована компания в консоли OSLA, срок — до {local:%d.%m.%Y %H:%M} МСК."]
+    lines = [f"Вам эскалирована компания в SupDesk, срок — до {local:%d.%m.%Y %H:%M} МСК."]
     if console_url:
         lines.append(f"Открыть: {console_url}/companies/{escalation.company_id}")
-    return "Эскалация в консоли OSLA", "\n".join(lines)
+    return "Эскалация в SupDesk", "\n".join(lines)
 
 
 @shared_task(**RETRY)  # type: ignore[untyped-decorator]  # у celery нет типов

@@ -28,8 +28,8 @@ export function FeedbackPage() {
       <h1>Замечания</h1>
       <p className={styles.sub}>
         {data?.manage === true
-          ? 'Все замечания сотрудников о консоли. Новые — первыми.'
-          : 'Ваши замечания о консоли. Новое — кнопкой «Идея / Проблема» внизу справа.'}
+          ? 'Все замечания сотрудников о SupDesk. Новые — первыми.'
+          : 'Ваши замечания о SupDesk. Новое — кнопкой «Идея / Проблема» внизу справа.'}
       </p>
       <div className={styles.filters} role="group" aria-label="Статус">
         <button

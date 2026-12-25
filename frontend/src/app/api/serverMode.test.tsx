@@ -587,7 +587,7 @@ describe('консоль на настоящем API', () => {
   ])('меню роли %s — только её разделы', async (role, sections) => {
     serve({ 'GET /api/v1/me/': { body: { ...ME, role } } });
     renderAt('/admin');
-    const nav = screen.getByRole('navigation', { name: 'Разделы консоли' });
+    const nav = screen.getByRole('navigation', { name: 'Разделы SupDesk' });
     await screen.findByRole('button', { name: 'Выйти' });
     expect(
       within(nav)
@@ -602,7 +602,7 @@ describe('консоль на настоящем API', () => {
       vi.fn(() => new Promise(() => undefined)),
     );
     renderAt('/portfolio');
-    const nav = screen.getByRole('navigation', { name: 'Разделы консоли' });
+    const nav = screen.getByRole('navigation', { name: 'Разделы SupDesk' });
     expect(within(nav).queryAllByRole('link')).toEqual([]);
     expect(screen.getByRole('status')).toHaveTextContent('Загрузка…');
   });
@@ -636,7 +636,7 @@ describe('консоль на настоящем API', () => {
       'GET /api/v1/me/': {
         status: 403,
         body: {
-          detail: 'Доступ к консоли — только из сети OSLA или через VPN',
+          detail: 'Доступ к SupDesk — только из сети OSLA или через VPN',
           code: 'outside_network',
         },
       },
@@ -685,7 +685,7 @@ describe('консоль на настоящем API', () => {
     serve({ 'GET /api/v1/me/': { body: { ...ME, role: 'contractor' } } });
     const { router } = renderAt('/');
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Для вашей роли в консоли нет доступных разделов.',
+      'Для вашей роли в SupDesk нет доступных разделов.',
     );
     expect(router.state.location.pathname).toBe('/');
   });
@@ -785,7 +785,7 @@ describe('консоль на настоящем API', () => {
       'GET /api/v1/applications/counter/': { body: { waiting: 3 } },
     });
     renderAt('/admin');
-    const nav = screen.getByRole('navigation', { name: 'Разделы консоли' });
+    const nav = screen.getByRole('navigation', { name: 'Разделы SupDesk' });
     expect(
       await within(nav).findByRole('link', { name: 'Заявки, ждут первого контакта: 3' }),
     ).toHaveAttribute('href', '/applications');
@@ -992,7 +992,7 @@ describe('консоль на настоящем API', () => {
       'GET /api/v1/me/': { body: { ...ME, role: 'admin' } },
       'GET /api/v1/staff/': {
         status: 403,
-        body: { detail: 'Сотрудниками управляет администратор консоли' },
+        body: { detail: 'Сотрудниками управляет администратор SupDesk' },
       },
       'GET /api/v1/work-hours/': { body: HOURS },
       'GET /api/v1/ticket-routing/': { body: ROUTING },
@@ -1001,7 +1001,7 @@ describe('консоль на настоящем API', () => {
     });
     renderAt('/admin');
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Сотрудниками управляет администратор консоли',
+      'Сотрудниками управляет администратор SupDesk',
     );
   });
 
@@ -1539,7 +1539,7 @@ describe('консоль на настоящем API', () => {
     const down = await store.dispatch(consoleApi.endpoints.getTicket.initiate('t'));
     serve({ 'GET /api/v1/tickets/t2/': { status: 403, body: {} } });
     const denied = await store.dispatch(consoleApi.endpoints.getTicket.initiate('t2'));
-    expect(down.error).toEqual({ status: 503, message: 'Сервер консоли недоступен' });
+    expect(down.error).toEqual({ status: 503, message: 'Сервер SupDesk недоступен' });
     expect(denied.error).toEqual({ status: 403, message: 'Недостаточно прав' });
     // Тело — как у сервера: support/api/authentication.py, PermissionDenied(f"CSRF: {reason}").
     serve({

@@ -181,7 +181,7 @@ def test_company_not_yet_copied(me: ClientUser) -> None:
 
     response = jwt_client(me.id, missing).post(LIST, NEW, format="json")
 
-    assert response.status_code == 400 and "ещё не загружена" in response.json()["detail"]
+    assert response.status_code == 400 and "ещё не подключена" in response.json()["detail"]
 
 
 # --- создание ------------------------------------------------------------------------------

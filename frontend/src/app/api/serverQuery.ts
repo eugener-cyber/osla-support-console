@@ -53,7 +53,7 @@ function firstFieldError(data: unknown): string | null {
 
 function message(error: FetchBaseQueryError): string {
   if (typeof error.status !== 'number') {
-    return 'Сервер консоли недоступен';
+    return 'Сервер SupDesk недоступен';
   }
   const data = error.data as { detail?: unknown } | null | undefined;
   const detail = data && typeof data.detail === 'string' ? data.detail : null;

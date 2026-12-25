@@ -389,7 +389,7 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {"SIGNING_KEY": SECRET_KEY}
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "OSLA Support Console API",
+    "TITLE": "SupDesk API",
     # Одинаковые имена полей с разными наборами значений — свои имена перечислений (#105).
     "ENUM_NAME_OVERRIDES": {
         "TicketBulkActionEnum": "support.api.tickets.BULK_ACTIONS",

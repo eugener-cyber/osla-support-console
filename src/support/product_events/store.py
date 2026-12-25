@@ -56,7 +56,7 @@ def store_event(event_type: str, data: dict[str, Any], *, now: datetime) -> bool
     неверный формат, время в будущем. Сообщение называет поле, но не его значение.
     """
     if event_type not in PRODUCT_TYPES:
-        raise EventValidationError("type", "тип не хранится консолью")
+        raise EventValidationError("type", "тип не хранится в SupDesk")
     event = parse_event(event_type, data)
     if event.occurred_at > now + MAX_CLOCK_SKEW:
         raise EventValidationError("occurred_at", "время события в будущем")
