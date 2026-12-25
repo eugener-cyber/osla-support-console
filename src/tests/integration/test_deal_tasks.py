@@ -10,7 +10,9 @@ from uuid import uuid4
 
 import pytest
 from django.conf import settings
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from pytest_mock import MockerFixture
 from rest_framework.test import APIClient
@@ -133,6 +135,15 @@ def test_reminders_day_before_and_on_the_day_once() -> None:
     assert sorted(due_reminders(TODAY + timedelta(days=1), NOW)) == sorted(
         [(tomorrow.pk, "due"), (later.pk, "before")]
     )
+
+
+def test_reminders_lock_only_tasks_in_one_order() -> None:
+    """Два запуска берут задачи по возрастанию id, а сделки не блокируют (#328)."""
+    with CaptureQueriesContext(connection) as queries:
+        due_reminders(TODAY, NOW)
+    [sql] = [q["sql"] for q in queries.captured_queries if "FOR UPDATE" in q["sql"]]
+    table = f'"{DealTask._meta.db_table}"'
+    assert sql.endswith(f'ORDER BY {table}."id" ASC FOR UPDATE OF {table}')
 
 
 def test_daily_task_queues_letters_only_with_module_on(mocker: MockerFixture) -> None:
