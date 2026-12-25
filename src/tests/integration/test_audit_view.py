@@ -60,6 +60,8 @@ def test_view_is_newest_first_with_labels_and_is_logged(
     assert (second["actorName"], second["company_id"]) == ("Анна", str(company))
     assert "companyName" not in second  # аудитор не видит данных компаний (ADR-0002)
     assert {"value": "audit_viewed", "label": "Просмотр журнала доступа"} in body["actions"]
+    # Продукт называется SupDesk (#307); эти же подписи журнал выводит в actionLabel.
+    assert not [option for option in body["actions"] if "консол" in option["label"].lower()]
     entry = last()
     assert (entry.action, entry.actor_id) == (AuditAction.AUDIT_VIEWED, auditor.pk)
     assert entry.details["view"] == "entries" and entry.details["rows"] == len(body["results"])
