@@ -1,9 +1,16 @@
 // Макросы в имитации сервера: те же правила, что в support/macros.py (#331).
-import type { Macro, MacroAuthor, MacroEdit, MacroFields } from '../../../entities/macro/model';
+import type {
+  Macro,
+  MacroAuthor,
+  MacroEdit,
+  MacroFields,
+  MacroOp,
+  MacroVersion,
+} from '../../../entities/macro/model';
 import { ConflictError, ForbiddenError, ValidationError } from './errors';
 import { CURRENT_OPERATOR_ID, operatorLevel } from './session';
 
-type Stored = Omit<Macro, 'canEdit'>;
+type Stored = Omit<Macro, 'canEdit'> & { history: (MacroVersion & { shared: boolean })[] };
 
 const ANNA: MacroAuthor = { id: CURRENT_OPERATOR_ID, fullName: 'Анна Смирнова' };
 const BORIS: MacroAuthor = { id: 'op2', fullName: 'Борис Орлов' };
@@ -16,16 +23,26 @@ function stored(id: string, author: MacroAuthor, fields: MacroFields): Stored {
     archived: false,
     version: 0,
     updatedAt: '',
+    history: [],
   };
-  return next(macro, {}, '2026-12-20T09:00:00Z');
+  return next(macro, 'created', author, {}, '2026-12-20T09:00:00Z');
 }
 
 function next(
   macro: Stored,
+  op: MacroOp,
+  changedBy: MacroAuthor,
   change: Partial<MacroFields & { archived: boolean }>,
-  updatedAt = new Date().toISOString(),
+  changedAt = new Date().toISOString(),
+  restoredFrom: number | null = null,
 ): Stored {
-  return { ...macro, ...change, version: macro.version + 1, updatedAt };
+  const after = { ...macro, ...change, version: macro.version + 1, updatedAt: changedAt };
+  const { title, category, text, shared, archived, version } = after;
+  const snapshot = { title, category, text, shared, archived, version };
+  return {
+    ...after,
+    history: [{ ...snapshot, op, restoredFrom, changedAt, changedBy }, ...macro.history],
+  };
 }
 
 function seed(): Stored[] {
@@ -68,6 +85,12 @@ export function resetMacros(): void {
 function onlyMacroStaff(): void {
   if (!['L2', 'L3', 'commercial', 'lead'].includes(operatorLevel())) {
     throw new ForbiddenError('Макросами пользуются сотрудники, которые отвечают на обращения');
+  }
+}
+
+function onlyLead(): void {
+  if (operatorLevel() !== 'lead') {
+    throw new ForbiddenError('История макросов доступна руководителю');
   }
 }
 
@@ -146,7 +169,8 @@ export function editMacro({ id, version, ...fields }: MacroEdit): Macro | null {
     throw new ValidationError('Общий макрос нельзя сделать личным: он пропадёт у коллег');
   }
   const same = (Object.keys(fields) as (keyof MacroFields)[]).every((k) => fields[k] === macro[k]);
-  return same ? view(macro) : save(next(macro, fields));
+  const op = fields.shared && !macro.shared ? 'shared' : 'edited';
+  return same ? view(macro) : save(next(macro, op, ANNA, fields));
 }
 
 export function archiveMacro(arg: {
@@ -159,7 +183,30 @@ export function archiveMacro(arg: {
   if (macro === undefined) {
     return null;
   }
+  const op = arg.archived ? 'archived' : 'unarchived';
   return macro.archived === arg.archived
     ? view(macro)
-    : save(next(macro, { archived: arg.archived }));
+    : save(next(macro, op, ANNA, { archived: arg.archived }));
+}
+
+export function getMacroHistory(id: string): MacroVersion[] | null {
+  onlyLead();
+  const macro = visible(id);
+  return macro === undefined ? null : macro.history.filter((row) => row.shared);
+}
+
+export function restoreMacro(arg: { id: string; to: number; version: number }): Macro | null {
+  onlyLead();
+  const macro = toChange(arg.id, arg.version);
+  const old = macro?.history.find((row) => row.version === arg.to && row.shared);
+  if (macro === undefined || old === undefined) {
+    return null;
+  }
+  notArchived(macro);
+  const { title, category, text } = old;
+  // Как на сервере: то же содержимое новой версии не создаёт.
+  const same = title === macro.title && category === macro.category && text === macro.text;
+  return same
+    ? view(macro)
+    : save(next(macro, 'restored', ANNA, { title, category, text }, undefined, arg.to));
 }
