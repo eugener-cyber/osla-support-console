@@ -93,7 +93,7 @@ env:
 | `YANDEX_CLIENT_ID`, `YANDEX_360_ORG_ID` | ConfigMap | владелец (организация OSLA в Яндекс 360) |
 | `YANDEX_CLIENT_SECRET`, `YANDEX_360_TOKEN` | Secret | владелец передаёт ASU или кладёт сам, если есть права на Secret |
 | `YANDEX_REDIRECT_URI`, `CONSOLE_PUBLIC_URL` | ConfigMap | чарт из `consoleHost`, если не заданы |
-| `STAFF_LOGIN_OUTSIDE_HOURS`, `APPLICATION_*`, `WEBHOOK_ERROR_RETENTION_DAYS`, `FEEDBACK_ENABLED`, `STAFF_NETWORKS`, `AUDIT_ANCHOR_EMAILS` | ConfigMap | чарт: значения по умолчанию, владелец меняет в `CONSOLE_VALUES` |
+| `STAFF_LOGIN_OUTSIDE_HOURS`, `APPLICATION_*`, `WEBHOOK_ERROR_RETENTION_DAYS`, `FEEDBACK_ENABLED`, `STAFF_NETWORKS`, `CORS_ALLOWED_ORIGINS`, `AUDIT_ANCHOR_EMAILS` | ConfigMap | чарт: значения по умолчанию, владелец меняет в `CONSOLE_VALUES` |
 | `SITE_INTAKE_TOKENS` | Secret | владелец; пустое значение выключает приём заявок |
 | `NUM_PROXIES` | ConfigMap | чарт: `2` — ingress-nginx и nginx интерфейса ([deploy.md](deploy.md)) |
 | `GUNICORN_WORKERS`, `GUNICORN_TIMEOUT` | ConfigMap | чарт: `api.gunicorn` |

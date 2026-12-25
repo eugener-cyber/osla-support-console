@@ -1,4 +1,4 @@
-"""Доступ к клиентскому API пользователей, которых нет в копии Core (#305).
+"""Доступ к клиентскому API из браузера и для пользователей, которых нет в копии Core (#305).
 
 Без ``pytestmark``: тестам с потоками нужна база через ``allow_test_flush``.
 """
@@ -32,6 +32,8 @@ from tests.integration.test_client_tickets_api import (
     company,
     jwt_client,
 )
+
+APP = "https://app.osla.example"
 
 
 @pytest.fixture
@@ -231,3 +233,61 @@ def test_busy_lock_is_503_without_marking_core_down(
         advisory_lock("user", user_id)
         assert pool.submit(_get, str(user_id), str(uuid4())).result(10) == 503
     assert core.requests == [] and not cache.get(on_demand.DOWN_KEY)
+
+
+# --- CORS -----------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def app_origin(settings: Any) -> None:
+    settings.CORS_ALLOWED_ORIGINS = (APP,)
+
+
+def preflight(path: str, origin: str) -> Any:
+    return APIClient().options(
+        path,
+        HTTP_ORIGIN=origin,
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+        HTTP_ACCESS_CONTROL_REQUEST_HEADERS="authorization,content-type",
+    )
+
+
+@pytest.mark.django_db
+def test_preflight_from_the_app(app_origin: None) -> None:
+    response = preflight(LIST, APP)
+
+    assert response.status_code == 204
+    assert response["Access-Control-Allow-Origin"] == APP
+    assert response["Access-Control-Allow-Methods"] == "GET, POST, OPTIONS"
+    assert response["Access-Control-Allow-Headers"] == "Authorization, Content-Type"
+    assert "Origin" in response["Vary"]
+    assert not response.has_header("Access-Control-Allow-Credentials")
+
+
+@pytest.mark.django_db
+def test_app_can_read_answers_and_refusals(app_origin: None, core: FakeCore) -> None:
+    home = company()
+    member = jwt_client(client_user(home).id, home.id)
+    stranger = jwt_client(uuid4(), home.id)
+
+    for client, code in ((member, 200), (stranger, 403), (APIClient(), 401)):
+        response = client.get(LIST, HTTP_ORIGIN=APP)
+        assert response.status_code == code
+        assert response["Access-Control-Allow-Origin"] == APP
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("path", "origin"),
+    [(LIST, "https://evil.example"), (LIST, "null"), (LIST, ""), ("/api/v1/tickets/", APP)],
+)
+def test_no_cors_for_other_origins_and_paths(app_origin: None, path: str, origin: str) -> None:
+    for response in (preflight(path, origin), APIClient().get(path, HTTP_ORIGIN=origin)):
+        assert not response.has_header("Access-Control-Allow-Origin")
+    if path == LIST:
+        assert "Origin" in response["Vary"]
+
+
+@pytest.mark.django_db
+def test_cors_is_off_by_default() -> None:
+    assert not preflight(LIST, APP).has_header("Access-Control-Allow-Origin")
