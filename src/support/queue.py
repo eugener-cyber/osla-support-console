@@ -38,7 +38,8 @@ def overdue(now: datetime) -> Q:
 def own_topics(staff: object, now: datetime) -> Q:
     """Чьи сроки показывать сотруднику в счётчиках (#285, П6). Аккаунт-менеджеру — вопросы очереди
     ``owner`` и всё, где исполнитель он сам или тот, кого он замещает: технические и коммерческие
-    обращения его компаний ведут другие. Остальным ролям — без сужения."""
+    обращения его компаний — забота их очередей, в том числе пока исполнителя нет: такие видит
+    руководитель. Остальным ролям — без сужения."""
     if not isinstance(staff, StaffMember) or staff.role != StaffRole.OPERATOR:
         return Q()
     return Q(queue=TicketQueue.OWNER) | Q(assignee_id__in={staff.pk, *substituted_ids(staff, now)})

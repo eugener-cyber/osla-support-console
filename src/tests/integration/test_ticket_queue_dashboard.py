@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from itertools import count
 from typing import Any
 from unittest.mock import patch as patch_object
 from uuid import uuid4
@@ -13,6 +14,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from support import tickets as ops
+from support.dashboard import build
 from support.models import (
     AuditAction,
     AuditEntry,
@@ -21,6 +23,7 @@ from support.models import (
     Substitution,
     Ticket,
 )
+from support.queue import overdue
 from support.services.tickets import CLOSE_REASONS, DUPLICATE_REASON, TicketStatus, TicketType
 from support.services.visibility import StaffRole
 from tests.integration.test_applications_service import company_of, staff
@@ -179,6 +182,17 @@ def test_manager_sees_deadlines_of_own_and_substituted_technical_tickets(
     assert overdue_on_dashboard(substitute) == set()
 
 
+def test_deadline_is_overdue_at_its_very_moment(lead: StaffMember, owned: ClientCompany) -> None:
+    """Граница одна у списка и дашборда: срок наступил — просрочено."""
+    ticket = new(owned, CONSULTATION)
+    due = timezone.now()
+    Ticket.objects.filter(pk=ticket.pk).update(first_response_due_at=due)
+
+    for moment, expected in ((due, 1), (due - timedelta(microseconds=1), 0)):
+        assert Ticket.objects.filter(overdue(moment)).count() == expected
+        assert build(lead, moment)["summary"]["overdueTickets"] == expected
+
+
 def test_manager_norm_row_counts_only_own_tickets(
     operator: StaffMember, owned: ClientCompany, engineer: StaffMember
 ) -> None:
@@ -240,6 +254,15 @@ def clock(moment: datetime) -> Any:
     return patch_object("django.utils.timezone.now", return_value=moment)
 
 
+def running_clock(start: datetime) -> Any:
+    """Идущие часы: порядок событий одного действия в истории — по времени записи."""
+    ticks = count()
+    return patch_object(
+        "django.utils.timezone.now",
+        side_effect=lambda: start + timedelta(microseconds=next(ticks)),
+    )
+
+
 def test_period_and_history_start(
     lead: StaffMember, operator: StaffMember, owned: ClientCompany, engineer: StaffMember
 ) -> None:
@@ -262,6 +285,24 @@ def test_period_and_history_start(
     body = dashboard(lead)["transfers"]
 
     assert (body["total"], datetime.fromisoformat(body["since"])) == (1, start)
+
+
+def test_manual_assignment_of_an_unassigned_ticket_starts_history_at_that_moment(
+    lead: StaffMember, owned: ClientCompany, engineer: StaffMember
+) -> None:
+    now = timezone.now()
+    with clock(now - 20 * DAY):
+        old = Ticket.objects.create(
+            company=owned, author=member(owned), subject="Давнее", type="technical",
+            queue="technical",
+        )  # fmt: skip
+    start = now - 10 * DAY
+    with clock(start):
+        assert give(lead, old, engineer).status_code == 200
+
+    body = dashboard(lead)["transfers"]
+
+    assert (body["total"], datetime.fromisoformat(body["since"])) == (0, start)
 
 
 def test_long_history_needs_no_start_date(
@@ -307,6 +348,23 @@ def test_specialist_rows(
             "received": 1, "normMet": 1, "normTotal": 1, "resolved": 1, "movedAway": 0,
         },
     ]  # fmt: skip
+
+
+def test_specialist_row_ignores_what_happened_before_the_period(
+    lead: StaffMember, operator: StaffMember, owned: ClientCompany, engineer: StaffMember
+) -> None:
+    now = timezone.now()
+    with running_clock(now - 40 * DAY):
+        solved, moved = new(owned, TECHNICAL), new(owned, TECHNICAL)
+        finish(solved)
+        move(lead, moved, CONSULTATION)
+    # Срок ответа — в периоде: обращение остаётся в выборке строки.
+    Ticket.objects.filter(pk=solved.pk).update(first_response_due_at=now - DAY)
+    assert Ticket.objects.get(pk=solved.pk).resolved_at < now - 30 * DAY  # type: ignore[operator]
+
+    row = row_of(lead, engineer)
+
+    assert [row[k] for k in ("received", "normTotal", "resolved", "movedAway")] == [0, 1, 0, 0]
 
 
 def test_moved_away_counts_tickets_per_person(

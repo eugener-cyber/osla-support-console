@@ -441,7 +441,9 @@ class QueueCountsSerializer(serializers.Serializer[Any]):
 class QueuePageSerializer(serializers.Serializer[Any]):
     count = serializers.IntegerField(help_text="Всего по фильтру")
     counts = QueueCountsSerializer(
-        help_text="Быстрые отборы по незакрытым обращениям; учитывают company и assignee"
+        help_text="Быстрые отборы по незакрытым обращениям; учитывают company, assignee, section, "
+        "created и queue. Без queue в overdue и night аккаунт-менеджера входят только очередь owner "
+        "и обращения, где исполнитель он сам или тот, кого он замещает"
     )
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
@@ -477,7 +479,8 @@ class TicketQueueView(APIView):
                 str,
                 enum=[q.value for q in TicketQueue],
                 description="Очередь обращения. Без неё overdue и night у аккаунт-менеджера не "
-                "включают технические и коммерческие обращения, которые ведут другие",
+                "включают технические и коммерческие обращения, кроме тех, где исполнитель он сам "
+                "или тот, кого он замещает",
             ),
             OpenApiParameter(
                 "created",
