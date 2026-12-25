@@ -605,7 +605,7 @@ function systemMessage(ticket: Ticket, text: string, at: string) {
       id: `system-${String(ticket.messages.length + 1)}`,
       at,
       from: 'system',
-      author: 'Консоль',
+      author: 'SupDesk',
       text,
     },
   ];

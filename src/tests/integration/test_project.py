@@ -127,7 +127,7 @@ def test_schema_for_staff(client: APIClient) -> None:
 
     assert response.status_code == 200
     schema = response.json()
-    assert schema["info"]["title"] == "OSLA Support Console API"
+    assert schema["info"]["title"] == "SupDesk API"
     # drf-spectacular дописывает версию API из NamespaceVersioning.
     assert schema["info"]["version"] == f"{settings.VERSION} (v1)"
     assert not any(path.startswith(("/health", "/ready", "/api/docs")) for path in schema["paths"])
@@ -139,7 +139,7 @@ def test_docs_for_staff(client: APIClient) -> None:
     response = client.get("/api/docs/")
 
     assert response.status_code == 200
-    assert b"OSLA Support Console API" in response.content
+    assert b"SupDesk API" in response.content
     assert b"/api/v1/schema/" in response.content
 
 

@@ -31,7 +31,7 @@ describe('рабочие часы службы', () => {
     renderAdmin('lead');
     const region = await section();
     expect(await within(region).findByText(/Сейчас: 10:00–19:00/)).toBeInTheDocument();
-    expect(region).toHaveTextContent('в консоли их ещё не меняли');
+    expect(region).toHaveTextContent('в SupDesk их ещё не меняли');
     expect(region).toHaveTextContent('Сроки уже поступивших не меняются');
     expect(within(region).getByRole('button', { name: 'Сохранить' })).toBeDisabled();
   });

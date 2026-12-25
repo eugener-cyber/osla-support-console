@@ -31,9 +31,9 @@ const DENIED = [
     text: 'Включите двухфакторную защиту',
   },
   { account: 'Уволенный Фёдор', reason: 'blocked_in_360', text: 'аккаунт Яндекса заблокирован' },
-  { account: 'Заблокированный Борис', reason: 'blocked', text: 'Доступ к консоли заблокирован' },
+  { account: 'Заблокированный Борис', reason: 'blocked', text: 'Доступ к SupDesk заблокирован' },
   { account: 'Личный Аккаунт', reason: 'not_in_org', text: 'не из организации OSLA' },
-  { account: 'Посторонний Павел', reason: 'not_staff', text: 'не заведён в консоли' },
+  { account: 'Посторонний Павел', reason: 'not_staff', text: 'не заведён в SupDesk' },
 ];
 
 for (const { account, reason, text } of DENIED) {

@@ -199,11 +199,11 @@ def test_letter_has_due_and_link_only(fake: Fake, delay: MagicMock) -> None:
         tasks.send_escalation_notice(str(made.pk))
     [request] = fake.requests
     body = json.loads(request.content)
-    assert (body["email"], body["title"]) == (engineer.yandex_login, "Эскалация в консоли OSLA")
+    assert (body["email"], body["title"]) == (engineer.yandex_login, "Эскалация в SupDesk")
     assert f"https://console.test/companies/{company.id}" in body["message"]
     local = timezone.localtime(made.due_at, timezone.get_fixed_timezone(180))
     assert body["message"] == (
-        f"Вам эскалирована компания в консоли OSLA, срок — до {local:%d.%m.%Y %H:%M} МСК.\n"
+        f"Вам эскалирована компания в SupDesk, срок — до {local:%d.%m.%Y %H:%M} МСК.\n"
         f"Открыть: https://console.test/companies/{company.id}"
     )
     assert "Открыть" not in tasks.escalation_notice(made, "")[1]

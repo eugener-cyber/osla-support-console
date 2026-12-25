@@ -108,7 +108,7 @@ up() {
     start console "$ROOT/frontend" "$ROOT/frontend/node_modules/.bin/vite" preview
   fi
   wait_port 8080
-  echo "Стенд работает: консоль http://localhost:8080 (вход — «Войти через Яндекс»)"
+  echo "Стенд работает: SupDesk http://localhost:8080 (вход — «Войти через Яндекс»)"
 }
 
 down() {

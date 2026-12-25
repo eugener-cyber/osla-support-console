@@ -20,7 +20,7 @@ from support.services.visibility import StaffRole
 
 
 class Command(BaseCommand):
-    help = "Заводит администратора консоли, если действующих администраторов нет."
+    help = "Заводит администратора SupDesk, если действующих администраторов нет."
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--login", required=True, help="Адрес в домене организации")
@@ -31,7 +31,7 @@ class Command(BaseCommand):
             staff_admin.lock_staff()
             if StaffMember.objects.filter(role=StaffRole.ADMIN, is_blocked=False).exists():
                 raise CommandError(
-                    "Действующий администратор уже есть: сотрудников заводят в консоли"
+                    "Действующий администратор уже есть: сотрудников заводят в SupDesk"
                 )
             try:
                 staff = staff_admin.new_staff(name, login, StaffRole.ADMIN)

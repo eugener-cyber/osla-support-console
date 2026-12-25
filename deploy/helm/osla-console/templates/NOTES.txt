@@ -1,2 +1,2 @@
-Консоль: https://{{ .Values.consoleHost }}
+SupDesk: https://{{ .Values.consoleHost }}
 Проверка: kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}

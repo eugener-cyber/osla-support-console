@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("support", "0048_commercial_role"),
+        ("support", "0049_supdesk_labels"),
     ]
 
     operations = [

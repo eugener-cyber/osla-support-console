@@ -130,7 +130,7 @@ const ARTICLES: KbArticle[] = [
     keywords: [],
     questions: [],
     reviewFlags: [],
-    body: '# Горячие клавиши\n\nСочетания клавиш консоли.',
+    body: '# Горячие клавиши\n\nСочетания клавиш SupDesk.',
     related: [],
     replacedFrom: null,
   },

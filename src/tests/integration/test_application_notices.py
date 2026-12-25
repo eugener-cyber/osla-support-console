@@ -96,7 +96,7 @@ def test_notice_has_no_client_data_and_links_the_card() -> None:
     title, text = tasks.application_notice(app, "https://console.test")
     bare = tasks.application_notice(app, "")[1]
 
-    assert title == f"Заявка №{app.number} в консоли OSLA"
+    assert title == f"Заявка №{app.number} в SupDesk"
     assert text == (
         f"Вам назначена заявка №{app.number} (канал: сайт).\n"
         "Первый контакт — до 15.12.2026 12:00 МСК.\n"
@@ -149,7 +149,7 @@ def test_task_emails_the_staff_address(fake: Fake) -> None:
     assert request.url.path == EMAIL_PATH
     assert (body["email"], body["title"]) == (
         manager.yandex_login,
-        f"Заявка №{app.number} в консоли OSLA",
+        f"Заявка №{app.number} в SupDesk",
     )
 
 

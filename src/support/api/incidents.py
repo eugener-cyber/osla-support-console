@@ -153,7 +153,7 @@ class ClientIncidentSerializer(serializers.Serializer[Incident]):
     number = serializers.IntegerField()
     severity = serializers.IntegerField()
     section = SectionRefSerializer(
-        allow_null=True, help_text="Код из справочника консоли; пусто — общий сбой"
+        allow_null=True, help_text="Код из справочника SupDesk; пусто — общий сбой"
     )
     notice = serializers.CharField()
     startedAt = serializers.DateTimeField(source="created_at")

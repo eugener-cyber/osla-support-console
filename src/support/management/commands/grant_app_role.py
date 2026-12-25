@@ -30,7 +30,7 @@ def _journaled_tables() -> list[str]:
 
 
 class Command(BaseCommand):
-    help = "Выдаёт роли приложения права на таблицы консоли и закрывает изменение журнала."
+    help = "Выдаёт роли приложения права на таблицы SupDesk и закрывает изменение журнала."
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("role", help="Роль БД, под которой работают API и worker")

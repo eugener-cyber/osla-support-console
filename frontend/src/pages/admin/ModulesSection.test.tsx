@@ -16,7 +16,7 @@ function renderAt(level: OperatorLevel, path: string) {
 }
 
 function menu() {
-  return screen.getByRole('navigation', { name: 'Разделы консоли' });
+  return screen.getByRole('navigation', { name: 'Разделы SupDesk' });
 }
 
 beforeEach(() => {
@@ -34,7 +34,7 @@ describe('модули консоли (#193)', () => {
     expect(
       await within(region).findByRole('checkbox', { name: 'Продажи (CRM)' }),
     ).not.toBeChecked();
-    expect(region).toHaveTextContent('Выключен с установки консоли');
+    expect(region).toHaveTextContent('Выключен с установки SupDesk');
   });
 
   it('включение показывает, кто включил, а выключение снова прячет', async () => {

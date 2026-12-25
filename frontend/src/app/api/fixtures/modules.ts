@@ -17,7 +17,7 @@ export function resetModules(): void {
 /** Как IsAdmin на сервере. */
 function onlyAdmin(): void {
   if (operatorLevel() !== 'admin') {
-    throw new ForbiddenError('Модули включает администратор консоли');
+    throw new ForbiddenError('Модули включает администратор SupDesk');
   }
 }
 

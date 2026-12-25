@@ -48,7 +48,7 @@ export function HomeRedirect() {
   }
   const first = homeFor(me.me.role, me.me.modules);
   if (first === undefined) {
-    return <p role="alert">Для вашей роли в консоли нет доступных разделов.</p>;
+    return <p role="alert">Для вашей роли в SupDesk нет доступных разделов.</p>;
   }
   return <Navigate to={first.to} replace />;
 }
