@@ -33,8 +33,12 @@ class CurrentRules:
     last: TicketRoutingChange | None
 
 
+def _last_change() -> TicketRoutingChange | None:
+    return TicketRoutingChange.objects.select_related("changed_by").order_by("-version").first()
+
+
 def current_rules() -> CurrentRules:
-    last = TicketRoutingChange.objects.select_related("changed_by").order_by("-version").first()
+    last = _last_change()
     # Строки из JSON — в перечисления; неполная версия — RoutingError, без подмены (N1).
     return CurrentRules(check_routes(last.routes) if last else DEFAULT_ROUTES, last)
 
@@ -57,12 +61,14 @@ def change_routes(
         ).first()
         if fresh is None:
             raise NotAllowedError("Правила очередей меняют руководитель и администратор")
-        current = current_rules()
-        if dict(current.routes) == checked:
+        stored = {kind.value: queue.value for kind, queue in checked.items()}
+        # Прежняя версия сравнивается как есть, без проверки: иначе испорченную не заменить.
+        last = _last_change()
+        if (last.routes if last else DEFAULT_ROUTES) == stored:
             return None
         change = TicketRoutingChange(
-            version=current.last.version + 1 if current.last else 1,
-            routes={kind.value: queue.value for kind, queue in checked.items()},
+            version=last.version + 1 if last else 1,
+            routes=stored,
             changed_at=now or timezone.now(),
             changed_by=fresh,
         )
