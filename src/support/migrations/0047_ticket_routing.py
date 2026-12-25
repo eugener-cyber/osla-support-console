@@ -16,7 +16,7 @@ UNGUARD = "DROP TRIGGER support_ticketroutingchange_no_change ON support_ticketr
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("support", "0044_ticket_queue"),
+        ("support", "0046_ticket_queue"),
     ]
 
     operations = [

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
+import * as backend from '../../app/api/fixtures/backend';
 import { bulkTickets } from '../../app/api/fixtures/backend';
 import { type OperatorLevel, setOperatorLevel } from '../../app/api/fixtures/session';
 import { TICKETS } from '../../app/api/fixtures/tickets';
@@ -32,6 +33,7 @@ function mergeFixture() {
 
 afterEach(() => {
   setOperatorLevel('L2');
+  vi.restoreAllMocks();
 });
 
 describe('объединение в карточке обращения (#277)', () => {
@@ -100,6 +102,49 @@ describe('объединение в карточке обращения (#277)',
     await user.click(within(block).getByRole('button', { name: 'Отмена' }));
     expect(within(block).getByRole('button', { name: 'Отсоединить' })).toBeInTheDocument();
     expect(TICKETS.find((row) => row.number === 1045)?.mergedInto?.number).toBe(1039);
+    // Фокус вернулся на «Отсоединить» (#302).
+    expect(within(block).getByRole('button', { name: 'Отсоединить' })).toHaveFocus();
+  });
+
+  it('при ошибке окно остаётся, фокус на кнопке, повтор той же кнопкой (#302)', async () => {
+    mergeFixture();
+    const unmerge = vi.spyOn(backend, 'unmergeTicket').mockImplementationOnce(() => {
+      throw new backend.ConflictError('Обращение изменилось, обновите страницу');
+    });
+    const user = userEvent.setup();
+    renderAt(`/tickets/${id(1045)}`, 'lead');
+    const block = await screen.findByRole('region', { name: 'Объединение' });
+    await user.click(within(block).getByRole('button', { name: 'Отсоединить' }));
+    const confirm = within(block).getByRole('alertdialog', { name: 'Подтверждение' });
+    const yes = within(confirm).getByRole('button', { name: 'Да, отсоединить' });
+    await user.click(yes);
+    expect(await within(confirm).findByRole('alert')).toHaveTextContent(
+      'Обращение изменилось, обновите страницу',
+    );
+    expect(yes).toHaveFocus();
+    expect(yes).toHaveAttribute('aria-disabled', 'false');
+    // Повтор: старое сообщение убрано до ответа, второй запрос проходит, окно закрывается.
+    await user.click(yes);
+    expect(await screen.findByText(/Объединение: Отсоединено от № 1039/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(unmerge).toHaveBeenCalledTimes(2);
+  });
+
+  it('«Отмена» после ошибки убирает окно и сообщение (#302)', async () => {
+    mergeFixture();
+    vi.spyOn(backend, 'unmergeTicket').mockImplementationOnce(() => {
+      throw new backend.ConflictError('Обращение изменилось, обновите страницу');
+    });
+    const user = userEvent.setup();
+    renderAt(`/tickets/${id(1045)}`, 'lead');
+    const block = await screen.findByRole('region', { name: 'Объединение' });
+    await user.click(within(block).getByRole('button', { name: 'Отсоединить' }));
+    await user.click(within(block).getByRole('button', { name: 'Да, отсоединить' }));
+    await within(block).findByRole('alert');
+    await user.click(within(block).getByRole('button', { name: 'Отмена' }));
+    expect(within(block).queryByRole('alertdialog')).toBeNull();
+    expect(within(block).queryByRole('alert')).toBeNull();
+    expect(within(block).getByRole('button', { name: 'Отсоединить' })).toHaveFocus();
   });
 });
 

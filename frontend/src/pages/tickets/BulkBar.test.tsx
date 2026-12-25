@@ -329,6 +329,18 @@ describe('объединение дублей (#277)', () => {
     return bar;
   }
 
+  it('подтверждение для трёх выбранных считает два дубля (#302)', async () => {
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByRole('table');
+    await user.click(box(1042));
+    const bar = await chooseMerge(user);
+    await user.click(within(bar).getByRole('button', { name: 'Применить к 3 обращения' }));
+    expect(within(bar).getByRole('alertdialog', { name: 'Подтверждение' })).toHaveTextContent(
+      'Основное остаётся, ещё 2 обращения будут закрыты как дубли, клиенту придёт письмо.',
+    );
+  });
+
   it('основное по умолчанию — самое раннее; подтверждение называет его и письмо клиенту', async () => {
     const user = userEvent.setup();
     renderQueue();
@@ -338,7 +350,7 @@ describe('объединение дублей (#277)', () => {
     expect(within(bar).getByLabelText('Основное обращение')).toHaveDisplayValue('№ 1039');
     await user.click(within(bar).getByRole('button', { name: 'Применить к 2 обращения' }));
     expect(within(bar).getByRole('alertdialog', { name: 'Подтверждение' })).toHaveTextContent(
-      'Объединить 2 обращения в № 1039? Остальные будут закрыты как дубли, клиенту придёт письмо.',
+      'Объединить 2 обращения в № 1039? Основное остаётся, ещё 1 обращение будет закрыто как дубль, клиенту придёт письмо.',
     );
     await user.click(screen.getByRole('button', { name: 'Да, применить' }));
     // Итог — в постоянном контейнере #280, фокус на нём.

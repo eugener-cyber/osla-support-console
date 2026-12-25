@@ -15,7 +15,7 @@ def fill_queue(apps: Any, schema_editor: Any) -> None:
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("support", "0043_ticket_merge"),
+        ("support", "0045_kb_module_order"),
     ]
 
     operations = [
