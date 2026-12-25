@@ -69,6 +69,10 @@ class JournaledModel(BaseModel):
     def audit_company_id(self) -> Any:
         return getattr(self, "company_id", None)
 
+    def audit_details(self, created: bool, changed: list[str]) -> dict[str, Any]:
+        # Только имена полей: значения могут быть персональными данными.
+        return {"op": "created" if created else "updated", "fields": changed}
+
     def save(self, *args: Any, **kwargs: Any) -> None:
         from support.audit import current_actor, lock_log, record
 
@@ -86,8 +90,7 @@ class JournaledModel(BaseModel):
                 company_id=self.audit_company_id(),
                 object_type=self._meta.label_lower,
                 object_id=str(self.pk),
-                # Только имена полей: значения могут быть персональными данными.
-                details={"op": "created" if created else "updated", "fields": changed},
+                details=self.audit_details(created, changed),
             )
 
     def _changed_fields(self) -> list[str]:
