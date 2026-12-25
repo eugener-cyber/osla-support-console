@@ -13,14 +13,22 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from support.api.tickets import TicketAssigneeSerializer
-from support.models import AuditAction, AuditEntry, ClientCompany, StaffMember, Ticket
+from support.models import (
+    AuditAction,
+    AuditEntry,
+    ClientCompany,
+    CompanyAssignment,
+    StaffMember,
+    Substitution,
+    Ticket,
+)
 from support.scope import scope_for
 from support.services.tickets import TicketStatus, TicketType
 from support.services.visibility import StaffRole, can_see
 from support.tickets import BULK_LIMIT
 from tests.integration.test_applications_service import company_of, staff
 from tests.integration.test_contacts import member
-from tests.integration.test_ticket_routing import away, client_of, new
+from tests.integration.test_ticket_routing import DAY, away, client_of, new
 from tests.integration.test_ticket_transfer import history, link, named, patch
 
 pytestmark = pytest.mark.django_db
@@ -267,6 +275,31 @@ def test_list_matches_what_saving_accepts(
     for person in (operator, substitute, stranger):
         sees = can_see(scope_for(person, now), owned.id)
         assert (give(lead, free, person).status_code == 200) is sees
+
+
+def test_manager_outside_the_period_is_refused(lead: StaffMember, operator: StaffMember) -> None:
+    """Сроки замещений и закреплений — те же, что у области видимости: иначе обращение получит
+    тот, кто его не откроет."""
+    now = timezone.now()
+    company = company_of(operator, ends_at=now + DAY)
+    ticket = new(company, TicketType.CONSULTATION)
+    ended, future, cancelled, next_owner = staff(), staff(), staff(), staff()
+    for substitute, starts_at, ends_at, cancelled_at in (
+        (ended, now - 3 * DAY, now - 2 * DAY, None),
+        (future, now + DAY, now + 2 * DAY, None),
+        (cancelled, now - DAY, now + DAY / 2, now - DAY),
+    ):
+        Substitution.objects.create(
+            absent=operator, substitute=substitute,
+            starts_at=starts_at, ends_at=ends_at, cancelled_at=cancelled_at,
+        )  # fmt: skip
+    CompanyAssignment.objects.create(
+        company_id=company.id, operator=next_owner, starts_at=now + DAY
+    )
+
+    for person in (ended, future, cancelled, next_owner):
+        assert not can_see(scope_for(person, timezone.now()), company.id)
+        assert give(lead, ticket, person).json() == {"detail": NOT_OWNER}
 
 
 def test_list_by_ticket_errors_and_closed(lead: StaffMember, owned: ClientCompany) -> None:
