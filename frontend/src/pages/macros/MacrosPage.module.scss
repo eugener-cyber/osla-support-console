@@ -90,3 +90,23 @@
   padding: 8px 12px;
   border-left: 3px solid var(--osla-semantic-status-warning);
 }
+
+.history {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding-top: 12px;
+    border-top: 1px solid var(--osla-semantic-border-primary);
+  }
+
+  del {
+    background: var(--osla-semantic-status-danger-ultralight);
+  }
+
+  ins {
+    background: var(--osla-semantic-status-success-light);
+  }
+}

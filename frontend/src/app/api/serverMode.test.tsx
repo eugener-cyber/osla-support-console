@@ -1189,7 +1189,7 @@ describe('консоль на настоящем API', () => {
     ]);
   });
 
-  it('макросы: пути и тела создания, правки и архива (#331)', async () => {
+  it('макросы: пути и тела создания, правки, архива, истории и возврата (#331)', async () => {
     const macro = {
       id: 'm-1',
       title: 'Вход',
@@ -1202,12 +1202,23 @@ describe('консоль на настоящем API', () => {
       updatedAt: '2026-12-25T10:00:00Z',
       canEdit: true,
     };
+    const row = {
+      ...macro,
+      op: 'edited',
+      restoredFrom: null,
+      changedAt: macro.updatedAt,
+      changedBy: macro.author,
+    };
     serve({
       'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
       'GET /api/v1/macros/': { body: [macro] },
       'POST /api/v1/macros/': { status: 201, body: macro },
       'PUT /api/v1/macros/m-1/': { body: macro },
       'POST /api/v1/macros/m-1/archive/': { body: macro },
+      'GET /api/v1/macros/m-1/history/': {
+        body: [row, { ...row, version: 1, op: 'created', text: 'Старый' }],
+      },
+      'POST /api/v1/macros/m-1/restore/': { body: macro },
     });
     renderAt('/macros');
     const press = async (name: string) => {
@@ -1219,8 +1230,12 @@ describe('консоль на настоящем API', () => {
     await press('Изменить');
     await press('Сохранить');
     await press('В архив');
+    await press('История');
+    await press('Вернуть эту версию');
+    await press('Вернуть');
     await waitFor(() => {
-      expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(3);
+      expect(calls.at(-1)?.url).not.toBe('/api/v1/macros/m-1/archive/');
+      expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(4);
     });
     const fields = { title: 'Вход', category: 'Вход', text: 'Новый' };
     expect(calls.filter((call) => call.method !== 'GET')).toEqual(
@@ -1240,6 +1255,7 @@ describe('консоль на настоящем API', () => {
           url: '/api/v1/macros/m-1/archive/',
           body: { archived: true, version: 2 },
         },
+        { method: 'POST', url: '/api/v1/macros/m-1/restore/', body: { to: 1, version: 2 } },
       ].map((call) => expect.objectContaining(call) as unknown),
     );
   });

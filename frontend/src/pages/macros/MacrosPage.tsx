@@ -1,9 +1,14 @@
 import { useState } from 'react';
 
-import { useArchiveMacroMutation, useGetMacrosQuery } from '../../app/api/consoleApi';
+import {
+  useArchiveMacroMutation,
+  useGetMacrosQuery,
+  useGetMeQuery,
+} from '../../app/api/consoleApi';
 import { categoriesOf, findMacros, type Macro, type MacroFields } from '../../entities/macro/model';
 import { failure, SERVER_DOWN } from '../../shared/lib/failure';
 import { dateTime } from '../../shared/lib/format';
+import { MacroHistory } from './MacroHistory';
 import { MacroForm } from './MacroForm';
 import styles from './MacrosPage.module.scss';
 
@@ -19,6 +24,8 @@ function MacroCard({
   onCopy: () => void;
 }) {
   const [archive, { isLoading, error }] = useArchiveMacroMutation();
+  const { data: me } = useGetMeQuery(undefined);
+  const [history, setHistory] = useState(false);
   return (
     <article className={styles.card} aria-label={macro.title}>
       <h2>{macro.title}</h2>
@@ -49,8 +56,20 @@ function MacroCard({
             {macro.archived ? 'Вернуть из архива' : 'В архив'}
           </button>
         )}
+        {me?.role === 'lead' && macro.shared && (
+          <button
+            type="button"
+            aria-expanded={history}
+            onClick={() => {
+              setHistory(!history);
+            }}
+          >
+            История
+          </button>
+        )}
       </div>
       {error && <p role="alert">{failure(error, 'Не удалось изменить макрос.')}</p>}
+      {history && <MacroHistory macro={macro} />}
     </article>
   );
 }

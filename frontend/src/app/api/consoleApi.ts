@@ -8,7 +8,7 @@ import type {
   IncidentQuery,
 } from '../../entities/incident/model';
 import type { KbArticle, KbListItem, KbQuery } from '../../entities/kb/model';
-import type { Macro, MacroEdit, MacroFields } from '../../entities/macro/model';
+import type { Macro, MacroEdit, MacroFields, MacroVersion } from '../../entities/macro/model';
 import type {
   NotifyResult,
   Problem,
@@ -1043,6 +1043,20 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: ['Macros'],
     }),
+    getMacroHistory: build.query<MacroVersion[], string>({
+      queryFn: endpoint(
+        (backend, id) => backend.getMacroHistory(id),
+        (id) => `macros/${id}/history/`,
+      ),
+      providesTags: ['Macros'],
+    }),
+    restoreMacro: build.mutation<Macro, { id: string; to: number; version: number }>({
+      queryFn: endpoint(
+        (backend, arg) => backend.restoreMacro(arg),
+        ({ id, ...body }) => ({ url: `macros/${id}/restore/`, method: 'POST', body }),
+      ),
+      invalidatesTags: ['Macros'],
+    }),
     getSubstitutions: build.query<Substitution[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getSubstitutions(),
@@ -1264,5 +1278,7 @@ export const {
   useArchiveMacroMutation,
   useCreateMacroMutation,
   useEditMacroMutation,
+  useGetMacroHistoryQuery,
   useGetMacrosQuery,
+  useRestoreMacroMutation,
 } = consoleApi;
