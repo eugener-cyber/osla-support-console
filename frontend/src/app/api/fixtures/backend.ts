@@ -49,6 +49,8 @@ import {
   OWN_QUALITY,
   OWN_SUMMARY,
   SERVICE_QUALITY,
+  SPECIALISTS,
+  TRANSFERS,
   SERVICE_SUMMARY,
 } from './dashboard';
 import { CURRENT_OPERATOR_ID, type OperatorLevel, operatorLevel } from './session';
@@ -415,19 +417,28 @@ export function getTicketQueue(query: TicketQueueQuery): TicketQueuePage {
         (query.section === 'none'
           ? ticket.section === null
           : ticket.section?.code === query.section)) &&
+      (query.queue === undefined || ticket.queue === query.queue) &&
       (query.created === undefined ||
         Date.parse(ticket.createdAt) > Date.now() - Number(query.created) * 86_400_000),
   );
-  const open = scoped.filter((ticket) => !FINAL_STATUSES.has(ticket.status));
+  // Аккаунт-менеджеру отборы по сроку — без чужих тем, если очередь не выбрана явно (#285, П6).
+  // Замещений в имитации нет.
+  const narrowed = operatorLevel() === 'L2' && query.queue === undefined;
+  const fits = (view: QueueView, ticket: Ticket) =>
+    !FINAL_STATUSES.has(ticket.status) &&
+    QUEUE_VIEW_TEST[view](ticket) &&
+    (!narrowed ||
+      !['overdue', 'night'].includes(view) ||
+      ticket.queue === 'owner' ||
+      assigneeOf(ticket).assigneeId === ME.L2.id);
   const counts = Object.fromEntries(
-    QUEUE_VIEWS.map((view) => [view, open.filter(QUEUE_VIEW_TEST[view]).length]),
+    QUEUE_VIEWS.map((view) => [view, scoped.filter((ticket) => fits(view, ticket)).length]),
   ) as Record<QueueView, number>;
   const matching = scoped
     .filter(
       (ticket) =>
         (query.status === undefined || ticket.status === query.status) &&
-        (query.view === undefined ||
-          (!FINAL_STATUSES.has(ticket.status) && QUEUE_VIEW_TEST[query.view](ticket))),
+        (query.view === undefined || fits(query.view, ticket)),
     )
     .sort(compareQueue);
   const limit = Math.min(query.limit ?? QUEUE_PAGE, QUEUE_MAX_LIMIT);
@@ -717,6 +728,9 @@ export function bulkTickets(request: BulkRequest): BulkResult {
     return mergeTickets(request.main, request.ids);
   }
   if (request.action === 'assignee') {
+    if (operatorLevel() !== 'lead') {
+      throw new ForbiddenError('Исполнителя меняет руководитель');
+    }
     assignablePerson(request.assignee);
   }
   const result: BulkResult = { operation: crypto.randomUUID(), done: [], failed: [] };
@@ -993,6 +1007,8 @@ export function getDashboard(): Dashboard {
       operators: OPERATORS,
       attention: ATTENTION,
       quality: SERVICE_QUALITY,
+      specialists: SPECIALISTS,
+      transfers: TRANSFERS,
     };
   }
   const own = OPERATORS.filter((row) => row.id === CURRENT_OPERATOR_ID);
@@ -1003,5 +1019,7 @@ export function getDashboard(): Dashboard {
     operators: own,
     attention: ATTENTION.filter((item) => item.operatorName === name),
     quality: OWN_QUALITY,
+    specialists: null,
+    transfers: null,
   };
 }

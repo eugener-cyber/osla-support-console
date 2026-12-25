@@ -447,23 +447,80 @@ describe('исполнитель группе (#285, П5)', () => {
     expect(within(bar).queryByRole('alert')).toBeNull();
   });
 
+  /** Второй потребитель того же списка — отбор очереди: его обновление приходит и сюда. */
+  function update(
+    { store }: Awaited<ReturnType<typeof begin>>,
+    people: ReturnType<typeof backend.getTicketAssignees>,
+  ) {
+    vi.spyOn(backend, 'getTicketAssignees').mockReturnValue(people);
+    act(() => {
+      void store.dispatch(
+        consoleApi.endpoints.getTicketAssignees.initiate(undefined, { forceRefetch: true }),
+      );
+    });
+  }
+
+  const LOST = /Выбранного больше нет в списке/;
+
+  it('пояснение о пропавшем уходит с первой правкой и у других действий не всплывает', async () => {
+    const started = await begin();
+    await ask(started);
+    const { user, bar } = started;
+    update(started, []);
+    expect(await within(bar).findByText(LOST)).toBeInTheDocument();
+    await user.selectOptions(within(bar).getByLabelText('Действие'), 'Сменить статус');
+    expect(within(bar).queryByText(LOST)).toBeNull();
+    await user.selectOptions(within(bar).getByLabelText('Новый статус'), 'Ждём специалиста');
+    expect(within(bar).getByRole('button', { name: /^Применить/ })).toBeDisabled();
+    expect(within(bar).queryByText(LOST)).toBeNull();
+  });
+
+  it('сотрудник вернулся и пропал снова: пояснение гаснет, затем фокус опять на нём', async () => {
+    const started = await begin();
+    const all = backend.getTicketAssignees();
+    await ask(started);
+    const { user, bar } = started;
+    update(started, []);
+    expect(await within(bar).findByText(LOST)).toHaveFocus();
+    update(started, all);
+    await waitFor(() => {
+      expect(within(bar).queryByText(LOST)).toBeNull();
+    });
+    await user.click(within(bar).getByRole('button', { name: /^Применить/ }));
+    update(started, []);
+    expect(await within(bar).findByText(LOST)).toHaveFocus();
+  });
+
+  it('подтверждение закрылось, а человек уже в другом поле: фокус не отбирается', async () => {
+    const started = await begin();
+    await ask(started);
+    const elsewhere = screen.getByLabelText('Создано');
+    elsewhere.focus();
+    update(started, []);
+    expect(await within(started.bar).findByText(LOST)).toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+
   it('сотрудник пропал из свежего списка: подтверждение закрывается', async () => {
     const started = await begin();
     await ask(started);
     const { bar } = started;
     expect(within(bar).getByRole('alertdialog')).toHaveTextContent('Инженер Пётр');
     const rest = (backend.getTicketAssignees() ?? []).filter((row) => row.id !== 'st3');
-    vi.spyOn(backend, 'getTicketAssignees').mockReturnValue(rest);
-    // Второй потребитель того же списка — отбор очереди: его обновление приходит и сюда.
-    act(() => {
-      void started.store.dispatch(
-        consoleApi.endpoints.getTicketAssignees.initiate(undefined, { forceRefetch: true }),
-      );
-    });
+    update(started, rest);
     await waitFor(() => {
       expect(within(bar).queryByRole('alertdialog')).toBeNull();
     });
     expect(within(bar).getByRole('button', { name: /^Применить/ })).toBeDisabled();
+    expect(within(bar).getByRole('alert')).toHaveTextContent('Выбранного больше нет в списке');
+    expect(within(bar).getByRole('alert')).toHaveFocus();
+  });
+
+  it('имитация, как сервер, отказывает не руководителю', () => {
+    setOperatorLevel('L2');
+    expect(() =>
+      backend.bulkTickets({ ids: ['t4'], action: 'assignee', assignee: 'st3', assigneeNote: '' }),
+    ).toThrow('Исполнителя меняет руководитель');
   });
 
   it('негодный сотрудник — отказ на весь запрос, выбор остаётся', async () => {

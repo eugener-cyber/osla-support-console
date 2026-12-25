@@ -147,8 +147,9 @@ export interface TicketEvent {
 }
 
 /** Очередь обращения (#285, ADR-0025). `commercial` разбирают коммерческие специалисты. */
-export type TicketQueue = 'owner' | 'technical' | 'commercial';
+export type TicketQueue = (typeof TICKET_QUEUES)[number];
 
+export const TICKET_QUEUES = ['owner', 'technical', 'commercial'] as const;
 export const TICKET_QUEUE_LABELS: Record<TicketQueue, string> = {
   owner: 'Аккаунт-менеджер компании',
   technical: 'Техническая',
@@ -253,6 +254,8 @@ export interface TicketQueueQuery {
   section?: string | undefined;
   /** Созданные за последние N дней (#244); решённые и закрытые среди них не скрываются. */
   created?: QueueCreated | undefined;
+  /** Очередь обращения (#285, П6): с ней счётчики по сроку показывают и чужие темы. */
+  queue?: TicketQueue | undefined;
   /** Сколько первых обращений очереди отдать: по умолчанию 50, не больше QUEUE_MAX_LIMIT. */
   limit?: number | undefined;
 }

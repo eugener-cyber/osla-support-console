@@ -20,6 +20,12 @@
     font-size: 24px;
     font-weight: 600;
   }
+
+  // Пояснение под числом — тоже dd: без этого правила оно набрано как само число.
+  .sub {
+    font-size: 13px;
+    font-weight: 400;
+  }
 }
 
 .table {

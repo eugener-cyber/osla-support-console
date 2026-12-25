@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
 import {
@@ -182,6 +182,7 @@ export function TicketPage() {
   };
   // Последнее сохранение здесь: объясняет, почему обращение стало недоступно.
   const [saved, setSaved] = useState<Saved | null>(null);
+  const progress = useRef<HTMLDivElement>(null);
   if (saved && !error && !isFetching && startedTimeStamp !== saved.shown) {
     // Запрос, начатый после сохранения, вернул обращение: доступ остался, объяснять нечего.
     // Время окончания не годится: так завершается и запрос, начатый до сохранения.
@@ -237,14 +238,23 @@ export function TicketPage() {
           <Conversation ticket={ticket} />
           <ReplyForm ticketId={ticket.id} text={reply} setText={setReply} />
           {/* Живая область есть всегда: пояснение, почему кнопки ниже ждут. */}
-          <div role="status">{outdated && 'Сохранено, обновляем карточку…'}</div>
+          <div role="status" tabIndex={-1} ref={progress}>
+            {outdated && 'Сохранено, обновляем карточку…'}
+          </div>
           {error && !isFetching && !outdated && (
             <div className={styles.panel}>
               <p role="alert">
                 {saved?.ticketId === ticketId && 'Сохранено. '}
                 Карточку обновить не удалось: на экране прежние данные.
               </p>
-              <button type="button" onClick={() => void refetch()}>
+              <button
+                type="button"
+                onClick={() => {
+                  // Кнопка исчезнет на время запроса — фокус остаётся на этом месте страницы.
+                  progress.current?.focus();
+                  void refetch();
+                }}
+              >
                 Обновить карточку
               </button>
             </div>
