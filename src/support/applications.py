@@ -33,6 +33,7 @@ from support.models import (
     StaffMember,
     Substitution,
     Ticket,
+    TicketEvent,
 )
 from support.notifications.tasks import notify_assignee_after_commit
 from support.services.applications import (
@@ -581,13 +582,18 @@ def _stage_one(app: Application, company_id: UUID, staff: StaffMember) -> None:
 
 
 def move_tickets(
-    company_id: UUID, previous: StaffMember, new: UUID | None, reason: str = "link"
+    company_id: UUID,
+    previous: StaffMember,
+    new: UUID | None,
+    actor: StaffMember,
+    reason: str = "link",
 ) -> int:
     """Открытые обращения компании прежнего АМ — к новому (решения Архитектора 18 и 20.12.2026).
 
     ``reason`` — «link» при связи заявки, «transfer» при передаче компании руководителем,
     «role_change» при смене роли АМ: тогда ``new`` — ``None``, обращения остаются без
-    исполнителя (#135). Вызывать под блокировкой строки компании."""
+    исполнителя (#135). ``actor`` — кто передал: он в истории обращения (#285). Вызывать под
+    блокировкой строки компании."""
     tickets = (
         Ticket.objects.select_for_update()
         .filter(company_id=company_id, assignee=previous)
@@ -597,6 +603,10 @@ def move_tickets(
     for ticket in tickets:
         ticket.assignee_id = new
         ticket.save(update_fields=["assignee", "updated_at"])
+        TicketEvent.objects.create(
+            ticket=ticket, kind=TicketEvent.Kind.ASSIGNEE, before=previous.pk.hex,
+            after=new.hex if new is not None else "", staff=actor,
+        )  # fmt: skip
         record(AuditAction.TICKET_CHANGED, company_id=company_id, object_type="support.ticket",
                object_id=str(ticket.pk),
                details={"assignee": str(new) if new is not None else None, "from": str(previous.pk), "reason": reason})  # fmt: skip
@@ -647,7 +657,7 @@ def link_application(application_id: UUID, company_id: UUID, staff: StaffMember)
             if current is not None and owner is not None:
                 current.ends_at = now
                 current.save()
-                moved = move_tickets(company_id, owner, app.assignee_id)
+                moved = move_tickets(company_id, owner, app.assignee_id, staff)
             CompanyAssignment(company_id=company_id, operator_id=app.assignee_id,
                               starts_at=now).save()  # fmt: skip
         previous = app.status

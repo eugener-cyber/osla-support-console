@@ -68,7 +68,7 @@ def ticket(operator: StaffMember) -> Ticket:
     )  # fmt: skip
     made = Ticket.objects.create(
         company=company, author=author, subject="Не открывается папка",
-        type=TicketType.TECHNICAL, context={},
+        type=TicketType.TECHNICAL, queue="technical", context={},
     )  # fmt: skip
     TicketMessage.objects.create(ticket=made, sender="user", user=author, text="Ошибка")
     return made

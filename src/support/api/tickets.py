@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -47,9 +47,11 @@ from support.models import (
 from support.notifications.tasks import Kind, notify_after_commit
 from support.queue import hide_old_final, queue_order
 from support.scope import ensure_visible, filter_by_scope, scope_for, ticket_ids_for, visible_basis
+from support.services.routing import TicketQueue
 from support.services.tickets import (
     CLOSE_REASONS,
     FINAL_STATUSES,
+    TRANSFER_NOTE_MAX,
     WAITING_NOTE_MAX,
     QueueEntry,
     TicketRuleError,
@@ -195,6 +197,25 @@ class EventSerializer(serializers.Serializer[TicketEvent]):
     staffName = serializers.CharField(source="staff.full_name", allow_null=True, default=None)
     note = serializers.CharField()
 
+    def to_representation(self, event: TicketEvent) -> dict[str, Any]:
+        """Исполнитель в истории хранится как id; сотруднику нужно имя (#285, П4)."""
+        data = dict(super().to_representation(event))
+        if event.kind == TicketEvent.Kind.ASSIGNEE:
+            names: Mapping[str, str] = self.context["staff_names"]
+            data |= {side: names.get(data[side], "") for side in ("before", "after")}
+        return data
+
+
+def staff_names(events: Iterable[TicketEvent]) -> dict[str, str]:
+    """Имена исполнителей из истории одним запросом: id без дефисов → ФИО."""
+    codes = {
+        code
+        for e in events if e.kind == TicketEvent.Kind.ASSIGNEE
+        for code in (e.before, e.after) if code
+    }  # fmt: skip
+    rows = StaffMember.objects.filter(pk__in=codes).values_list("pk", "full_name")
+    return {pk.hex: name for pk, name in rows} if codes else {}
+
 
 class ContextSerializer(serializers.Serializer[Any]):
     role = serializers.CharField()
@@ -227,6 +248,7 @@ def company_card(company: ClientCompany, now: datetime) -> dict[str, Any]:
 
 class TicketSerializer(QueueItemSerializer):
     authorId = serializers.UUIDField(source="author_id")
+    queue = serializers.ChoiceField(choices=[q.value for q in TicketQueue])
     companyCard = serializers.SerializerMethodField()
     ticket_context = serializers.SerializerMethodField(method_name="get_ticket_context")
     messages = MessageSerializer(many=True)
@@ -320,7 +342,21 @@ class TicketUpdateSerializer(serializers.Serializer[Any]):
         help_text="Кого или чего ждём — обязательно для waiting_staff; видят только сотрудники",
     )
 
+    transferNote = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=TRANSFER_NOTE_MAX,
+        help_text="Почему передаётся — обязательно, если новый тип другой очереди",
+    )
+    transferQueue = serializers.ChoiceField(
+        choices=[q.value for q in TicketQueue],
+        required=False,
+        help_text="Очередь из предпросмотра; правила успели смениться — 400",
+    )
+
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs.keys() & {"transferNote", "transferQueue"} and "type" not in attrs:
+            raise ValidationError({"transferNote": "Передача указывается вместе с типом"})
         if not attrs.keys() & {"status", "type"}:
             raise ValidationError("Укажите статус или тип")
         if "closeReason" in attrs and "status" not in attrs:
@@ -335,12 +371,19 @@ class ReplySerializer(serializers.Serializer[Any]):
     text = serializers.CharField(max_length=MAX_TEXT)
 
 
+def _text(value: UUID | None) -> str | None:
+    return str(value) if value else None
+
+
 def _rule(error: TicketRuleError) -> ValidationError:
     return ValidationError({"detail": str(error)})
 
 
-def _visible_ticket(request: Request, ticket_id: UUID) -> Ticket:
-    ticket = get_object_or_404(Ticket.objects.select_related("company", "author"), id=ticket_id)
+def _visible_ticket(request: Request, ticket_id: UUID, *, lock: bool = False) -> Ticket:
+    """``lock`` — проверить доступ под замком строки, внутри транзакции: обращение могли только
+    что передать (#285, П4)."""
+    rows = Ticket.objects.select_related("company", "author")
+    ticket = get_object_or_404(rows.select_for_update(of=("self",)) if lock else rows, id=ticket_id)
     if ticket.id not in ticket_ids_for(request.user):
         ensure_visible(scope_for(request.user, timezone.now()), ticket.company_id)
     return ticket
@@ -368,7 +411,9 @@ HIDDEN_FROM_COMMERCIAL = frozenset(
 
 
 def _respond(ticket_id: UUID, staff: object) -> Response:
-    data = dict(TicketSerializer(_detail(ticket_id), context=timer_context(timezone.now())).data)
+    ticket = _detail(ticket_id)
+    context = timer_context(timezone.now()) | {"staff_names": staff_names(ticket.events.all())}
+    data = dict(TicketSerializer(ticket, context=context).data)
     if getattr(staff, "role", None) == StaffRole.COMMERCIAL:
         # Без ленты действий пользователя, технических полей и чужих номеров (ТЗ §3.2, §6).
         data |= {
@@ -523,19 +568,30 @@ class TicketDetailView(APIView):
         responses=TicketSerializer,
     )
     def patch(self, request: Request, ticket_id: UUID) -> Response:
-        ticket = _visible_ticket(request, ticket_id)
+        _visible_ticket(request, ticket_id)  # чужому — 404 раньше разбора тела
         update = TicketUpdateSerializer(data=request.data)
         update.is_valid(raise_exception=True)
         data = update.validated_data
+        # Заметки в журнал доступа не пишем: в них может оказаться клиент (#225).
+        details = {k: v for k, v in data.items() if k in ("type", "status", "closeReason")}
         try:
             with transaction.atomic(), acting_as(request.user):
+                ticket = _visible_ticket(request, ticket_id, lock=True)
                 if "type" in data:
-                    tickets.change_type(
+                    expected = data.get("transferQueue")
+                    changed = tickets.change_type(
                         ticket.id,
                         TicketType(data["type"]),
                         tickets.due_for(),
                         request.user,  # type: ignore[arg-type]
+                        data.get("transferNote", ""),
+                        TicketQueue(expected) if expected else None,
                     )
+                    if changed.queue != ticket.queue:
+                        details["queue"] = {"from": ticket.queue, "to": str(changed.queue)}
+                        details["assignee"] = {
+                            "from": _text(ticket.assignee_id), "to": _text(changed.assignee_id),
+                        }  # fmt: skip
                 if "status" in data:
                     tickets.change_status(
                         ticket.id,
@@ -544,17 +600,53 @@ class TicketDetailView(APIView):
                         request.user,  # type: ignore[arg-type]
                         data.get("waitingNote", ""),
                     )
-                # Заметку в журнал доступа не пишем: в ней может оказаться клиент (#225).
                 record(
                     AuditAction.TICKET_CHANGED,
                     company_id=ticket.company_id,
                     object_type="support.ticket",
                     object_id=str(ticket.id),
-                    details={k: v for k, v in data.items() if k != "waitingNote"},
+                    details=details,
                 )
         except TicketRuleError as error:
             raise _rule(error) from None
         return _respond(ticket.id, request.user)
+
+
+class TransferQuery(serializers.Serializer[Any]):
+    type = serializers.ChoiceField(choices=[t.value for t in TicketType])
+
+
+class TransferSerializer(serializers.Serializer[Any]):
+    moves = serializers.BooleanField(help_text="Очередь другая: нужна заметка")
+    queue = serializers.ChoiceField(choices=[q.value for q in TicketQueue])
+    assigneeName = serializers.CharField(
+        source="assignee.full_name", allow_null=True, default=None,
+        help_text="null — некому назначить; окончательно — при сохранении",
+    )  # fmt: skip
+
+
+class TicketTransferView(APIView):
+    """GET /api/v1/tickets/{id}/transfer/ — куда уйдёт обращение при смене типа (#285, П4)."""
+
+    @extend_schema(
+        operation_id="tickets_transfer_preview",
+        summary="Предпросмотр передачи при смене типа",
+        description="Ничего не меняет. Отказы — те же 400, что при сохранении.",
+        tags=["tickets"],
+        parameters=[
+            OpenApiParameter("type", str, required=True, enum=[t.value for t in TicketType])
+        ],
+        responses=TransferSerializer,
+    )
+    def get(self, request: Request, ticket_id: UUID) -> Response:
+        ticket = _visible_ticket(request, ticket_id)
+        query = TransferQuery(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        try:
+            transfer = tickets.preview_transfer(ticket, TicketType(query.validated_data["type"]))
+        except TicketRuleError as error:
+            raise _rule(error) from None
+        return Response(TransferSerializer(transfer).data)
 
 
 class TicketReplyView(APIView):

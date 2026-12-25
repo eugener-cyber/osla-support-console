@@ -23,6 +23,7 @@ from support.models import (
     Ticket,
     TicketMessage,
 )
+from support.services.routing import DEFAULT_ROUTES
 from support.services.tickets import CLOSE_REASONS, TicketStatus, TicketType
 from support.services.visibility import StaffRole
 
@@ -83,6 +84,7 @@ def make_ticket() -> Callable[..., Ticket]:
             "company": at, "author": author, "subject": "Не загружается файл",
             "type": TicketType.TECHNICAL, "context": {"role": "USER", "device": "Web"},
         } | over  # fmt: skip
+        fields.setdefault("queue", DEFAULT_ROUTES[fields["type"]])  # очередь — как при создании
         ticket = Ticket.objects.create(**fields)
         TicketMessage.objects.create(ticket=ticket, sender="user", user=author, text="Ошибка")
         return ticket
@@ -289,10 +291,10 @@ def test_type_and_bad_status_roll_back_together(
     ticket = make_ticket(own, type=TicketType.PROPOSAL)
 
     response = client_for(operator).patch(
-        url(ticket), {"type": "blocking", "status": "new"}, format="json"
+        url(ticket), {"type": "blocking", "transferNote": "Сбой", "status": "new"}, format="json"
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 400 and "передаётся" not in response.json()["detail"]
     ticket.refresh_from_db()
     assert ticket.type == TicketType.PROPOSAL
 
@@ -304,7 +306,9 @@ def test_type_change_recomputes_due(
     due = datetime(2026, 12, 18, 11, tzinfo=UTC)
     mocker.patch("support.tickets.first_response_due", return_value=due)
 
-    body = client_for(operator).patch(url(ticket), {"type": "blocking"}, format="json").json()
+    body = client_for(operator).patch(
+        url(ticket), {"type": "blocking", "transferNote": "Сбой"}, format="json"
+    ).json()  # fmt: skip
 
     assert body["type"] == "blocking" and body["blocking"] is True
     assert body["firstResponse"]["dueAt"] == "2026-12-18T11:00:00Z"

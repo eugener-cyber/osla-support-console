@@ -23,6 +23,7 @@ from support.models import (
     Ticket,
     TicketMessage,
 )
+from support.services.routing import DEFAULT_ROUTES
 from support.services.tickets import CLOSE_REASONS, TicketRuleError, TicketStatus, TicketType
 from support.services.visibility import StaffRole
 
@@ -65,7 +66,9 @@ def make_ticket(author: ClientUser) -> Callable[..., Ticket]:
             "subject": "Не загружается файл",
             "type": TicketType.TECHNICAL,
         }
-        return Ticket.objects.create(**(fields | over))
+        fields |= over
+        fields.setdefault("queue", DEFAULT_ROUTES[fields["type"]])  # очередь — как при создании
+        return Ticket.objects.create(**fields)
 
     return make
 
@@ -230,13 +233,13 @@ def test_type_change_recomputes_due_until_first_response(
         calls.append((t, created))
         return created + timedelta(hours=1)
 
-    tickets.change_type(ticket.id, TicketType.BLOCKING, due_for)
+    tickets.change_type(ticket.id, TicketType.BLOCKING, due_for, note="Сбой")
     ticket.refresh_from_db()
     assert calls == [(TicketType.BLOCKING, ticket.created_at)]
     assert ticket.first_response_due_at == ticket.created_at + timedelta(hours=1)
 
     tickets.operator_reply(ticket.id, operator, "Смотрим")
-    tickets.change_type(ticket.id, TicketType.PROPOSAL, due_for)
+    tickets.change_type(ticket.id, TicketType.PROPOSAL, due_for, note="Идея")
     ticket.refresh_from_db()
     assert len(calls) == 1
     assert ticket.type == TicketType.PROPOSAL
