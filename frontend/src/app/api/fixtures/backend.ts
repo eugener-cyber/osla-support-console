@@ -96,6 +96,7 @@ export {
   getSpecialists,
   getSubstitutions,
 } from './staffing';
+export { archiveMacro, getMacros } from './macros';
 export { changeTicketRouting, getTicketRouting } from './routing';
 export { changeWorkHours, getWorkHours, getWorkHoursNow } from './workHours';
 export { getKbArticle, getKbArticles } from './kb';

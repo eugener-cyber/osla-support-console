@@ -12,6 +12,7 @@ import { FeedbackCardPage } from '../../pages/feedback/FeedbackCardPage';
 import { FeedbackPage } from '../../pages/feedback/FeedbackPage';
 import { KbArticlePage } from '../../pages/kb/KbArticlePage';
 import { KbPage } from '../../pages/kb/KbPage';
+import { MacrosPage } from '../../pages/macros/MacrosPage';
 import { DealPage } from '../../pages/sales/DealPage';
 import { AnalyticsPage } from '../../pages/sales/AnalyticsPage';
 import { MyTasksPage } from '../../pages/sales/MyTasksPage';
@@ -135,6 +136,14 @@ export const routes: RouteObject[] = [
         element: (
           <RoleGate section="dashboard">
             <DashboardPage />
+          </RoleGate>
+        ),
+      },
+      {
+        path: 'macros',
+        element: (
+          <RoleGate section="macros">
+            <MacrosPage />
           </RoleGate>
         ),
       },

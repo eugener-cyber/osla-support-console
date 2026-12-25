@@ -578,9 +578,18 @@ describe('консоль на настоящем API', () => {
   it.each([
     [
       'operator',
-      ['Портфель', 'Обращения', 'Проблемы', 'Инциденты', 'Заявки', 'Дашборд', 'База знаний'],
+      [
+        'Портфель',
+        'Обращения',
+        'Проблемы',
+        'Инциденты',
+        'Макросы',
+        'Заявки',
+        'Дашборд',
+        'База знаний',
+      ],
     ],
-    ['engineer', ['Портфель', 'Обращения', 'Проблемы', 'Инциденты', 'База знаний']],
+    ['engineer', ['Портфель', 'Обращения', 'Проблемы', 'Инциденты', 'Макросы', 'База знаний']],
     [
       'lead',
       [
@@ -588,6 +597,7 @@ describe('консоль на настоящем API', () => {
         'Обращения',
         'Проблемы',
         'Инциденты',
+        'Макросы',
         'Заявки',
         'Дашборд',
         'Администрирование',
@@ -1177,6 +1187,39 @@ describe('консоль на настоящем API', () => {
     expect(calls.filter((call) => call.method === 'PUT')).toEqual([
       expect.objectContaining({ url: '/api/v1/ticket-routing/', body: { routes } }),
     ]);
+  });
+
+  it('макросы: пути и тела списка и архива (#331)', async () => {
+    const macro = {
+      id: 'm-1',
+      title: 'Вход',
+      category: 'Вход',
+      text: 'Новый',
+      shared: true,
+      archived: false,
+      version: 2,
+      author: { id: 'a-1', fullName: 'Анна' },
+      updatedAt: '2026-12-25T10:00:00Z',
+      canEdit: true,
+    };
+    serve({
+      'GET /api/v1/me/': { body: { ...ME, role: 'lead' } },
+      'GET /api/v1/macros/': { body: [macro] },
+      'POST /api/v1/macros/m-1/archive/': { body: macro },
+    });
+    renderAt('/macros');
+    const press = async (name: string) => {
+      await userEvent.click(await screen.findByRole('button', { name }));
+    };
+    await press('ВходВход');
+    await press('В архив');
+    await waitFor(() => {
+      expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(1);
+    });
+    expect(calls.find((call) => call.method === 'POST')).toMatchObject({
+      url: '/api/v1/macros/m-1/archive/',
+      body: { archived: true, version: 2 },
+    });
   });
 
   it('закрепления и замещения руководителя: пути, тела и тексты отказов', async () => {

@@ -8,6 +8,7 @@ import type {
   IncidentQuery,
 } from '../../entities/incident/model';
 import type { KbArticle, KbListItem, KbQuery } from '../../entities/kb/model';
+import type { Macro } from '../../entities/macro/model';
 import type {
   NotifyResult,
   Problem,
@@ -234,6 +235,7 @@ export const consoleApi = createApi({
     'Escalations',
     'Problems',
     'Incidents',
+    'Macros',
   ],
   endpoints: (build) => ({
     getMe: build.query<Me, undefined>({
@@ -1012,6 +1014,20 @@ export const consoleApi = createApi({
       ),
       invalidatesTags: ['TicketRouting'],
     }),
+    getMacros: build.query<Macro[], undefined>({
+      queryFn: endpoint(
+        (backend) => backend.getMacros(),
+        () => 'macros/',
+      ),
+      providesTags: ['Macros'],
+    }),
+    archiveMacro: build.mutation<Macro, { id: string; archived: boolean; version: number }>({
+      queryFn: endpoint(
+        (backend, arg) => backend.archiveMacro(arg),
+        ({ id, ...body }) => ({ url: `macros/${id}/archive/`, method: 'POST', body }),
+      ),
+      invalidatesTags: ['Macros'],
+    }),
     getSubstitutions: build.query<Substitution[], undefined>({
       queryFn: endpoint(
         (backend) => backend.getSubstitutions(),
@@ -1230,4 +1246,6 @@ export const {
   useGetSubstitutionsQuery,
   useGetAuditViewQuery,
   useLazyCheckAuditChainQuery,
+  useArchiveMacroMutation,
+  useGetMacrosQuery,
 } = consoleApi;

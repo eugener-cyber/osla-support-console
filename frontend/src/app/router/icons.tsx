@@ -20,6 +20,8 @@ const PATHS: Record<SectionKey | 'feedback', string[]> = {
   feedback: ['M4 5h16v11H9l-5 4z', 'M12 8v3M12 13.5v.5'],
   // Воронка продаж (#193).
   sales: ['M3 4h18l-7 8v6l-4 2v-8z'],
+  // Два листа и строки: заготовленный текст.
+  macros: ['M8 4h12v13H8z', 'M8 8H4v12h12v-3', 'M11 8h6M11 12h6'],
   kb: ['M4 5a2 2 0 0 1 2-2h5v16H6a2 2 0 0 0-2 2z', 'M20 5a2 2 0 0 0-2-2h-5v16h5a2 2 0 0 1 2 2z'],
 };
 
