@@ -47,15 +47,21 @@ def test_check_routes_converts_strings() -> None:
     assert checked[TicketType.CONSULTATION] is TicketQueue.OWNER
 
 
+def test_every_queue_has_a_role_or_owner() -> None:
+    assert set(QUEUE_ROLES) | {TicketQueue.OWNER} == set(TicketQueue)
+    assert check_routes(ALL | {"commercial": "commercial"})[TicketType.COMMERCIAL] is (
+        TicketQueue.COMMERCIAL
+    )
+
+
 @pytest.mark.parametrize(
     ("routes", "message"),
     [
         ({k: v for k, v in ALL.items() if k != "proposal"}, "каждого типа"),
         (ALL | {"spam": "owner"}, "каждого типа"),
         (ALL | {"technical": "night"}, "Неизвестная очередь"),
-        (ALL | {"commercial": "commercial"}, "«Коммерческая» заработает"),
     ],
-    ids=["missing", "extra", "unknown", "no-role"],
+    ids=["missing", "extra", "unknown"],
 )
 def test_check_routes_refuses(routes: dict[str, str], message: str) -> None:
     with pytest.raises(RoutingError, match=message):

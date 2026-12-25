@@ -23,8 +23,11 @@ from support.services.tickets import (
     client_status,
     due_after_type_change,
     first_response_due,
+    incident_note,
     is_blocking,
+    is_link_note,
     operator_reply_status,
+    problem_note,
     queue_key,
     user_reply_outcome,
 )
@@ -286,3 +289,15 @@ class TestCheckStatusFields:
     ) -> None:
         with pytest.raises(TicketRuleError, match=message):
             check_status_fields(target, reason, note)
+
+
+class TestIsLinkNote:
+    @pytest.mark.parametrize("note", [problem_note(4), incident_note(12)])
+    def test_recognizes_notes_written_by_linking(self, note: str) -> None:
+        assert is_link_note(note)
+
+    @pytest.mark.parametrize(
+        "note", ["", "Ждём бухгалтерию", "Проблема P-4: ждём ответ", "Проблема"]
+    )
+    def test_keeps_staff_notes(self, note: str) -> None:
+        assert not is_link_note(note)

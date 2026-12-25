@@ -35,17 +35,9 @@ DEFAULT_ROUTES: Final[Mapping[TicketType, TicketQueue]] = MappingProxyType(
 """Правила по умолчанию; история изменений — П1б."""
 
 QUEUE_ROLES: Final[Mapping[TicketQueue, StaffRole]] = MappingProxyType(
-    {TicketQueue.TECHNICAL: StaffRole.ENGINEER}
+    {TicketQueue.TECHNICAL: StaffRole.ENGINEER, TicketQueue.COMMERCIAL: StaffRole.COMMERCIAL}
 )
 """Роль исполнителей очереди; у ``owner`` роли нет — исполнитель по закреплению компании."""
-
-QUEUE_NAMES: Final[Mapping[TicketQueue, str]] = MappingProxyType(
-    {
-        TicketQueue.OWNER: "Аккаунт-менеджер компании",
-        TicketQueue.TECHNICAL: "Техническая",
-        TicketQueue.COMMERCIAL: "Коммерческая",
-    }
-)
 
 
 class RoutingError(ValueError):
@@ -53,8 +45,8 @@ class RoutingError(ValueError):
 
 
 def check_routes(routes: Mapping[str, str]) -> dict[TicketType, TicketQueue]:
-    """Правила с экрана или из базы → перечисления. Каждый тип ровно один раз; очередь — с ролью
-    исполнителей или ``owner``: иначе обращения уходили бы в «Не назначен» (ревью плана #285)."""
+    """Правила с экрана или из базы → перечисления. Каждый тип ровно один раз; у каждой очереди
+    есть исполнитель — по закреплению (``owner``) или по роли из ``QUEUE_ROLES`` (#285)."""
     if set(routes) != {t.value for t in TicketType}:
         raise RoutingError("Укажите очередь для каждого типа обращения")
     checked: dict[TicketType, TicketQueue] = {}
@@ -63,9 +55,5 @@ def check_routes(routes: Mapping[str, str]) -> dict[TicketType, TicketQueue]:
             target = TicketQueue(queue)
         except ValueError:
             raise RoutingError(f"Неизвестная очередь: {queue}") from None
-        if target is not TicketQueue.OWNER and target not in QUEUE_ROLES:
-            raise RoutingError(
-                f"Очередь «{QUEUE_NAMES[target]}» заработает вместе с ролью её исполнителей"
-            )
         checked[TicketType(kind)] = target
     return checked

@@ -29,6 +29,7 @@ from django.utils import timezone
 from support.applications import move_tickets
 from support.audit import acting_as
 from support.models import ClientCompany, CompanyAssignment, StaffMember, Substitution
+from support.models.staff import NOT_SUBSTITUTABLE, SUBSTITUTABLE
 from support.services.funnel import CLOCK_SKEW
 from support.services.visibility import StaffRole
 from support.staff_admin import StaffRuleError, lock_staff
@@ -61,16 +62,13 @@ def _manager(staff_id: UUID) -> StaffMember:
     return member
 
 
-SUBSTITUTABLE = (StaffRole.OPERATOR, StaffRole.ENGINEER)
-
-
 def _substitutable(staff_id: UUID) -> StaffMember:
-    """Действующий аккаунт-менеджер или инженер (#285), перечитанный под ``STAFF_LOCK``."""
+    """Действующий сотрудник роли из ``SUBSTITUTABLE`` (#285), перечитанный под ``STAFF_LOCK``."""
     member = StaffMember.objects.filter(pk=staff_id, is_blocked=False).first()
     if member is None:
         raise StaffRuleError("Нужен действующий сотрудник")
     if member.role not in SUBSTITUTABLE:
-        raise StaffRuleError("Замещают только аккаунт-менеджеры и инженеры")
+        raise StaffRuleError(NOT_SUBSTITUTABLE)
     return member
 
 

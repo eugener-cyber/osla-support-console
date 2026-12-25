@@ -31,6 +31,7 @@ from support.services.visibility import (
 from support.services.visibility import Substitution as SubstitutionRecord
 from support.services.visibility import (
     can_see,
+    own_tickets,
     visible_access,
 )
 
@@ -68,15 +69,41 @@ def access_for(staff: object, now: datetime) -> Access:
     ]
     open_tickets = (
         [
-            OpenTicket(company_id, staff.id, number, TicketStatus(status))
-            for company_id, number, status in Ticket.objects.filter(assignee=staff)
+            OpenTicket(
+                id=pk,
+                company_id=company_id,
+                assignee_id=staff.id,
+                number=number,
+                status=TicketStatus(status),
+            )  # fmt: skip
+            for pk, company_id, number, status in Ticket.objects.filter(assignee=staff)
             .exclude(status__in=FINAL_STATUSES)
-            .values_list("company_id", "number", "status")
+            .values_list("pk", "company_id", "number", "status")
         ]
         if record.role is StaffRole.ENGINEER and not record.is_blocked
         else []
     )
     return visible_access(record, now, assignments, substitutions, escalations, open_tickets)
+
+
+def ticket_ids_for(staff: object) -> frozenset[UUID]:
+    """Обращения, видимые сверх области компаний (``own_tickets``, #285). Загрузка из базы —
+    только для коммерческого специалиста."""
+    if not isinstance(staff, StaffMember) or staff.role != StaffRole.COMMERCIAL:
+        return frozenset()
+    record = Staff(id=staff.id, role=StaffRole(staff.role), is_blocked=staff.is_blocked)
+    rows = (
+        Ticket.objects.filter(assignee=staff)
+        .exclude(status__in=FINAL_STATUSES)
+        .values_list("pk", "company_id", "number", "status")
+    )
+    return own_tickets(
+        record,
+        [
+            OpenTicket(id=pk, company_id=c, assignee_id=staff.id, number=n, status=TicketStatus(s))
+            for pk, c, n, s in rows
+        ],
+    )
 
 
 def substituting_companies(staff: object, now: datetime) -> frozenset[UUID]:
