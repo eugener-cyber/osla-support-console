@@ -262,6 +262,54 @@ describe('отборы очереди (#180)', () => {
     expect(within(select).queryByRole('option', { name: GONE })).toBeNull();
   });
 
+  it('сервер отдаёт по имени, а ушедший на экране последний и один раз (#326)', async () => {
+    setOperatorLevel('lead');
+    const all = backend.getTicketAssignees() ?? [];
+    vi.spyOn(backend, 'getTicketAssignees').mockReturnValue([
+      { ...backend.LEFT_ENGINEER, role: 'engineer', active: false },
+      ...all,
+    ]);
+    renderAt('/tickets');
+    const select = await screen.findByLabelText('Исполнитель');
+    await within(select).findByRole('option', { name: LEFT });
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Все', 'Не назначен', ...all.map((person) => person.fullName), LEFT]);
+  });
+
+  it('старая ссылка: вариант появляется, когда список загружен (#326)', async () => {
+    setOperatorLevel('lead');
+    const failing = vi.spyOn(backend, 'getTicketAssignees').mockImplementation(() => {
+      throw new Error('нет связи');
+    });
+    const router = renderAt('/tickets?assignee=st9');
+    const select = await screen.findByLabelText('Исполнитель');
+    await waitFor(() => {
+      expect(failing).toHaveBeenCalled();
+    });
+    await screen.findByText('Обращений нет.');
+    expect(within(select).queryByRole('option', { name: GONE })).toBeNull();
+    failing.mockRestore();
+    await act(() => router.navigate('/kb'));
+    await act(() => router.navigate('/tickets?assignee=st9'));
+    await screen.findByRole('option', { name: GONE });
+    expect(screen.getByLabelText('Исполнитель')).toHaveDisplayValue(GONE);
+  });
+
+  it.each([
+    ['none', 'Не назначен'],
+    ['op2', 'Оператор Борис'],
+  ])('при отборе %s лишнего варианта нет (#326)', async (value, shown) => {
+    setOperatorLevel('lead');
+    renderAt(`/tickets?assignee=${value}`);
+    const select = await screen.findByLabelText('Исполнитель');
+    await within(select).findByRole('option', { name: 'Оператор Борис' });
+    expect(select).toHaveDisplayValue(shown);
+    expect(within(select).queryByRole('option', { name: GONE })).toBeNull();
+  });
+
   it('список исполнителей перечитывается при каждом открытии очереди (#326)', async () => {
     setOperatorLevel('lead');
     const asked = vi.spyOn(backend, 'getTicketAssignees');
