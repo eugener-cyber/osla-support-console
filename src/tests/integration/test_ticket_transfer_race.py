@@ -6,10 +6,10 @@
 from __future__ import annotations
 
 from support import tickets
+from support.locks import ROUTING_LOCK
 from support.models import Ticket
 from support.services.tickets import TicketType
 from support.services.visibility import StaffRole
-from support.tickets import ROUTING_LOCK
 from tests.integration.test_applications_service import company_of, staff
 from tests.integration.test_staffing_race import _queued
 from tests.integration.test_ticket_routing import client_of, new

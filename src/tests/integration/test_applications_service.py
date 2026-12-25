@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from support import applications as ops
 from support.applications import NewApplication, create_application
+from support.locks import ASSIGNMENT_LOCK
 from support.models import (
     Application,
     ApplicationEvent,
@@ -233,7 +234,7 @@ def test_assignment_takes_the_advisory_lock() -> None:
             cursor.execute(
                 "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = %s "
                 "AND pid = pg_backend_pid()",
-                [ops.ASSIGNMENT_LOCK],
+                [ASSIGNMENT_LOCK],
             )
             assert cursor.fetchone()[0] == 1
 
