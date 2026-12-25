@@ -47,19 +47,28 @@ export function ReplyForm({
 
   return (
     <form onSubmit={(event) => void submit(event)} className={styles.panel}>
-      <label>
-        Ответ пользователю
+      <label htmlFor="reply-text">Ответ пользователю</label>
+      <div className={styles.reply}>
         <textarea
+          id="reply-text"
           value={text}
           onChange={(e) => {
             setText(e.target.value);
           }}
           rows={4}
         />
-      </label>
-      <button type="submit" className="primary" disabled={isLoading || text.trim() === ''}>
-        Отправить ответ
-      </button>
+        <button
+          type="submit"
+          className="primary"
+          aria-label="Отправить ответ"
+          title="Отправить ответ"
+          disabled={isLoading || text.trim() === ''}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" />
+          </svg>
+        </button>
+      </div>
       {isError && <p role="alert">Не удалось отправить ответ.</p>}
     </form>
   );
