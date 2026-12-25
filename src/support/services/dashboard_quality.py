@@ -11,6 +11,8 @@
 - **Повторные открытия** — из решённых в периоде: открытые снова после этого решения.
 - **Очередь** — открытые сейчас и на начало периода (восстановлено по истории).
 - **Частые разделы** — топ-5 по созданным в периоде, по текущему разделу; «Без раздела» отдельно.
+- **Переведено в другую очередь** (#285, П6) — из созданных в периоде: перевод случился раньше
+  первого «Решено» или «Закрыто».
 - **Время до первой ценности** (#243) — медиана минут по часам от «Пространство готово» до
   «Первая ценность» у компаний, дошедших до неё в периоде. От истории обращений не зависит.
 """
@@ -53,6 +55,7 @@ class TicketHistory:
     status: str
     section: tuple[str, str] | None
     changes: Sequence[Change] = field(default_factory=tuple)
+    type: str = ""
 
     def statuses(self) -> list[Change]:
         return [change for change in self.changes if change.kind == "status"]
@@ -131,6 +134,64 @@ def quality(
         ),
     }
     return body
+
+
+def transfers(
+    tickets: Sequence[TicketHistory], period: Period, history_since: datetime | None
+) -> dict[str, Any]:
+    """Доля обращений, чья тема оказалась не той очереди. Считается по созданным в периоде и не
+    раньше ``history_since`` — момента, с которого переводы попадают в историю; ``since`` в
+    ответе — если он внутри периода. Разбивка — по первому переводу и типу, который выбрал
+    пользователь."""
+    cohort = [
+        t for t in tickets
+        if history_since is not None and t.created_at in period and t.created_at >= history_since
+    ]  # fmt: skip
+    rows: Counter[tuple[str, str, str]] = Counter()
+    for ticket in cohort:
+        for change in ticket.changes:
+            if change.kind == "status" and change.after in _FINAL:
+                break
+            if change.kind == "queue":
+                types = [c.before for c in ticket.changes if c.kind == "type"]
+                chosen = types[0] if types else ticket.type
+                rows[chosen, change.before, change.after] += 1
+                break
+    partial = history_since is not None and history_since > period.since
+    return {
+        "since": history_since.isoformat() if history_since and partial else None,
+        "count": rows.total(),
+        "total": len(cohort),
+        "rows": [
+            {"type": kind, "from": before, "to": after, "count": count}
+            for (kind, before, after), count in sorted(
+                rows.items(), key=lambda item: (-item[1], item[0])
+            )
+        ],
+    }
+
+
+def handled(tickets: Iterable[TicketHistory], period: Period) -> tuple[Counter[str], Counter[str]]:
+    """Сколько разных обращений сотрудник получил и сколько перевели от него в другую очередь;
+    ключ — код сотрудника из истории. Перевод пишет «очередь», следом «исполнитель»."""
+    received: Counter[str] = Counter()
+    moved: Counter[str] = Counter()
+    for ticket in tickets:
+        got, lost = set(), set()
+        transferring = False
+        for change in ticket.changes:
+            if change.kind == "queue":
+                transferring = True
+            elif change.kind == "assignee":
+                if change.at in period:
+                    if change.after != change.before:
+                        got.add(change.after)
+                    if transferring:
+                        lost.add(change.before)
+                transferring = False
+        received.update(got - {""})
+        moved.update(lost - {""})
+    return received, moved
 
 
 def time_to_first_value(

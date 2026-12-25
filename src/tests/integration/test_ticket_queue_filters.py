@@ -51,8 +51,11 @@ def board(operator: Any, own: ClientCompany, make_ticket: Callable[..., Ticket])
     other = staff()
     t = {
         "mine": make_ticket(own, assignee=operator, first_response_due_at=now + timedelta(hours=3)),
-        "overdue": make_ticket(own, assignee=other, first_response_due_at=now - timedelta(hours=1)),
-        "night": make_ticket(own, arrived_after_hours=True),
+        # Вопросы аккаунт-менеджеру: сроки чужих очередей в его счётчики не входят (#285, П6).
+        "overdue": make_ticket(
+            own, assignee=other, first_response_due_at=now - timedelta(hours=1), queue="owner"
+        ),
+        "night": make_ticket(own, arrived_after_hours=True, queue="owner"),
         "answered_night": make_ticket(
             own, arrived_after_hours=True, first_responded_at=now, assignee=operator
         ),
@@ -84,7 +87,7 @@ def test_views_filter_and_counts(operator: Any, board: dict[str, Any]) -> None:
 def test_night_with_pages(
     operator: Any, own: ClientCompany, make_ticket: Callable[..., Ticket]
 ) -> None:
-    night = [make_ticket(own, arrived_after_hours=True) for _ in range(3)]
+    night = [make_ticket(own, arrived_after_hours=True, queue="owner") for _ in range(3)]
     make_ticket(own)
     client = client_for(operator)
 

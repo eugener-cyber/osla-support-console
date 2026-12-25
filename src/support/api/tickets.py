@@ -45,7 +45,7 @@ from support.models import (
     TicketMessage,
 )
 from support.notifications.tasks import Kind, notify_after_commit
-from support.queue import hide_old_final, queue_order
+from support.queue import hide_old_final, overdue, own_topics, queue_order, unanswered
 from support.scope import ensure_visible, filter_by_scope, scope_for, ticket_ids_for, visible_basis
 from support.services.routing import TicketQueue
 from support.services.tickets import (
@@ -310,6 +310,7 @@ class QueueQuery(serializers.Serializer[Any]):
         required=False,
         help_text="Созданные за последние N дней, граница как у периода дашборда (#244)",
     )
+    queue = serializers.ChoiceField(choices=[q.value for q in TicketQueue], required=False)
 
     def validate_assignee(self, value: str) -> str | UUID:
         if value == "none":
@@ -320,16 +321,16 @@ class QueueQuery(serializers.Serializer[Any]):
             raise serializers.ValidationError("none или UUID сотрудника") from None
 
 
-def _views(now: Any, staff: object) -> dict[str, Q]:
+def _views(now: Any, staff: object, timed: Q) -> dict[str, Q]:
     """Быстрые отборы очереди (#180): все три — только незакрытые, как и их счётчики (#184).
     «Ночные» — по признаку, сохранённому при создании обращения: если календаря на тот момент
-    не было, обращение ночным не считается (ADR-0009)."""
+    не было, обращение ночным не считается (ADR-0009). ``timed`` сужает отборы по сроку ответа:
+    аккаунт-менеджеру — без чужих тем (``own_topics``, #285)."""
     unfinished = ~Q(status__in=FINAL_STATUSES)
-    waiting = Q(first_responded_at__isnull=True) & unfinished
     return {
         "mine": Q(assignee_id=getattr(staff, "pk", None)) & unfinished,
-        "overdue": waiting & Q(first_response_due_at__lte=now),
-        "night": waiting & Q(arrived_after_hours=True),
+        "overdue": overdue(now) & timed,
+        "night": unanswered() & Q(arrived_after_hours=True) & timed,
         "specialist": Q(status=TicketStatus.WAITING_STAFF),
     }
 
@@ -440,7 +441,9 @@ class QueueCountsSerializer(serializers.Serializer[Any]):
 class QueuePageSerializer(serializers.Serializer[Any]):
     count = serializers.IntegerField(help_text="Всего по фильтру")
     counts = QueueCountsSerializer(
-        help_text="Быстрые отборы по незакрытым обращениям; учитывают company и assignee"
+        help_text="Быстрые отборы по незакрытым обращениям; учитывают company, assignee, section, "
+        "created и queue. Без queue в overdue и night аккаунт-менеджера входят только очередь owner "
+        "и обращения, где исполнитель он сам или тот, кого он замещает"
     )
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
@@ -471,6 +474,14 @@ class TicketQueueView(APIView):
             OpenApiParameter("company", OpenApiTypes.UUID),
             OpenApiParameter("assignee", str, description="none или UUID сотрудника"),
             OpenApiParameter("section", str, description="none или код раздела продукта"),
+            OpenApiParameter(
+                "queue",
+                str,
+                enum=[q.value for q in TicketQueue],
+                description="Очередь обращения. Без неё overdue и night у аккаунт-менеджера не "
+                "включают технические и коммерческие обращения, кроме тех, где исполнитель он сам "
+                "или тот, кого он замещает",
+            ),
             OpenApiParameter(
                 "created",
                 str,
@@ -506,7 +517,11 @@ class TicketQueueView(APIView):
             items = items.filter(section__code=wanted["section"])
         if "created" in wanted:
             items = items.filter(created_at__gt=now - timedelta(days=int(wanted["created"])))
-        views = _views(now, request.user)
+        if "queue" in wanted:
+            items = items.filter(queue=wanted["queue"])
+        # Очередь выбрана явно — показать её целиком: сужение дало бы обманчивую пустоту.
+        timed = Q() if "queue" in wanted else own_topics(request.user, now)
+        views = _views(now, request.user, timed)
         open_items = items.exclude(status__in=FINAL_STATUSES)
         counts = open_items.aggregate(
             **{name: Count("id", filter=condition) for name, condition in views.items()}

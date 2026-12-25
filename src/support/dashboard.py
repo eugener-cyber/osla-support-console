@@ -40,6 +40,8 @@ from support.models import (
     TicketEvent,
     TicketMessage,
 )
+from support.queue import overdue as overdue_tickets
+from support.queue import own_topics
 from support.scope import application_filter, scope_for
 from support.services.applications import OPEN_STATUSES, ApplicationStatus
 from support.services.business_time import (
@@ -60,8 +62,10 @@ from support.services.dashboard import (
 from support.services.dashboard_quality import (
     Change,
     TicketHistory,
+    handled,
     quality,
     time_to_first_value,
+    transfers,
 )
 from support.services.funnel import DEFAULT_THRESHOLDS, Signal, Stage, stuck_episodes
 from support.services.tickets import FINAL_STATUSES, TicketType
@@ -93,13 +97,6 @@ class _TicketFacts:
     @property
     def is_open(self) -> bool:
         return self.status not in _FINAL
-
-    def is_overdue(self, now: datetime) -> bool:
-        """Открыто, первого ответа нет, срок первого ответа прошёл."""
-        return (
-            self.is_open and self.responded_at is None
-            and self.due_at is not None and self.due_at < now
-        )  # fmt: skip
 
 
 def _tickets(condition: Q) -> list[_TicketFacts]:
@@ -151,6 +148,16 @@ def _empty_row(member: StaffMember) -> dict[str, Any]:
     }  # fmt: skip
 
 
+def _norm(tickets: Iterable[_TicketFacts], period: Period) -> tuple[int, int]:
+    """Первый ответ в норматив: x из y."""
+    counted = [
+        (t.responded_at, t.due_at) for t in tickets
+        if t.due_at is not None and (t.due_at in period or t.responded_at in period)
+    ]  # fmt: skip
+    met = sum(at is not None and due is not None and at <= due for at, due in counted)
+    return met, len(counted)
+
+
 def _ticket_metrics(
     row: dict[str, Any],
     tickets: list[_TicketFacts],
@@ -170,15 +177,13 @@ def _ticket_metrics(
                 )
             except CalendarGapError:
                 pass  # без календаря минуты не посчитать: обращение не входит в медиану
-        if ticket.due_at is not None and (ticket.due_at in period or ticket.responded_at in period):
-            row["normTotal"] += 1
-            row["normMet"] += responded is not None and responded <= ticket.due_at
         row["resolvedFirstTime"] += resolved and ticket.reopened == 0
         row["reopened"] += ticket.reopened > 0 and (resolved or ticket.is_open)
         if resolved and ticket.rating is not None:
             row["ratingCount"] += 1
             row["ratingSum"] += ticket.rating
         row["blockersRemoved"] += resolved and ticket.type == TicketType.BLOCKING
+    row["normMet"], row["normTotal"] = _norm(tickets, period)
     row["firstResponseMedianMinutes"] = median(minutes)
 
 
@@ -302,6 +307,16 @@ def _application_metrics(rows: dict[UUID, dict[str, Any]], period: Period) -> No
             rows[owner]["contactOnTime"] += contact is not None and contact <= due
 
 
+def _active_in(period: Period) -> Q:
+    """Обращения, которые могут войти в строку сотрудника за период."""
+    return (
+        ~Q(status__in=_FINAL)
+        | Q(resolved_at__gt=period.since)
+        | Q(first_responded_at__gt=period.since)
+        | Q(first_response_due_at__gt=period.since)
+    )
+
+
 def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str, Any]]:
     rows = {member.pk: _empty_row(member) for member in members}
     calendar = StoredCalendar()  # один на расчёт: годы календаря читаются один раз
@@ -312,15 +327,7 @@ def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str,
     for span in spans:
         if span.company_id in live and owner_at([span], span.company_id, period.now):
             rows[span.operator_id]["companies"] += 1
-    tickets = _tickets(
-        Q(assignee__in=rows)
-        & (
-            ~Q(status__in=_FINAL)
-            | Q(resolved_at__gt=period.since)
-            | Q(first_responded_at__gt=period.since)
-            | Q(first_response_due_at__gt=period.since)
-        )
-    )
+    tickets = _tickets(Q(assignee__in=rows) & _active_in(period))
     by_assignee: dict[UUID | None, list[_TicketFacts]] = defaultdict(list)
     for ticket in tickets:
         by_assignee[ticket.assignee_id].append(ticket)
@@ -340,15 +347,15 @@ def _operator_rows(members: list[StaffMember], period: Period) -> list[dict[str,
     return sorted(rows.values(), key=lambda row: (row["name"], row["id"]))
 
 
-def _quality(visible: Iterable[UUID], period: Period) -> dict[str, Any]:
-    """Показатели качества по видимым компаниям (#227): обращения, открытые сейчас или
-    менявшиеся и созданные за период, и их история — двумя запросами."""
+def _ticket_histories(visible: Iterable[UUID], period: Period) -> list[TicketHistory]:
+    """Обращения видимых компаний, открытые сейчас или менявшиеся и созданные за период, и их
+    история — двумя запросами."""
     rows = list(
         Ticket.objects.filter(company_id__in=visible, merged_into__isnull=True)
         .filter(
             ~Q(status__in=_FINAL) | Q(updated_at__gt=period.since) | Q(created_at__gt=period.since)
         )
-        .values_list("id", "created_at", "status", "section__code", "section__name")
+        .values_list("id", "created_at", "status", "section__code", "section__name", "type")
     )
     changes: dict[UUID, list[Change]] = defaultdict(list)
     for ticket_id, at, kind, before, after in (
@@ -357,10 +364,14 @@ def _quality(visible: Iterable[UUID], period: Period) -> dict[str, Any]:
         .values_list("ticket_id", "created_at", "kind", "before", "after")
     ):
         changes[ticket_id].append(Change(at, kind, before, after))
-    histories = [
-        TicketHistory(created, status, (code, name) if code else None, changes[pk])
-        for pk, created, status, code, name in rows
+    return [
+        TicketHistory(created, status, (code, name) if code else None, changes[pk], kind)
+        for pk, created, status, code, name, kind in rows
     ]
+
+
+def _quality(histories: list[TicketHistory], period: Period) -> dict[str, Any]:
+    """Показатели качества по истории обращений (#227)."""
     calendar = StoredCalendar()
     schedule = current_schedule()
 
@@ -372,6 +383,49 @@ def _quality(visible: Iterable[UUID], period: Period) -> dict[str, Any]:
 
     since = TicketEvent.objects.aggregate(first=Min("created_at"))["first"]
     return quality(histories, period, since, minutes)
+
+
+def _transfers_since() -> datetime | None:
+    """С какого момента история хранит переводы: события исполнителя появились вместе с ними (П4).
+    Событие, записанное при создании, чуть позже самого обращения — берём время обращения."""
+    first = (
+        TicketEvent.objects.filter(kind=TicketEvent.Kind.ASSIGNEE)
+        .order_by("created_at", "id")
+        .values_list("created_at", "before", "staff", "ticket__created_at")
+        .first()
+    )
+    if first is None:
+        return None
+    at, before, staff, created_at = first
+    return created_at if before == "" and staff is None else at
+
+
+def _specialist_rows(
+    histories: list[TicketHistory], visible: Iterable[UUID], period: Period
+) -> list[dict[str, Any]]:
+    """Инженеры и коммерческие специалисты (#285, П6): все числа — по неудалённым компаниям."""
+    members = list(
+        StaffMember.objects.filter(
+            role__in=[StaffRole.ENGINEER, StaffRole.COMMERCIAL], is_blocked=False
+        ).order_by("full_name", "id")
+    )
+    received, moved = handled(histories, period)
+    by_assignee: dict[UUID | None, list[_TicketFacts]] = defaultdict(list)
+    for ticket in _tickets(Q(assignee__in=members, company_id__in=visible) & _active_in(period)):
+        by_assignee[ticket.assignee_id].append(ticket)
+    rows = []
+    for member in members:
+        tickets = by_assignee[member.pk]
+        met, total = _norm(tickets, period)
+        rows.append(
+            {
+                "id": str(member.pk), "name": member.full_name, "role": member.role,
+                "received": received[member.pk.hex], "normMet": met, "normTotal": total,
+                "resolved": sum(t.resolved_at in period for t in tickets),
+                "movedAway": moved[member.pk.hex],
+            }
+        )  # fmt: skip
+    return rows
 
 
 def build(member: StaffMember, now: datetime) -> dict[str, Any]:
@@ -391,7 +445,7 @@ def build(member: StaffMember, now: datetime) -> dict[str, Any]:
     }
     open_tickets = _tickets(Q(company_id__in=visible) & ~Q(status__in=_FINAL))
     overdue = sorted(
-        (t for t in open_tickets if t.is_overdue(now)),
+        _tickets(Q(company_id__in=visible) & overdue_tickets(now) & own_topics(member, now)),
         key=lambda t: (t.due_at or now, t.number),
     )
     stages = stage_dates_for(visible.values())
@@ -446,6 +500,7 @@ def build(member: StaffMember, now: datetime) -> dict[str, Any]:
         if service
         else [member]
     )
+    histories = _ticket_histories(visible, period)
     return {
         "scope": "service" if service else "own",
         "summary": {
@@ -456,7 +511,10 @@ def build(member: StaffMember, now: datetime) -> dict[str, Any]:
             "applicationsWithoutContact": waiting.count(),
         },
         "operators": _operator_rows(members, period),
-        "quality": _quality(visible, period)
+        "quality": _quality(histories, period)
         | {"timeToFirstValue": time_to_first_value(stages.values(), period)},
+        # Точность тем и работа других ролей — только руководителю (#285, П6).
+        "specialists": _specialist_rows(histories, visible, period) if service else None,
+        "transfers": transfers(histories, period, _transfers_since()) if service else None,
         "attention": attention,
     }

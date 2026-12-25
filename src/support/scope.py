@@ -126,6 +126,15 @@ def substituting_companies(staff: object, now: datetime) -> frozenset[UUID]:
     )
 
 
+def substituted_ids(staff: StaffMember, now: datetime) -> frozenset[UUID]:
+    """Кого сотрудник сейчас замещает."""
+    return frozenset(
+        Substitution.objects.live()
+        .filter(_active(now, open_end=False), substitute=staff)
+        .values_list("absent_id", flat=True)
+    )
+
+
 def application_filter(staff: object, now: datetime) -> Q | None:
     """Какие заявки видит сотрудник (ADR-0015); ``None`` — никакие.
 
@@ -138,12 +147,7 @@ def application_filter(staff: object, now: datetime) -> Q | None:
         return Q()
     if staff.role != StaffRole.OPERATOR:
         return None
-    absent = (
-        Substitution.objects.live()
-        .filter(_active(now, open_end=False), substitute=staff)
-        .values_list("absent_id", flat=True)
-    )
-    return Q(assignee_id__in={staff.id, *absent})
+    return Q(assignee_id__in={staff.id, *substituted_ids(staff, now)})
 
 
 def filter_by_scope[M: Model](
