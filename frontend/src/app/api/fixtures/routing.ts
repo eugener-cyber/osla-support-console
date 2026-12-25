@@ -1,6 +1,6 @@
 // Правила очередей в имитации сервера: те же правила, что в support/routing_rules.py (#285).
 import type { TicketRouting, TicketRoutingChange } from '../../../entities/routing/model';
-import { TICKET_TYPES } from '../../../entities/ticket/model';
+import { TICKET_TYPES, type TicketQueue, type TicketType } from '../../../entities/ticket/model';
 import { ForbiddenError, ValidationError } from './errors';
 import { operatorLevel } from './session';
 
@@ -62,4 +62,9 @@ export function changeTicketRouting(change: TicketRoutingChange): TicketRouting 
     };
   }
   return routing;
+}
+
+/** Очередь типа по действующим правилам — для перевода при смене типа (П4). */
+export function queueOf(type: TicketType): TicketQueue {
+  return routing.routes.find((route) => route.type === type)?.queue ?? 'owner';
 }

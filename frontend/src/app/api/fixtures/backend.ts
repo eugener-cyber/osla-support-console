@@ -1,3 +1,6 @@
+import type { Person } from '../../../entities/staffing/model';
+import { ENGINEERS } from './escalations';
+import { queueOf } from './routing';
 import {
   type CompanyCard,
   type CompanyContacts,
@@ -30,6 +33,9 @@ import {
   type TicketUpdate,
   type BulkRequest,
   type BulkResult,
+  type TicketQueue,
+  type TicketTransfer,
+  type TicketType,
 } from '../../../entities/ticket/model';
 import { CONTACTS, PERMISSIONS, TECHNICAL } from './companyExtras';
 import { FEEDS } from './feeds';
@@ -327,11 +333,16 @@ function toQueueItem(ticket: Ticket): TicketQueueItem {
 /** Обращение коммерческого специалиста (#285). Упрощение: другим ролям исполнитель прежний. */
 const SPECIALIST_TICKET = 't4';
 
+/** Исполнители переданных обращений (П4); новые данные после сброса начинают с пустого. */
+const transferred = new WeakMap<Ticket, Person | null>();
+
 /** Как `own_tickets` на сервере: своё и незакрытое, сверх области компаний. */
 function isSpecialistOwn(ticket: Ticket): boolean {
   return (
     operatorLevel() === 'commercial' &&
-    ticket.id === SPECIALIST_TICKET &&
+    (transferred.has(ticket)
+      ? transferred.get(ticket)?.id === ME.commercial.id
+      : ticket.id === SPECIALIST_TICKET) &&
     !FINAL_STATUSES.has(ticket.status)
   );
 }
@@ -365,7 +376,14 @@ function present(ticket: Ticket): Ticket {
 /** Очередь обращений компаний из портфеля оператора; фильтр по статусу — на сервере. */
 /** Очередь страницей, как у сервера. Правило «старые закрытые — по фильтру» имитация не повторяет: в фикстурах нет времени решения. */
 /** Исполнитель в имитации: обращения «Балтийской» ведёт Борис, остальные — текущий оператор. */
-function assigneeOf(ticket: Ticket): { assigneeId: string; assigneeName: string } {
+function assigneeOf(ticket: Ticket): {
+  assigneeId: string | null;
+  assigneeName: string | null;
+} {
+  const moved = transferred.get(ticket);
+  if (moved !== undefined) {
+    return { assigneeId: moved?.id ?? null, assigneeName: moved?.fullName ?? null };
+  }
   if (isSpecialistOwn(ticket)) {
     return { assigneeId: ME.commercial.id, assigneeName: ME.commercial.fullName };
   }
@@ -494,6 +512,52 @@ export function replyTicket(id: string, text: string, at: Date = new Date()): Ti
  * Смена статуса и типа. Перевод в «Решено» или «Закрыто» — только с причиной из списка.
  * Срок норматива при смене типа настоящий сервер пересчитает по business_time; имитация его не меняет.
  */
+/** Кому очередь отдаёт обращение: упрощение — первый сотрудник роли, без нагрузки. */
+function candidateOf(ticket: Ticket, queue: TicketQueue): Person {
+  if (queue === 'technical') {
+    return ENGINEERS[0] ?? ME.L3;
+  }
+  if (queue === 'commercial') {
+    return ME.commercial;
+  }
+  return ticket.companyName.startsWith('Балтийск')
+    ? { id: 'op2', fullName: 'Оператор Борис' }
+    : { id: CURRENT_OPERATOR_ID, fullName: 'Оператор Анна' };
+}
+
+/** Очередь после смены типа или отказ — как `_queue_for` на сервере. */
+function queueAfter(ticket: Ticket, type: TicketType): TicketQueue {
+  if (ticket.status === 'closed') {
+    throw new ValidationError('Обращение закрыто: тип не меняется');
+  }
+  if (type === ticket.type) {
+    return ticket.queue;
+  }
+  const queue = queueOf(type);
+  const linked = ticket.problem !== null || ticket.incident !== null;
+  if (queue === 'commercial' && ticket.queue !== queue && linked) {
+    throw new ValidationError('Сначала отвяжите обращение от проблемы или инцидента');
+  }
+  return queue;
+}
+
+/** Предпросмотр перевода (#285, П4); null — обращение не видно (404). */
+export function getTicketTransfer(id: string, type: TicketType): TicketTransfer | null {
+  const ticket = findTicket(id);
+  if (!ticket) {
+    return null;
+  }
+  const queue = queueAfter(ticket, type);
+  const moves = queue !== ticket.queue;
+  return {
+    moves,
+    queue,
+    assigneeName: moves
+      ? candidateOf(ticket, queue).fullName
+      : (assigneeOf(ticket).assigneeName ?? null),
+  };
+}
+
 export function updateTicket(update: TicketUpdate): Ticket | null {
   const ticket = findTicket(update.id);
   if (!ticket) {
@@ -503,8 +567,17 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
   if (update.status !== undefined && !OPERATOR_TARGETS[ticket.status].includes(update.status)) {
     throw new ValidationError('Нельзя перевести обращение в этот статус');
   }
-  if (update.type !== undefined && ticket.status === 'closed') {
-    throw new ValidationError('Обращение закрыто: тип не меняется');
+  const queue = update.type === undefined ? ticket.queue : queueAfter(ticket, update.type);
+  const moves = queue !== ticket.queue;
+  const reason = (update.transferNote ?? '').trim();
+  if (update.type === ticket.type && reason !== '') {
+    throw new ValidationError('Обращение уже этого типа');
+  }
+  if (update.transferQueue !== undefined && update.transferQueue !== queue) {
+    throw new ValidationError('Правила очередей изменились: проверьте, куда уйдёт обращение');
+  }
+  if (moves && reason === '') {
+    throw new ValidationError('Укажите, почему обращение передаётся');
   }
   if (update.status && FINAL_STATUSES.has(update.status)) {
     const reason = CLOSE_REASONS.find((value) => value === update.closeReason);
@@ -529,12 +602,24 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
     ['type', ticket.type, update.type ?? ticket.type],
   ] as const) {
     if (before !== after) {
-      const remark = kind === 'status' ? note : '';
+      const remark = kind === 'status' ? note : moves ? '' : reason;
       ticket.history = [
         ...ticket.history,
         { at, kind, before, after, staffName: STAFF_NAME, note: remark },
       ];
     }
+  }
+  if (moves) {
+    const next = candidateOf(ticket, queue);
+    const was = assigneeOf(ticket).assigneeName ?? '';
+    const event = { at, staffName: STAFF_NAME };
+    ticket.history = [
+      ...ticket.history,
+      { ...event, kind: 'queue', before: ticket.queue, after: queue, note: '' },
+      { ...event, kind: 'assignee', before: was, after: next.fullName, note: reason },
+    ];
+    ticket.queue = queue;
+    transferred.set(ticket, next);
   }
   ticket.status = update.status ?? ticket.status;
   ticket.type = update.type ?? ticket.type;

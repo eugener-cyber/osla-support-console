@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 
 import {
   useGetCompanyQuery,
@@ -18,7 +18,9 @@ import {
   TICKET_STATUS_LABELS,
   TICKET_TYPE_LABELS,
   type TicketCompanyCard,
+  type TicketQueue,
   type TicketStatus,
+  type TransferNotice,
 } from '../../entities/ticket/model';
 import { dateTime } from '../../shared/lib/format';
 import { describe } from '../../widgets/feed-sessions/describe';
@@ -112,6 +114,14 @@ function ShortCompany({ card }: { card: TicketCompanyCard }) {
   );
 }
 
+/** Что и когда сохранили в этом обращении. */
+interface Saved {
+  ticketId: string;
+  at: number;
+  status: TicketStatus;
+  movedTo: TicketQueue | null;
+}
+
 /**
  * Своё обращение решено, и вместе с ним закончился доступ (#285, ADR-0025): объяснить, а не
  * показать «не найдено».
@@ -165,8 +175,12 @@ export function TicketPage() {
   const setReply = (text: string) => {
     setDraft({ ticketId, text });
   };
-  // Последний статус, сохранённый здесь: итоговый объясняет, почему обращение стало недоступно.
-  const [saved, setSaved] = useState<{ ticketId: string; status: TicketStatus } | null>(null);
+  // Последнее сохранение здесь: объясняет, почему обращение стало недоступно.
+  const [saved, setSaved] = useState<Saved | null>(null);
+  if (saved && ticket && (fulfilledTimeStamp ?? 0) > saved.at) {
+    // Обращение загрузилось уже после сохранения: доступ остался, объяснять нечего.
+    setSaved(null);
+  }
   const { data: me } = useGetMeQuery(undefined);
   const companyOpen = seesCompanies(me?.role);
 
@@ -174,7 +188,15 @@ export function TicketPage() {
     return <p role="status">Загрузка…</p>;
   }
   if (error && 'status' in error && error.status === 404) {
-    return saved?.ticketId === ticketId && FINAL_STATUSES.has(saved.status) ? (
+    if (saved?.ticketId !== ticketId) {
+      return <NotFoundPage />;
+    }
+    if (saved.movedTo !== null) {
+      // Передача важнее решения: исполнитель уже другой, обращение сюда не вернётся.
+      const state: TransferNotice = { transferredTo: saved.movedTo };
+      return <Navigate to="/tickets" replace state={state} />;
+    }
+    return FINAL_STATUSES.has(saved.status) ? (
       <AccessEnded status={saved.status} />
     ) : (
       <NotFoundPage />
@@ -209,8 +231,8 @@ export function TicketPage() {
           <StatusForm
             key={`${ticket.status}-${ticket.type}`}
             ticket={ticket}
-            onStatusSaved={(status) => {
-              setSaved({ ticketId, status });
+            onSaved={(result) => {
+              setSaved({ ticketId, at: Date.now(), ...result });
             }}
           />
           <SectionForm key={ticket.section?.code ?? ''} ticket={ticket} />

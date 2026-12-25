@@ -130,11 +130,38 @@ export interface ProductSection {
  */
 export interface TicketEvent {
   at: string;
-  kind: 'status' | 'type' | 'section' | 'problem' | 'incident' | 'merge';
+  kind:
+    | 'status'
+    | 'type'
+    | 'section'
+    | 'problem'
+    | 'incident'
+    | 'merge'
+    /** Исполнитель: в `before` и `after` — имена (#285, П4). */
+    | 'assignee'
+    | 'queue';
   before: string;
   after: string;
   staffName: string | null;
   note: string;
+}
+
+/** Очередь обращения (#285, ADR-0025). `commercial` разбирают коммерческие специалисты. */
+export type TicketQueue = 'owner' | 'technical' | 'commercial';
+
+export const TICKET_QUEUE_LABELS: Record<TicketQueue, string> = {
+  owner: 'Аккаунт-менеджер компании',
+  technical: 'Техническая',
+  commercial: 'Коммерческая',
+};
+
+/** Куда уйдёт обращение при смене типа (GET tickets/{id}/transfer/, П4). */
+export interface TicketTransfer {
+  /** Очередь другая: нужна заметка. */
+  moves: boolean;
+  queue: TicketQueue;
+  /** null — назначить некому: обращение увидит руководитель. */
+  assigneeName: string | null;
 }
 
 /** Краткая карточка компании в обращении (#285): её видит и роль без доступа к компаниям. */
@@ -147,6 +174,7 @@ export interface TicketCompanyCard {
 }
 
 export interface Ticket extends Omit<TicketQueueItem, 'assigneeId' | 'assigneeName'> {
+  queue: TicketQueue;
   companyCard: TicketCompanyCard;
   authorId: string;
   /** Контекст, прикреплённый при создании: роль, устройство и действия за 30 минут. */
@@ -263,6 +291,17 @@ export interface TicketUpdate {
   closeReason?: string | undefined;
   /** Кого или чего ждём — только для «Ждём специалиста» (#225); видят только сотрудники. */
   waitingNote?: string | undefined;
+  /** Почему передаём — если новый тип другой очереди (#285, П4); видят только сотрудники. */
+  transferNote?: string | undefined;
+  /** Очередь из предпросмотра: правила успели смениться — сервер откажет. */
+  transferQueue?: TicketQueue | undefined;
+}
+
+export const TRANSFER_NOTE_MAX = 300;
+
+/** Сообщение списку обращений: переданное больше не видно (состояние перехода). */
+export interface TransferNotice {
+  transferredTo: TicketQueue;
 }
 
 /** Значение события истории по-русски: статус и тип — по подписям, раздел — по справочнику. */
@@ -280,7 +319,9 @@ export function eventValue(
       ? TICKET_STATUS_LABELS
       : event.kind === 'type'
         ? TICKET_TYPE_LABELS
-        : {};
+        : event.kind === 'queue'
+          ? TICKET_QUEUE_LABELS
+          : {};
   if (event.kind !== 'section') {
     return labels[code] ?? code;
   }

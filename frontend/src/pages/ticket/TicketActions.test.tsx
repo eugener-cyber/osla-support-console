@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -39,9 +39,13 @@ describe('действия оператора в обращении', () => {
     renderTicket('t4');
     const save = await screen.findByRole('button', { name: 'Сохранить' });
     expect(save).toBeDisabled();
-    await userEvent.selectOptions(screen.getByLabelText('Тип'), 'Технический вопрос');
+    await userEvent.selectOptions(screen.getByLabelText('Тип'), 'Предложение по развитию');
+    await waitFor(() => {
+      expect(save).toBeEnabled();
+    });
+    expect(screen.queryByLabelText('Почему передаёте')).toBeNull(); // очередь та же
     await userEvent.click(save);
-    expect(await screen.findByText(/Технический вопрос · Новое/)).toBeInTheDocument();
+    expect(await screen.findByText(/Предложение по развитию · Новое/)).toBeInTheDocument();
   });
 
   it('закрыть без причины нельзя, с причиной — можно, причина видна', async () => {
@@ -81,7 +85,8 @@ describe('действия оператора в обращении', () => {
     const spy = vi.spyOn(backend, 'updateTicket');
     renderTicket('t4');
     await userEvent.selectOptions(await screen.findByLabelText('Тип'), 'Технический вопрос');
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await userEvent.type(await screen.findByLabelText('Почему передаёте'), 'Сбой');
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить и передать' }));
     expect(await screen.findByText(/Технический вопрос · Ждём специалиста/)).toBeInTheDocument();
     expect(spy).toHaveBeenCalledWith({
       id: 't4',
@@ -89,6 +94,8 @@ describe('действия оператора в обращении', () => {
       type: 'technical',
       closeReason: undefined,
       waitingNote: undefined,
+      transferNote: 'Сбой',
+      transferQueue: 'technical',
     });
   });
 
@@ -111,12 +118,13 @@ describe('ошибки', () => {
     });
     renderTicket('t4');
     await userEvent.selectOptions(await screen.findByLabelText('Тип'), 'Коммерческий вопрос');
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await userEvent.type(await screen.findByLabelText('Почему передаёте'), 'Счёт');
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить и передать' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('сервер недоступен');
     spy.mockImplementation(() => {
       throw new backend.ValidationError('Нельзя перевести обращение из «Решено» в «Новое»');
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Сохранить и передать' }));
     // Текст сервера, а не догадка экрана о причине закрытия (#155).
     expect(
       await screen.findByText('Нельзя перевести обращение из «Решено» в «Новое»'),

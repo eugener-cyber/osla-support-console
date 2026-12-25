@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 
 import {
   useGetMeQuery,
@@ -28,12 +28,14 @@ import {
   QUEUE_VIEWS,
   type QueueCreated,
   type QueueView,
+  TICKET_QUEUE_LABELS,
   TICKET_STATUS_LABELS,
   TICKET_STATUS_TONES,
   TICKET_STATUSES,
   TICKET_TYPE_LABELS,
   type TicketQueueItem,
   type TicketStatus,
+  type TransferNotice,
 } from '../../entities/ticket/model';
 import styles from './TicketsPage.module.scss';
 
@@ -119,6 +121,8 @@ export function TicketsPage() {
   const section = params.get('section') ?? undefined;
   const created = parseCreated(params.get('created'));
   const { data: me } = useGetMeQuery(undefined);
+  // Пришли из карточки переданного обращения (#285, П4).
+  const notice = useLocation().state as TransferNotice | null;
   // Без доступа к компаниям отбора нет: параметр из чужой ссылки сузил бы очередь без возврата.
   const byCompany = seesCompanies(me?.role);
   const company = byCompany ? (params.get('company') ?? undefined) : undefined;
@@ -213,6 +217,9 @@ export function TicketsPage() {
   return (
     <>
       <h1>Обращения</h1>
+      {notice && (
+        <p role="status">Обращение передано: {TICKET_QUEUE_LABELS[notice.transferredTo]}.</p>
+      )}
       <div className={styles.views} role="group" aria-label="Быстрый отбор">
         <button
           type="button"

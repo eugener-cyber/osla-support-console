@@ -90,6 +90,8 @@ import type {
   TicketUpdate,
   BulkRequest,
   BulkResult,
+  TicketTransfer,
+  TicketType,
 } from '../../entities/ticket/model';
 import { serverQuery } from './serverQuery';
 
@@ -398,6 +400,13 @@ export const consoleApi = createApi({
         (id) => `tickets/${id}/`,
       ),
       providesTags: (_result, _error, id) => [{ type: 'Ticket', id }],
+    }),
+    /** Предпросмотр смены типа (#285, П4): куда уйдёт обращение. */
+    getTicketTransfer: build.query<TicketTransfer, { id: string; type: TicketType }>({
+      queryFn: endpoint(
+        (backend, { id, type }) => backend.getTicketTransfer(id, type),
+        ({ id, type }) => ({ url: `tickets/${id}/transfer/`, params: { type } }),
+      ),
     }),
     replyTicket: build.mutation<Ticket, { id: string; text: string }>({
       queryFn: endpoint(
@@ -1126,6 +1135,7 @@ export const {
   useMarkStageMutation,
   useGetPortfolioQuery,
   useGetTicketQuery,
+  useGetTicketTransferQuery,
   useGetTicketQueueQuery,
   useGetTicketAssigneesQuery,
   useGetCompanyOptionsQuery,
