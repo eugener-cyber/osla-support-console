@@ -39,7 +39,7 @@ APP = "https://app.osla.example"
 @pytest.fixture
 def core(monkeypatch: pytest.MonkeyPatch) -> FakeCore:
     fake = FakeCore()
-    monkeypatch.setattr(on_demand, "CoreGateway", lambda **_: fake.gateway())
+    monkeypatch.setattr(on_demand, "CoreGateway", fake.gateway)
     return fake
 
 
@@ -183,10 +183,28 @@ def test_broken_answer_affects_only_that_user(core: FakeCore) -> None:
 
 
 @pytest.mark.django_db
-def test_budget_is_shared_by_all_core_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_budget_is_shared_by_all_core_calls(core: FakeCore) -> None:
+    """Каждый вызов ограничен остатком общего срока: на компанию остаётся меньше, чем было."""
+    org = core.add("organizations", organization())
+    home = core.add("companies", core_company(main_organization_id=org["id"]))
+    person = core.add("users", core_user(home["id"]))
+    core.on_request = lambda _: time.sleep(0.1)
+
+    response = jwt_client(person["id"], home["id"]).post(LIST, NEW, format="json")
+
+    assert response.status_code == 201
+    limits = [request.extensions["timeout"]["read"] for request in core.requests]
+    assert len(limits) == 3
+    for spent, limit in enumerate(limits):
+        assert 0 < limit <= on_demand.BUDGET_SECONDS - spent * 0.1
+
+
+@pytest.mark.django_db
+def test_no_core_call_after_the_budget(core: FakeCore, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(on_demand, "BUDGET_SECONDS", 0)
 
     assert jwt_client(uuid4(), uuid4()).get(LIST).status_code == 503
+    assert core.requests == []
 
 
 def _get(user_id: str, company_id: str) -> int:
