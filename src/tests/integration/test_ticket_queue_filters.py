@@ -8,11 +8,20 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from support.audit import acting_as
-from support.models import AuditAction, AuditEntry, ClientCompany, CompanyAssignment, Ticket
+from support.models import (
+    AuditAction,
+    AuditEntry,
+    ClientCompany,
+    CompanyAssignment,
+    StaffMember,
+    Ticket,
+)
 from support.services.tickets import CLOSE_REASONS, TicketStatus
 from support.services.visibility import StaffRole
 from tests.integration.test_tickets_api import (
@@ -186,8 +195,71 @@ def test_assignees_for_lead_only_active_working_roles() -> None:
     assert {row["id"] for row in body} == {
         str(lead.id), str(am.id), str(engineer.id), str(commercial.id)
     }  # fmt: skip
-    assert all(set(row) == {"id", "fullName", "role"} for row in body)
+    assert all(set(row) == {"id", "fullName", "role", "active"} for row in body)
+    assert all(row["active"] is True for row in body)
     assert [row["fullName"] for row in body] == sorted(row["fullName"] for row in body)
+
+
+def _leave(member: StaffMember, how: str) -> None:
+    """Сотрудник больше не ведёт обращения: заблокирован или сменил роль."""
+    if how == "blocked":
+        member.is_blocked, member.blocked_at = True, timezone.now()
+    else:
+        member.role = StaffRole.ADMIN
+    member.save()
+
+
+@pytest.mark.parametrize("how", ["blocked", "admin"])
+def test_left_employee_is_listed_while_tickets_are_open(
+    how: str, own: ClientCompany, make_ticket: Callable[..., Ticket]
+) -> None:
+    """Его незакрытые обращения передаёт руководитель: он должен найти их отбором (#326)."""
+    lead, engineer = staff(StaffRole.LEAD), staff(StaffRole.ENGINEER)
+    tickets = [make_ticket(own, assignee=engineer, status=s) for s in (S.NEW, S.WAITING_USER)]
+    _leave(engineer, how)
+
+    def listed() -> list[bool]:
+        rows = client_for(lead).get(ASSIGNEES).json()
+        return [row["active"] for row in rows if row["id"] == str(engineer.pk)]
+
+    assert listed() == [False]  # одна строка на двух обращениях
+    assert ids(page(client_for(lead), assignee=str(engineer.pk))) == {str(t.pk) for t in tickets}
+    for_one = client_for(lead).get(ASSIGNEES, {"ticket": str(tickets[0].pk)}).json()
+    assert str(engineer.pk) not in {row["id"] for row in for_one}
+    assert all(row["active"] is True for row in for_one)
+    url = f"{QUEUE}{tickets[0].pk}/assignee/"
+    refused = client_for(lead).put(url, {"assignee": str(engineer.pk)}, format="json")
+    assert refused.status_code == 400
+
+    done = {"close_reason": next(iter(CLOSE_REASONS)), "resolved_at": timezone.now()}
+    Ticket.objects.filter(pk=tickets[0].pk).update(status=S.RESOLVED, **done)
+    assert listed() == [False]
+    Ticket.objects.filter(pk=tickets[1].pk).update(status=S.CLOSED, **done)
+    assert listed() == []
+
+
+def test_assignees_cost_does_not_grow(
+    own: ClientCompany, make_ticket: Callable[..., Ticket]
+) -> None:
+    client = client_for(staff(StaffRole.LEAD))
+
+    def grow(people: int, tickets: int) -> None:
+        for _ in range(people):
+            engineer = staff(StaffRole.ENGINEER)
+            for _ in range(tickets):
+                make_ticket(own, assignee=engineer)
+            _leave(engineer, "blocked")
+
+    def cost() -> tuple[int, int]:
+        with CaptureQueriesContext(connection) as queries:
+            rows = client.get(ASSIGNEES).json()
+        return len(queries), sum(not row["active"] for row in rows)
+
+    grow(1, 1)
+    first, _ = cost()
+    grow(4, 3)
+
+    assert cost() == (first, 5)
 
 
 @pytest.mark.parametrize(
