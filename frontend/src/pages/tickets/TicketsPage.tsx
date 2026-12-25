@@ -11,7 +11,11 @@ import {
 import { StatusChip } from '../../shared/ui/StatusChip';
 import { NormTimer, normLevel } from '../../entities/ticket/NormTimer';
 import { StaleNote, useStale } from '../../entities/ticket/StaleNote';
-import { section as accessSection } from '../../app/router/access';
+import {
+  managesTicketsInBulk,
+  section as accessSection,
+  seesCompanies,
+} from '../../app/router/access';
 import { BulkBar, BulkOutcome } from './BulkBar';
 import {
   BULK_LIMIT,
@@ -111,13 +115,15 @@ export function TicketsPage() {
   const [params, setParams] = useSearchParams();
   const status = parseStatus(params.get('status'));
   const view = parseView(params.get('view'));
-  const company = params.get('company') ?? undefined;
   const assignee = params.get('assignee') ?? undefined;
   const section = params.get('section') ?? undefined;
   const created = parseCreated(params.get('created'));
   const { data: me } = useGetMeQuery(undefined);
+  // Без доступа к компаниям отбора нет: параметр из чужой ссылки сузил бы очередь без возврата.
+  const byCompany = seesCompanies(me?.role);
+  const company = byCompany ? (params.get('company') ?? undefined) : undefined;
   const { data: sections } = useGetSectionsQuery(undefined);
-  const { data: companies } = useGetCompanyOptionsQuery(undefined);
+  const { data: companies } = useGetCompanyOptionsQuery(undefined, { skip: !byCompany });
   // Сколько первых обращений показать; смена фильтра начинает с одной страницы.
   const key = params.toString();
   const [shown, setShown] = useState({ key, limit: QUEUE_PAGE });
@@ -167,9 +173,9 @@ export function TicketsPage() {
   const selected = picked.key === key ? picked.ids.filter((id) => shownIds.has(id)) : [];
   const chosen = new Set(selected);
   const role = me?.role;
-  const allowedTo = (name: 'tickets' | 'incidents' | 'problems') =>
+  const allowedTo = (name: 'incidents' | 'problems') =>
     role !== undefined && (accessSection(name).roles as readonly string[]).includes(role);
-  const canBulk = allowedTo('tickets');
+  const canBulk = managesTicketsInBulk(role);
   const full = selected.length >= BULK_LIMIT;
   const selectable = Math.min(rows.length, BULK_LIMIT);
 
@@ -247,22 +253,24 @@ export function TicketsPage() {
             ))}
           </select>
         </label>
-        <label>
-          Компания{' '}
-          <select
-            value={company ?? ''}
-            onChange={(e) => {
-              setParam('company', e.target.value);
-            }}
-          >
-            <option value="">Все</option>
-            {companies?.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {byCompany && (
+          <label>
+            Компания{' '}
+            <select
+              value={company ?? ''}
+              onChange={(e) => {
+                setParam('company', e.target.value);
+              }}
+            >
+              <option value="">Все</option>
+              {companies?.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Раздел{' '}
           <select

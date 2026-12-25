@@ -83,6 +83,7 @@ export {
   endSubstitution,
   getAssignments,
   getManagers,
+  getSpecialists,
   getSubstitutions,
 } from './staffing';
 export { changeTicketRouting, getTicketRouting } from './routing';
@@ -323,10 +324,51 @@ function toQueueItem(ticket: Ticket): TicketQueueItem {
   };
 }
 
+/** Обращение коммерческого специалиста (#285). Упрощение: другим ролям исполнитель прежний. */
+const SPECIALIST_TICKET = 't4';
+
+/** Как `own_tickets` на сервере: своё и незакрытое, сверх области компаний. */
+function isSpecialistOwn(ticket: Ticket): boolean {
+  return (
+    operatorLevel() === 'commercial' &&
+    ticket.id === SPECIALIST_TICKET &&
+    !FINAL_STATUSES.has(ticket.status)
+  );
+}
+
+function canSee(ticket: Ticket): boolean {
+  return isVisible(ticket.companyId) || isSpecialistOwn(ticket);
+}
+
+/** Ответ сервера: копия, а специалисту — без контекста, привязок и дублей (ADR-0025). */
+function present(ticket: Ticket): Ticket {
+  const copy = structuredClone(ticket);
+  if (operatorLevel() !== 'commercial') {
+    return copy;
+  }
+  return {
+    ...copy,
+    context: { role: '', device: '', events: [] },
+    problem: null,
+    incident: null,
+    mergedInto: null,
+    merged: [],
+    // Привязка пишет номер и в заметку статуса: событие остаётся, номер — нет (`is_link_note`).
+    history: copy.history
+      .filter(({ kind }) => !['problem', 'incident', 'merge'].includes(kind))
+      .map((event) =>
+        /^(Проблема P|Инцидент INC)-\d+$/.test(event.note) ? { ...event, note: '' } : event,
+      ),
+  };
+}
+
 /** Очередь обращений компаний из портфеля оператора; фильтр по статусу — на сервере. */
 /** Очередь страницей, как у сервера. Правило «старые закрытые — по фильтру» имитация не повторяет: в фикстурах нет времени решения. */
 /** Исполнитель в имитации: обращения «Балтийской» ведёт Борис, остальные — текущий оператор. */
 function assigneeOf(ticket: Ticket): { assigneeId: string; assigneeName: string } {
+  if (isSpecialistOwn(ticket)) {
+    return { assigneeId: ME.commercial.id, assigneeName: ME.commercial.fullName };
+  }
   return ticket.companyName.startsWith('Балтийск')
     ? { assigneeId: 'op2', assigneeName: 'Оператор Борис' }
     : { assigneeId: CURRENT_OPERATOR_ID, assigneeName: 'Оператор Анна' };
@@ -336,7 +378,7 @@ function assigneeOf(ticket: Ticket): { assigneeId: string; assigneeName: string 
 const STAFF_NAME = 'Оператор Анна';
 
 const QUEUE_VIEW_TEST: Record<QueueView, (ticket: Ticket) => boolean> = {
-  mine: (ticket) => assigneeOf(ticket).assigneeId === CURRENT_OPERATOR_ID,
+  mine: (ticket) => assigneeOf(ticket).assigneeId === ME[operatorLevel()].id,
   overdue: (ticket) => ticket.firstResponse.state === 'overdue',
   night: (ticket) =>
     ticket.arrivedAfterHours && ['running', 'overdue'].includes(ticket.firstResponse.state),
@@ -347,7 +389,7 @@ const QUEUE_VIEW_TEST: Record<QueueView, (ticket: Ticket) => boolean> = {
 export function getTicketQueue(query: TicketQueueQuery): TicketQueuePage {
   const scoped = TICKETS.filter(
     (ticket) =>
-      isVisible(ticket.companyId) &&
+      canSee(ticket) &&
       (query.company === undefined || ticket.companyId === query.company) &&
       (query.assignee === undefined ||
         (query.assignee !== 'none' && assigneeOf(ticket).assigneeId === query.assignee)) &&
@@ -396,7 +438,7 @@ export function getTicketAssignees(): { id: string; fullName: string }[] {
 export function getTicket(id: string): Ticket | null {
   const ticket = findTicket(id);
   // Копия: хранилище RTK замораживает ответы, а имитация сервера дальше меняет свои данные.
-  return ticket ? structuredClone(ticket) : null;
+  return ticket ? present(ticket) : null;
 }
 
 /** Подсказки базы знаний к обращению (#196); `null` — обращения нет или оно чужое (404). */
@@ -411,7 +453,7 @@ export function getKbSuggestions(ticketId: string): KbListItem[] | null {
 
 function findTicket(id: string): Ticket | null {
   const ticket = TICKETS.find((row) => row.id === id);
-  return ticket && isVisible(ticket.companyId) ? ticket : null;
+  return ticket && canSee(ticket) ? ticket : null;
 }
 
 /** Ответ оператора. Первый ответ закрывает норматив: срок соблюдён или нет, решает сервер. */
@@ -445,7 +487,7 @@ export function replyTicket(id: string, text: string, at: Date = new Date()): Ti
   if (ticket.status === 'new') {
     ticket.status = 'in_progress';
   }
-  return structuredClone(ticket);
+  return present(ticket);
 }
 
 /**
@@ -496,7 +538,7 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
   }
   ticket.status = update.status ?? ticket.status;
   ticket.type = update.type ?? ticket.type;
-  return structuredClone(ticket);
+  return present(ticket);
 }
 
 /**
@@ -504,6 +546,11 @@ export function updateTicket(update: TicketUpdate): Ticket | null {
  * отменяет остальные; чужое и несуществующее — одинаковый отказ без номера, как на сервере.
  */
 export function bulkTickets(request: BulkRequest): BulkResult {
+  if (!['L2', 'L3', 'lead'].includes(operatorLevel())) {
+    throw new ForbiddenError(
+      'Групповые действия доступны аккаунт-менеджерам, инженерам и руководителю',
+    );
+  }
   if (request.action === 'merge') {
     return mergeTickets(request.main, request.ids);
   }
@@ -669,7 +716,7 @@ export function unmergeTicket(id: string): Ticket | null {
     `Обращение №${String(ticket.number)} отсоединено: по нему ответим отдельно.`,
     at,
   );
-  return structuredClone(ticket);
+  return present(ticket);
 }
 
 /** Раздел продукта у обращения (#224); null — снять. Смена пишется в историю. */
@@ -700,7 +747,7 @@ export function setTicketSection({
     ];
   }
   ticket.section = chosen && { code: chosen.code, name: chosen.name };
-  return structuredClone(ticket);
+  return present(ticket);
 }
 
 let nextContactId = 1;
@@ -753,6 +800,7 @@ const ME: Record<OperatorLevel, Pick<Me, 'id' | 'fullName' | 'role'>> = {
   admin: { id: CURRENT_ADMIN_ID, fullName: 'Администратор Ольга', role: 'admin' },
   auditor: { id: 'aud1', fullName: 'Аудитор Вера', role: 'auditor' },
   sales: { id: 'sal1', fullName: 'Ветрова Ольга', role: 'sales' },
+  commercial: { id: 'cs1', fullName: 'Кира Лебедева', role: 'commercial' },
 };
 
 /** Сотрудник имитации по выбранной роли; настоящий сервер берёт его из сессии (ADR-0002). */

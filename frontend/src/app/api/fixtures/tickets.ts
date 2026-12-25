@@ -1,7 +1,8 @@
 import type { Ticket } from '../../../entities/ticket/model';
+import { companyCardOf } from './companies';
 
 // Синтетические обращения: вымышленные люди и тексты.
-const INITIAL: readonly Ticket[] = [
+const INITIAL: readonly Omit<Ticket, 'companyCard'>[] = [
   {
     id: 't1',
     number: 1042,
@@ -215,10 +216,17 @@ const INITIAL: readonly Ticket[] = [
   },
 ];
 
+function seed(): Ticket[] {
+  return structuredClone([...INITIAL]).map((ticket) => ({
+    ...ticket,
+    companyCard: companyCardOf(ticket.companyId),
+  }));
+}
+
 /** Рабочая копия: имитация сервера меняет её при ответах и смене статуса. */
-export const TICKETS: Ticket[] = structuredClone([...INITIAL]);
+export const TICKETS: Ticket[] = seed();
 
 /** Вернуть обращения к исходному состоянию — для изоляции тестов. */
 export function resetTickets(): void {
-  TICKETS.splice(0, TICKETS.length, ...structuredClone([...INITIAL]));
+  TICKETS.splice(0, TICKETS.length, ...seed());
 }

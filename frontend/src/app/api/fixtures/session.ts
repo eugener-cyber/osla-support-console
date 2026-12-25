@@ -1,5 +1,5 @@
 // Роль сотрудника в имитации сервера. Настоящий сервер берёт её из сессии (#10, #21).
-export type OperatorLevel = 'L2' | 'L3' | 'lead' | 'admin' | 'auditor' | 'sales';
+export type OperatorLevel = 'L2' | 'L3' | 'lead' | 'admin' | 'auditor' | 'sales' | 'commercial';
 
 /** Сотрудник, от имени которого работает имитация: оператор «Анна» (op1). */
 export const CURRENT_OPERATOR_ID = 'op1';

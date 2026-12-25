@@ -137,7 +137,17 @@ export interface TicketEvent {
   note: string;
 }
 
+/** Краткая карточка компании в обращении (#285): её видит и роль без доступа к компаниям. */
+export interface TicketCompanyCard {
+  name: string;
+  /** Пустая строка — ИНН неизвестен. */
+  inn: string;
+  stage: number | null;
+  operatorName: string | null;
+}
+
 export interface Ticket extends Omit<TicketQueueItem, 'assigneeId' | 'assigneeName'> {
+  companyCard: TicketCompanyCard;
   authorId: string;
   /** Контекст, прикреплённый при создании: роль, устройство и действия за 30 минут. */
   context: { role: string; device: string; events: FeedEvent[] };

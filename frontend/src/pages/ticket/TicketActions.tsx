@@ -63,7 +63,14 @@ export function ReplyForm({
  * тот же статус. В списке — текущий статус и разрешённые переходы (`OPERATOR_TARGETS`); причина
  * выбирается при переходе в «Решено» или «Закрыто», заметка — при переходе в «Ждём специалиста».
  */
-export function StatusForm({ ticket }: { ticket: Ticket }) {
+export function StatusForm({
+  ticket,
+  onStatusSaved,
+}: {
+  ticket: Ticket;
+  /** Статус сменился этим сохранением: после итогового доступ может пропасть (#285). */
+  onStatusSaved: (status: TicketStatus) => void;
+}) {
   const [status, setStatus] = useState<TicketStatus>(ticket.status);
   const [type, setType] = useState<TicketType>(ticket.type);
   const [reason, setReason] = useState('');
@@ -80,13 +87,16 @@ export function StatusForm({ ticket }: { ticket: Ticket }) {
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    await update({
+    const result = await update({
       id: ticket.id,
       status: statusChanged ? status : undefined,
       type: typeChanged ? type : undefined,
       closeReason: needsReason ? reason : undefined,
       waitingNote: needsNote ? note.trim() : undefined,
     });
+    if (statusChanged && 'data' in result && result.data) {
+      onStatusSaved(result.data.status);
+    }
   }
 
   return (

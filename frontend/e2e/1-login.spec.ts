@@ -8,6 +8,7 @@ const HOME = [
   { account: STAFF.lead, path: '/portfolio', role: 'руководитель' },
   { account: STAFF.olga, path: '/portfolio', role: 'аккаунт-менеджер' },
   { account: STAFF.engineer, path: '/tickets', role: 'инженер' },
+  { account: STAFF.commercial, path: '/tickets', role: 'коммерческий специалист' },
   { account: STAFF.auditor, path: '/admin', role: 'аудитор' },
   { account: STAFF.admin, path: '/admin', role: 'администратор' },
 ];

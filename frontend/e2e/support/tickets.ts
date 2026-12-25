@@ -10,17 +10,18 @@ export interface ClientTicket {
 }
 
 /**
- * Клиент заглушки пишет в поддержку через API клиента, как приложение OSLA. Тип — консультация:
+ * Клиент заглушки пишет в поддержку через API клиента, как приложение OSLA. По умолчанию — консультация:
  * её получает аккаунт-менеджер компании, на нём построены сценарии; техническое ушло бы инженеру.
  */
 export async function clientTicket(
   user: string,
   company: string,
   subject: string,
+  type: 'consultation' | 'commercial' = 'consultation',
 ): Promise<ClientTicket> {
   const api = await clientApi(user, company);
   const response = await api.post('tickets/', {
-    data: { subject, type: 'consultation', text: 'Не открывается файл чертежа' },
+    data: { subject, type, text: 'Не открывается файл чертежа' },
   });
   expect(response.status()).toBe(201);
   const ticket = (await response.json()) as ClientTicket;

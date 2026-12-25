@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { HOME, homeFor, roleLabel, sectionsFor } from './access';
+import {
+  HOME,
+  homeFor,
+  managesTicketsInBulk,
+  roleLabel,
+  sectionsFor,
+  seesCompanies,
+} from './access';
 
 describe('стартовый раздел роли', () => {
   afterEach(() => {
@@ -31,6 +38,15 @@ describe('стартовый раздел роли', () => {
     HOME.auditor = 'tickets';
     expect(homeFor('auditor')?.to).toBe('/admin');
   });
+});
+
+it('коммерческий специалист: обращения и база знаний, без карточек и групповых действий (#285)', () => {
+  expect(homeFor('commercial')?.to).toBe('/tickets');
+  expect(sectionsFor('commercial', { crm: true }).map((s) => s.key)).toEqual(['tickets', 'kb']);
+  expect(roleLabel('commercial')).toBe('коммерческий специалист');
+  expect([seesCompanies('commercial'), managesTicketsInBulk('commercial')]).toEqual([false, false]);
+  expect([seesCompanies('operator'), managesTicketsInBulk('operator')]).toEqual([true, true]);
+  expect(seesCompanies(undefined)).toBe(false);
 });
 
 it('роль менеджера продаж названа по-русски', () => {
