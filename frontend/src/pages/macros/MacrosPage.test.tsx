@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -26,6 +26,8 @@ async function names() {
 async function pick(name: RegExp) {
   await user.click(await screen.findByRole('button', { name }));
 }
+
+const stored = (id: string) => backend.getMacros().find((macro) => macro.id === id);
 
 /** Сосед меняет макрос, пока форма открыта. */
 function changeElsewhere(id: string, text: string) {
@@ -111,7 +113,8 @@ describe('макросы', () => {
     expect(await screen.findByRole('article')).toHaveTextContent('Новый текст');
   });
 
-  it('макрос изменил другой: ввод остаётся, сохранить можно только явно', async () => {
+  it('макрос изменил другой: ввод остаётся, Enter чужое не затирает, сохраняет только кнопка', async () => {
+    const edit = vi.spyOn(backend, 'editMacro');
     open();
     await pick(/Не получается войти/);
     await pick(/Изменить/);
@@ -123,24 +126,74 @@ describe('макросы', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Вариант коллеги');
     expect(field).toHaveValue('Мой вариант');
-    expect(backend.getMacros().find((m) => m.id === 'm1')?.text).toBe('Вариант коллеги');
+    expect(screen.getByLabelText('Название')).toHaveFocus();
+    edit.mockClear();
+    await user.type(screen.getByLabelText('Название'), '{Enter}');
+    await user.type(screen.getByLabelText('Категория'), '{Enter}');
+    expect(edit).not.toHaveBeenCalled();
+    expect(stored('m1')?.text).toBe('Вариант коллеги');
     await user.click(screen.getByRole('button', { name: 'Сохранить мой вариант' }));
     expect(await screen.findByRole('article')).toHaveTextContent('Мой вариант');
   });
 
-  it('макрос убрали в архив во время правки: отказ объяснён, ввод цел', async () => {
+  it('макрос убрали в архив во время правки: вернуть можно из формы, ввод цел', async () => {
     open();
     await pick(/Не получается войти/);
     await pick(/Изменить/);
     await user.type(screen.getByLabelText('Текст'), ' Моё');
     backend.archiveMacro({ id: 'm1', archived: true, version: 1 });
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-    await user.click(await screen.findByRole('button', { name: 'Сохранить мой вариант' }));
 
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('в архиве: сначала верните');
+    expect(await screen.findByText(/макрос убрали в архив/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Сохранить/ })).toBeNull();
+    await pick(/Вернуть из архива/);
+    await pick(/Сохранить мой вариант/);
+    expect(await screen.findByRole('article')).toHaveTextContent('Моё');
+    expect(stored('m1')).toMatchObject({ archived: false, version: 4 });
+  });
+
+  it('личный стал общим в другой вкладке: правка сохраняется, макрос остаётся общим', async () => {
+    open();
+    await pick(/Моя подпись/);
+    await pick(/Изменить/);
+    await user.type(screen.getByLabelText('Текст'), '!');
+    const { title, category, text } = stored('m3') ?? { title: '', category: '', text: '' };
+    backend.editMacro({ id: 'm3', title, category, text, shared: true, version: 1 });
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await pick(/Сохранить мой вариант/);
+    await screen.findByRole('article');
+    expect(stored('m3')).toMatchObject({ shared: true, text: 'С уважением, поддержка OSLA!' });
+  });
+
+  it('другой отказ сохранения: текст сервера на экране, ввод цел', async () => {
+    vi.spyOn(backend, 'editMacro').mockImplementation(() => {
+      throw new backend.ForbiddenError('Общий макрос меняют его автор и руководитель');
     });
+    open();
+    await pick(/Не получается войти/);
+    await pick(/Изменить/);
+    await user.type(screen.getByLabelText('Текст'), ' Моё');
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('меняют его автор и руководитель');
     expect(screen.getByLabelText<HTMLTextAreaElement>('Текст').value).toMatch(/ Моё$/);
+  });
+
+  it('фокус: в форме — на названии, после отмены и сохранения — на макросе; отмена не меняет', async () => {
+    open();
+    await pick(/Новый макрос/);
+    expect(screen.getByLabelText('Название')).toHaveFocus();
+    await pick(/Отмена/);
+    expect(screen.getByRole('button', { name: 'Новый макрос' })).toHaveFocus();
+    await pick(/Не получается войти/);
+    await pick(/Изменить/);
+    await user.type(screen.getByLabelText('Название'), ' лишнее');
+    await pick(/Отмена/);
+    expect(screen.getByRole('article', { name: 'Не получается войти' })).toHaveFocus();
+    expect(stored('m1')?.version).toBe(1);
+    await pick(/Изменить/);
+    await user.type(screen.getByLabelText('Текст'), '!');
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    expect(await screen.findByRole('article')).toHaveFocus();
   });
 
   it('архив: макрос уходит из списка и возвращается', async () => {
