@@ -76,6 +76,24 @@ class ManagersView(APIView):
         return Response([_person(p) for p in people.order_by("full_name", "id")])
 
 
+class SpecialistsView(APIView):
+    """GET /api/v1/staffing/specialists/ — действующие коммерческие специалисты (#285)."""
+
+    permission_classes = [IsLead]
+
+    @extend_schema(
+        operation_id="staffing_specialists",
+        summary="Коммерческие специалисты для замещений",
+        description="Только руководитель. Незаблокированные, по ФИО; отсутствующие тоже — им "
+        "назначают замещения.",
+        tags=["staffing"],
+        responses=PersonSchema(many=True),
+    )
+    def get(self, request: Request) -> Response:
+        people = StaffMember.objects.filter(role=StaffRole.COMMERCIAL, is_blocked=False)
+        return Response([_person(p) for p in people.order_by("full_name", "id")])
+
+
 class AssignmentRowSchema(serializers.Serializer[Any]):
     companyId = serializers.UUIDField()
     name = serializers.CharField()

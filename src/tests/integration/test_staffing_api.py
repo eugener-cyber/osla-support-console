@@ -48,6 +48,26 @@ def test_managers_are_active_account_managers_including_absent(api: APIClient) -
     ]
 
 
+def test_specialists_are_active_commercial_staff_including_absent(api: APIClient) -> None:
+    away, here = (
+        StaffMember.objects.create(
+            full_name=name, yandex_login=f"{uuid4().hex[:8]}@osla.example", role="commercial"
+        )
+        for name in ("Борис", "Анна")
+    )
+    staff(StaffRole.COMMERCIAL, is_blocked=True)
+    staff()
+    staff(StaffRole.ENGINEER)
+    now = timezone.now()
+    Substitution.objects.create(absent=away, substitute=here, starts_at=now - DAY,
+                                ends_at=now + DAY)  # fmt: skip
+
+    response = api.get("/api/v1/staffing/specialists/")
+
+    assert response.status_code == 200
+    assert [row["fullName"] for row in response.json()] == ["Анна", "Борис"]
+
+
 def test_assignments_list_shows_owner_and_is_journaled(api: APIClient, lead: StaffMember) -> None:
     am = named("Анна")
     held = free(name="Альфа")
@@ -149,7 +169,8 @@ def test_lead_demoted_after_permission_check_gets_403(api: APIClient, monkeypatc
 )
 def test_other_roles_get_403(role: StaffRole) -> None:
     other = client_for(staff(role))
-    for url in ("/api/v1/staffing/managers/", "/api/v1/assignments/", "/api/v1/substitutions/"):
+    for url in ("/api/v1/staffing/managers/", "/api/v1/staffing/specialists/",
+                "/api/v1/assignments/", "/api/v1/substitutions/"):  # fmt: skip
         assert other.get(url).status_code == 403
     assert other.post("/api/v1/assignments/", {}, format="json").status_code == 403
     assert other.post("/api/v1/substitutions/", {}, format="json").status_code == 403

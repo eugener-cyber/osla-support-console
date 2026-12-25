@@ -75,6 +75,7 @@ from support.api.staff import StaffBlockView, StaffListView, StaffUnblockView, S
 from support.api.staffing import (
     AssignmentsView,
     ManagersView,
+    SpecialistsView,
     SubstitutionEndView,
     SubstitutionsView,
 )
@@ -105,6 +106,7 @@ urlpatterns = [
     path("staff/<uuid:staff_id>/unblock/", StaffUnblockView.as_view(), name="staff-unblock"),
     path("staffing/managers/", ManagersView.as_view(), name="staffing-managers"),
     path("staffing/engineers/", EngineersView.as_view(), name="staffing-engineers"),
+    path("staffing/specialists/", SpecialistsView.as_view(), name="staffing-specialists"),
     path(
         "companies/<uuid:company_id>/escalations/",
         CompanyEscalationsView.as_view(),
