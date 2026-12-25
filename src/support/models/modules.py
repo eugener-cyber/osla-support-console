@@ -29,8 +29,8 @@ class ConsoleModule(models.Model):
     )
 
     class Meta:
-        verbose_name = "Модуль консоли"
-        verbose_name_plural = "Модули консоли"
+        verbose_name = "Модуль SupDesk"
+        verbose_name_plural = "Модули SupDesk"
         ordering = ["key"]
 
     def __str__(self) -> str:
