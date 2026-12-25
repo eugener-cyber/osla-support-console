@@ -16,6 +16,12 @@ test('руководитель видит перевод на дашборде �
   const share = topics.getByRole('definition').first();
   await expect(share).toHaveText(/^\d+ из \d+ \(/);
   const before = Number.parseInt((await share.textContent()) ?? '', 10);
+  const received = page
+    .getByRole('region', { name: 'Инженеры и коммерческие специалисты' })
+    .getByRole('row', { name: STAFF.engineer })
+    .getByRole('cell')
+    .first();
+  const had = Number(await received.textContent());
 
   await page.goto(`/tickets/${created.id}`);
   await page.getByLabel('Тип').selectOption({ label: 'Технический вопрос' });
@@ -28,9 +34,7 @@ test('руководитель видит перевод на дашборде �
   await expect(
     topics.getByRole('row', { name: /Аккаунт-менеджер компании Техническая/ }),
   ).toBeVisible();
-  await expect(
-    page.getByRole('region', { name: 'Инженеры и коммерческие специалисты' }),
-  ).toContainText(STAFF.engineer);
+  await expect(received).toHaveText(String(had + 1));
 
   await page.goto('/tickets');
   await page.getByLabel('Очередь').selectOption({ label: 'Техническая' });
