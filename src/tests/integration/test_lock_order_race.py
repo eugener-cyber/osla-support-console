@@ -26,6 +26,7 @@ from support.audit import acting_as, record
 from support.models import (
     Application,
     AuditAction,
+    AuditEntry,
     ClientCompany,
     CompanyAssignment,
     CompanyStage,
@@ -163,6 +164,50 @@ def test_reply_and_role_change_with_removed_company(world: World) -> None:
     race(replying(world), lambda: staff_admin.update_staff(
         world.admin, world.manager.pk, StaffChanges(role="engineer")))  # fmt: skip
     assert _assignee(world) is None
+
+
+def test_role_change_with_two_removed_companies(world: World) -> None:
+    """Обращения всех освобождаемых компаний берутся до первой записи: ответ — в той, чьё
+    закрепление закрывается последним."""
+    second = company_of(world.manager, inn=None)
+    ticket = new(second, TicketType.CONSULTATION)
+    last = max((world.ticket, ticket), key=lambda t: t.company_id)
+    ClientCompany.objects.update(removed_at=timezone.now())
+
+    def operation(gate: Gate) -> None:
+        with transaction.atomic():
+            tickets.operator_reply(last.pk, world.manager, "Ответ")
+            gate()
+            _journal(last, world.manager)
+
+    race(operation, lambda: staff_admin.update_staff(
+        world.admin, world.manager.pk, StaffChanges(role="engineer")))  # fmt: skip
+    moved = AuditEntry.objects.filter(
+        action=AuditAction.TICKET_CHANGED, details__reason="role_change"
+    )
+    assert {(e.object_id, e.company_id) for e in moved} == {
+        (str(t.pk), t.company_id) for t in (world.ticket, ticket)
+    }
+    assert not Ticket.objects.exclude(assignee=None).exists()
+
+
+def test_two_replies_and_company_transfer(world: World) -> None:
+    """Обе стороны берут обращения по возрастанию id, как групповые действия."""
+    high = world.ticket
+    low = new(world.company, TicketType.CONSULTATION)
+    while low.pk > high.pk:  # id случайные, а созданное раньше Postgres и отдаёт раньше
+        low = new(world.company, TicketType.CONSULTATION)
+
+    def operation(gate: Gate) -> None:
+        with transaction.atomic():
+            tickets.operator_reply(low.pk, world.manager, "Ответ")
+            gate()
+            tickets.operator_reply(high.pk, world.manager, "Ответ")
+            _journal(low, world.manager)
+
+    race(operation, lambda: staffing.assign_company(
+        world.lead, world.company.id, world.other.pk))  # fmt: skip
+    assert not Ticket.objects.exclude(assignee=world.other).exists()
 
 
 def test_ticket_moving_to_the_previous_manager_goes_to_the_new_one(world: World) -> None:
