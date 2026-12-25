@@ -3,6 +3,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -26,13 +27,23 @@ function Modal({
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (dialog.current?.open === false) {
-      dialog.current.showModal();
-    }
+  // Закрывать до удаления из страницы: только тогда браузер вернёт фокус на кнопку, открывшую окно.
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => {
+      element?.close();
+    };
   }, []);
+  // StrictMode закрывает и сразу открывает окно: событие о таком закрытии не в счёт.
+  function closed() {
+    if (dialog.current?.open !== true) {
+      onClose();
+    }
+  }
+
   return (
-    <dialog ref={dialog} className={styles.dialog} aria-label={label} onClose={onClose}>
+    <dialog ref={dialog} className={styles.dialog} aria-label={label} onClose={closed}>
       {children}
     </dialog>
   );

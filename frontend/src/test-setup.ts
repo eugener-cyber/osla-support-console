@@ -14,6 +14,9 @@ HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogEleme
   this.open = true;
   this.querySelector<HTMLElement>('input, button')?.focus();
 };
+HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+  this.open = false;
+};
 Element.prototype.scrollIntoView = () => undefined;
 
 // Связь заявки закрепляет компанию в общей копии Core имитации: тесты не должны видеть чужую (#220).
