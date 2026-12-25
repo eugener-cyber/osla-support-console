@@ -97,6 +97,23 @@ describe('история макроса', () => {
     expect(backend.getMacroHistory('m1')).toHaveLength(3);
   });
 
+  it('возврат сорвался — ошибка на экране, макрос прежний, можно повторить', async () => {
+    vi.spyOn(backend, 'restoreMacro').mockImplementationOnce(() => {
+      throw new Error('нет связи');
+    });
+    await openMacro('lead', /^Вход/);
+    await user.click(screen.getByRole('button', { name: 'История' }));
+    const first = await screen.findByRole('listitem', { name: 'Версия 1' });
+    await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
+    await user.click(within(first).getByRole('button', { name: 'Вернуть' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось вернуть версию');
+    expect(backend.getMacros().find((m) => m.id === 'm1')?.version).toBe(2);
+    await user.click(within(first).getByRole('button', { name: 'Вернуть эту версию' }));
+    await user.click(within(first).getByRole('button', { name: 'Вернуть' }));
+    expect(await screen.findByRole('listitem', { name: 'Версия 3' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('история не загрузилась — ошибка на экране', async () => {
     vi.spyOn(backend, 'getMacroHistory').mockImplementation(() => {
       throw new Error('нет связи');
