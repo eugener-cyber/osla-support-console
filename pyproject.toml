@@ -69,6 +69,8 @@ testpaths = ["src/tests"]
 pythonpath = ["src", "."]
 addopts = "--strict-markers"
 DJANGO_SETTINGS_MODULE = "project.settings"
+# Зависший тест печатает стек, пока CI не оборвал задание.
+faulthandler_timeout = 120
 
 [tool.coverage.run]
 source = ["src/support", "src/project", "stand"]

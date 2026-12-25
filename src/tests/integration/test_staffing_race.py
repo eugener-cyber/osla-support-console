@@ -10,6 +10,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import closing
 from typing import Any
 from uuid import UUID
 
@@ -40,20 +41,18 @@ def _outcome(run: Callable[[], object]) -> str:
 def _queued(hold_sql: str, params: list[Any], first: Callable[[], object],
             second: Callable[[], object]) -> tuple[str, str]:  # fmt: skip
     """Держать ``hold_sql``, пока ``first``, затем ``second`` не встанут в очередь."""
-    holder = connection.copy()
-    try:
-        with holder.cursor() as db, ThreadPoolExecutor(max_workers=2) as pool:
-            db.execute("BEGIN")
-            db.execute(hold_sql, params)
-            one: Future[str] = pool.submit(_outcome, first)
-            time.sleep(0.3)
-            two: Future[str] = pool.submit(_outcome, second)
-            time.sleep(0.3)
-            assert not one.done() and not two.done()
-            db.execute("COMMIT")
-            return one.result(10), two.result(10)
-    finally:
-        holder.close()
+    # При ошибке соединение закрывается раньше, чем пул ждёт потоки: замок свободен, тест падает.
+    with ThreadPoolExecutor(max_workers=2) as pool, closing(connection.copy()) as holder:
+        db = holder.cursor()
+        db.execute("BEGIN")
+        db.execute(hold_sql, params)
+        one: Future[str] = pool.submit(_outcome, first)
+        time.sleep(0.3)
+        two: Future[str] = pool.submit(_outcome, second)
+        time.sleep(0.3)
+        assert not one.done() and not two.done()
+        db.execute("COMMIT")
+        return one.result(10), two.result(10)
 
 
 def _active(company_id: UUID) -> list[CompanyAssignment]:
