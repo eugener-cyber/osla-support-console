@@ -278,7 +278,7 @@ describe('исполнитель (П5)', () => {
   beforeEach(() => {
     handlers['GET /api/v1/me/'] = () => ({ body: { ...ME, role: 'lead' } });
     handlers['GET /api/v1/tickets/assignees/'] = () => ({
-      body: [{ id: 'e1', fullName: 'Пётр', role: 'engineer' }],
+      body: [{ id: 'e1', fullName: 'Пётр', role: 'engineer', active: true }],
     });
   });
 
@@ -354,7 +354,7 @@ describe('исполнитель (П5)', () => {
     const asked: (string | null)[] = [];
     handlers['GET /api/v1/tickets/assignees/'] = (query) => {
       asked.push(query.get('ticket'));
-      return { body: [{ id: 'e1', fullName: 'Пётр', role: 'engineer' }] };
+      return { body: [{ id: 'e1', fullName: 'Пётр', role: 'engineer', active: true }] };
     };
     handlers[PUT] = () => {
       const after = { ...ticket, assigneeId: 'e1', assigneeName: 'Пётр' };

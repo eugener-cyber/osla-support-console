@@ -170,6 +170,8 @@ export interface TicketAssignee {
   id: string;
   fullName: string;
   role: string;
+  /** false — заблокирован или сменил роль, но незакрытые обращения ещё за ним (#326). */
+  active: boolean;
 }
 
 /** Смена исполнителя руководителем (PUT tickets/{id}/assignee/, П5). */

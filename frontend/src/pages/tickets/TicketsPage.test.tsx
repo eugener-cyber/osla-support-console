@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
 import { App } from '../../app/App';
 import * as backend from '../../app/api/fixtures/backend';
 import { setOperatorLevel } from '../../app/api/fixtures/session';
+import { resetTickets, TICKETS } from '../../app/api/fixtures/tickets';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
 import type { TicketQueue } from '../../entities/ticket/model';
@@ -14,6 +15,9 @@ function renderAt(path: string) {
   render(<App store={createStore()} router={router} />);
   return router;
 }
+
+const LEFT = 'Инженер Семён (не работает с обращениями)';
+const GONE = 'Сотрудник без открытых обращений';
 
 function ticketLinks(): string[] {
   return within(screen.getByRole('table'))
@@ -80,6 +84,7 @@ describe('очередь обращений', () => {
 describe('очередь: сбой', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    resetTickets();
   });
 
   it('сервер недоступен — сообщение', async () => {
@@ -224,6 +229,52 @@ describe('отборы очереди (#180)', () => {
     await userEvent.selectOptions(select, 'Не назначен');
     expect(await screen.findByText('Обращений нет.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Мои (0)' })).toBeInTheDocument();
+  });
+
+  it('ушедший — в конце отбора с пометкой; после передачи отбор не выглядит как «Все» (#326)', async () => {
+    setOperatorLevel('lead');
+    const ticket = TICKETS.find((row) => row.id === 't4');
+    Object.assign(ticket ?? {}, {
+      assigneeId: backend.LEFT_ENGINEER.id,
+      assigneeName: backend.LEFT_ENGINEER.fullName,
+    });
+    const router = renderAt('/tickets');
+    const select = await screen.findByLabelText('Исполнитель');
+    await within(select).findByRole('option', { name: LEFT });
+    expect(within(select).getAllByRole('option').at(-1)).toHaveTextContent(LEFT);
+    await userEvent.selectOptions(select, LEFT);
+    expect(router.state.location.search).toBe('?assignee=st9');
+    await waitFor(() => {
+      expect(ticketLinks()).toHaveLength(1);
+    });
+
+    await userEvent.click(screen.getByLabelText(/^Выбрать №/));
+    const bar = screen.getByRole('region', { name: 'Групповое действие' });
+    await userEvent.selectOptions(within(bar).getByLabelText('Действие'), 'Назначить исполнителя');
+    await within(bar).findByRole('option', { name: 'Инженер Пётр (инженер)' });
+    await userEvent.selectOptions(within(bar).getByLabelText('Новый исполнитель'), 'st3');
+    await userEvent.click(within(bar).getByRole('button', { name: /^Применить/ }));
+    await userEvent.click(within(bar).getByRole('button', { name: 'Да, применить' }));
+    await within(select).findByRole('option', { name: GONE });
+    expect(select).toHaveDisplayValue(GONE);
+    expect(router.state.location.search).toBe('?assignee=st9');
+    await userEvent.selectOptions(select, 'Все');
+    expect(within(select).queryByRole('option', { name: GONE })).toBeNull();
+  });
+
+  it('список исполнителей перечитывается при каждом открытии очереди (#326)', async () => {
+    setOperatorLevel('lead');
+    const asked = vi.spyOn(backend, 'getTicketAssignees');
+    const router = renderAt('/tickets');
+    await screen.findByRole('option', { name: 'Оператор Борис' });
+    expect(asked).toHaveBeenCalledTimes(1);
+    await act(() => router.navigate('/kb'));
+    expect(screen.queryByLabelText('Исполнитель')).toBeNull();
+    await act(() => router.navigate('/tickets'));
+    await screen.findByLabelText('Исполнитель');
+    await waitFor(() => {
+      expect(asked).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('исполнитель не назначен — пометка в колонке', async () => {

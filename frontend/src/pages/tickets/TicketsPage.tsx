@@ -61,7 +61,16 @@ function parseView(value: string | null): QueueView | undefined {
 
 /** Отбор по исполнителю — только руководителю: список исполнителей видит он один (#180). */
 function AssigneeSelect({ value, onChange }: { value: string; onChange: (next: string) => void }) {
-  const { data } = useGetTicketAssigneesQuery(undefined);
+  const { data } = useGetTicketAssigneesQuery(undefined, { refetchOnMountOrArgChange: true });
+  const working = data?.filter((person) => person.active) ?? [];
+  const left = data?.filter((person) => !person.active) ?? [];
+  // Последнее обращение ушедшего передали — в списке его больше нет, а отбор в адресе остался.
+  // Без этого варианта поле показало бы «Все».
+  const missing =
+    data !== undefined &&
+    value !== '' &&
+    value !== 'none' &&
+    !data.some((person) => person.id === value);
   return (
     <label>
       Исполнитель{' '}
@@ -73,11 +82,17 @@ function AssigneeSelect({ value, onChange }: { value: string; onChange: (next: s
       >
         <option value="">Все</option>
         <option value="none">Не назначен</option>
-        {data?.map((person) => (
+        {working.map((person) => (
           <option key={person.id} value={person.id}>
             {person.fullName}
           </option>
         ))}
+        {left.map((person) => (
+          <option key={person.id} value={person.id}>
+            {person.fullName} (не работает с обращениями)
+          </option>
+        ))}
+        {missing && <option value={value}>Сотрудник без открытых обращений</option>}
       </select>
     </label>
   );

@@ -78,6 +78,23 @@ describe('исполнитель в карточке', () => {
     expect(screen.queryByRole('button', { name: 'Назначить' })).toBeNull();
   });
 
+  it.each(['L2', 'L3'] as const)('роль %s видит, кто ведёт обращение (#326)', async (level) => {
+    open(level);
+    expect(await screen.findByText('Исполнитель: Оператор Анна')).toBeInTheDocument();
+  });
+
+  it('строка есть у закрытого и у обращения без исполнителя', async () => {
+    Object.assign(t4(), { status: 'closed', assigneeId: null, assigneeName: null });
+    open('L2');
+    expect(await screen.findByText('Исполнитель: не назначен')).toBeInTheDocument();
+  });
+
+  it('коммерческому специалисту строка не нужна: обращения только его', async () => {
+    open('commercial');
+    await screen.findByLabelText('Статус');
+    expect(screen.queryByText(/^Исполнитель:/)).toBeNull();
+  });
+
   it('у закрытого — пояснение вместо списка, запроса нет', async () => {
     const asked = vi.spyOn(backend, 'getTicketAssignees');
     t4().status = 'closed';

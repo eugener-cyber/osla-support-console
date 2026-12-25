@@ -397,7 +397,8 @@ export const consoleApi = createApi({
         (backend, ticket) => backend.getTicketAssignees(ticket),
         (ticket) => ({ url: 'tickets/assignees/', params: withoutUndefined({ ticket }) }),
       ),
-      providesTags: (_result, _error, id) => (id === undefined ? [] : [{ type: 'Ticket', id }]),
+      providesTags: (_result, _error, id) =>
+        id === undefined ? ['TicketQueue'] : [{ type: 'Ticket', id }],
     }),
     reassignTicket: build.mutation<Ticket, TicketReassign>({
       queryFn: endpoint(
