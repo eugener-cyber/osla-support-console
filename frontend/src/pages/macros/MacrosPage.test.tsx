@@ -27,6 +27,13 @@ async function pick(name: RegExp) {
   await user.click(await screen.findByRole('button', { name }));
 }
 
+/** Карточка появляется раньше, чем перечитан список: ждём сам текст. */
+async function cardShows(text: string) {
+  await vi.waitFor(() => {
+    expect(screen.getByRole('article')).toHaveTextContent(text);
+  });
+}
+
 const stored = (id: string) => backend.getMacros().find((macro) => macro.id === id);
 
 /** Сосед меняет макрос, пока форма открыта. */
@@ -110,7 +117,7 @@ describe('макросы', () => {
     await user.clear(screen.getByLabelText('Текст'));
     await user.type(screen.getByLabelText('Текст'), 'Новый текст');
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(await screen.findByRole('article')).toHaveTextContent('Новый текст');
+    await cardShows('Новый текст');
   });
 
   it('макрос изменил другой: ввод остаётся, Enter чужое не затирает, сохраняет только кнопка', async () => {
@@ -133,7 +140,7 @@ describe('макросы', () => {
     expect(edit).not.toHaveBeenCalled();
     expect(stored('m1')?.text).toBe('Вариант коллеги');
     await user.click(screen.getByRole('button', { name: 'Сохранить мой вариант' }));
-    expect(await screen.findByRole('article')).toHaveTextContent('Мой вариант');
+    await cardShows('Мой вариант');
   });
 
   it('макрос убрали в архив во время правки: вернуть можно из формы, ввод цел', async () => {
@@ -148,7 +155,7 @@ describe('макросы', () => {
     expect(screen.queryByRole('button', { name: /Сохранить/ })).toBeNull();
     await pick(/Вернуть из архива/);
     await pick(/Сохранить мой вариант/);
-    expect(await screen.findByRole('article')).toHaveTextContent('Моё');
+    await cardShows('Моё');
     expect(stored('m1')).toMatchObject({ archived: false, version: 4 });
   });
 
