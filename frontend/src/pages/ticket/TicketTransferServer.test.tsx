@@ -313,9 +313,10 @@ describe('исполнитель (П5)', () => {
     expect(await screen.findByText(/^Сохранено. Карточку обновить не удалось/)).toBeVisible();
     handlers[`GET ${URL_T4}`] = () => ({ body: after() });
     await userEvent.click(screen.getByRole('button', { name: 'Обновить карточку' }));
-    expect(document.body).not.toHaveFocus();
     expect(await screen.findByText('Исполнитель: Пётр')).toBeInTheDocument();
     expect(screen.queryByText(/Карточку обновить не удалось/)).toBeNull();
+    // Кнопки уже нет, но место на странице не потеряно.
+    expect(document.activeElement).toHaveAttribute('role', 'status');
   });
 
   it('пока назначение идёт, руководитель пишет ответ: фокус остаётся в поле', async () => {
