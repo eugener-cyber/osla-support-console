@@ -1279,7 +1279,8 @@ describe('консоль на настоящем API', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Замещения' }));
     const form = screen.getByRole('form', { name: 'Новое замещение' });
     await userEvent.click(within(form).getByLabelText('Инженера'));
-    await userEvent.selectOptions(await within(form).findByLabelText('Отсутствует'), 'e-1');
+    await within(form).findAllByRole('option', { name: 'Пётр' }); // список инженеров загружен
+    await userEvent.selectOptions(within(form).getByLabelText('Отсутствует'), 'e-1');
     await userEvent.selectOptions(within(form).getByLabelText('Замещает'), 'e-2');
     fireEvent.change(within(form).getByLabelText('С (МСК)'), {
       target: { value: '2027-01-12T09:00' },
