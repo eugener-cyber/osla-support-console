@@ -107,7 +107,7 @@ class CompanyStageView(APIView):
         with transaction.atomic():
             # Строка компании под блокировкой: два первых PUT одной отметки идут по очереди,
             # а не падают на уникальности (ревью #86).
-            ClientCompany.objects.select_for_update().filter(pk=company_id).first()
+            ClientCompany.objects.select_for_update(no_key=True).filter(pk=company_id).first()
             mark = CompanyStage.objects.filter(company_id=company_id, stage=stage).first()
             old = mark.reached_at if mark else None
             applied = _application_date(company_id, stage)
@@ -137,6 +137,8 @@ class CompanyStageView(APIView):
         _, stage = _target(request, company_id, number)
         assert isinstance(request.user, StaffMember)  # CanMarkStages
         with transaction.atomic():
+            # Тот же порядок, что у PUT и у связи заявки: компания, затем этап (#312).
+            ClientCompany.objects.select_for_update(no_key=True).filter(pk=company_id).first()
             mark = (
                 CompanyStage.objects.select_for_update()
                 .filter(company_id=company_id, stage=stage)

@@ -1,0 +1,340 @@
+"""Единый порядок замков: операции ждут друг друга, а не обрывают (#312, ADR-0003).
+
+В каждой паре первая операция останавливается между двумя замками и продолжает, только когда
+вторая встала в очередь за её замком или уже закончила: исход не зависит от скорости машины.
+Отдельный модуль без ``pytestmark``: тестам с потоками нужна база через ``allow_test_flush``.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
+from threading import Event
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from django.db import connection, transaction
+from django.utils import timezone
+
+from support import applications, deals, incidents, problems, staff_admin, staffing, tickets
+from support.api import stages
+from support.api.auth import _bind
+from support.audit import acting_as, record
+from support.models import (
+    Application,
+    AuditAction,
+    ClientCompany,
+    CompanyAssignment,
+    CompanyStage,
+    Deal,
+    Problem,
+    StaffMember,
+    Ticket,
+)
+from support.services.tickets import TicketType
+from support.services.visibility import StaffRole
+from support.staff_admin import StaffChanges
+from support.yandex.sync import sync_yandex360
+from tests.integration.test_applications_service import INN, company_of, create, staff
+from tests.integration.test_deals import new as new_deal
+from tests.integration.test_ticket_routing import client_of, new
+
+Gate = Callable[[], None]
+WAITING_FOR_ME = (
+    "SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+)
+
+
+@dataclass(frozen=True)
+class World:
+    lead: StaffMember
+    admin: StaffMember
+    manager: StaffMember
+    other: StaffMember
+    company: ClientCompany
+    ticket: Ticket
+
+
+@pytest.fixture
+def world(restore_truncate_guard: None, allow_test_flush: None) -> World:
+    manager = staff()
+    company = company_of(manager)
+    return World(
+        staff(StaffRole.LEAD), staff(StaffRole.ADMIN), manager, staff(), company,
+        new(company, TicketType.CONSULTATION),
+    )  # fmt: skip
+
+
+def race(first: Callable[[Gate], object], second: Callable[[], object]) -> None:
+    """``first`` зовёт переданную ей функцию там, где должна подождать ``second``."""
+    paused = Event()
+    results: list[Future[None]] = []
+
+    def gate() -> None:
+        paused.set()
+        until = time.monotonic() + 5
+        with connection.cursor() as db:
+            while time.monotonic() < until:
+                db.execute(WAITING_FOR_ME)
+                if db.fetchone() or (len(results) == 2 and results[1].done()):
+                    return
+                time.sleep(0.01)
+        raise AssertionError("Вторая операция не дошла до замка")
+
+    def run(operation: Callable[[], object]) -> None:
+        try:
+            operation()
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results.append(pool.submit(run, lambda: first(gate)))
+        if not paused.wait(5):
+            results[0].result(5)
+            raise AssertionError("Первая операция не остановилась")
+        results.append(pool.submit(run, second))
+        for result in results:
+            result.result(15)
+
+
+def _journal(ticket: Ticket, who: StaffMember) -> None:
+    with acting_as(who):
+        record(AuditAction.TICKET_CHANGED, company_id=ticket.company_id,
+               object_type="support.ticket", object_id=str(ticket.pk))  # fmt: skip
+
+
+def replying(world: World) -> Callable[[Gate], None]:
+    """Ответ в обращении; пауза между строкой обращения и журналом."""
+
+    def operation(gate: Gate) -> None:
+        with transaction.atomic():
+            tickets.operator_reply(world.ticket.pk, world.manager, "Ответ")
+            gate()
+            _journal(world.ticket, world.manager)
+
+    return operation
+
+
+def replied(world: World) -> Callable[[Gate], None]:
+    """Тот же ответ; пауза с занятым журналом — перед проверкой внешних ключей."""
+
+    def operation(gate: Gate) -> None:
+        with transaction.atomic():
+            tickets.operator_reply(world.ticket.pk, world.manager, "Ответ")
+            _journal(world.ticket, world.manager)
+            gate()
+
+    return operation
+
+
+def _assignee(world: World) -> Any:
+    world.ticket.refresh_from_db()
+    assert world.ticket.messages.filter(sender="operator").count() == 1  # ответ не потерян
+    return world.ticket.assignee_id
+
+
+def _application(world: World) -> Application:
+    app = create()
+    Application.objects.filter(pk=app.pk).update(assignee=world.other)
+    return app
+
+
+# --- обращение ↔ передача компании: строки обращений берутся до журнала ---
+
+
+def test_reply_and_company_transfer(world: World) -> None:
+    race(replying(world), lambda: staffing.assign_company(
+        world.lead, world.company.id, world.other.pk))  # fmt: skip
+    assert _assignee(world) == world.other.pk
+
+
+def test_reply_and_application_link(world: World) -> None:
+    app = _application(world)
+    race(replying(world), lambda: applications.link_application(
+        app.pk, world.company.id, world.lead))  # fmt: skip
+    assert _assignee(world) == world.other.pk
+
+
+def test_reply_and_role_change_with_removed_company(world: World) -> None:
+    ClientCompany.objects.filter(pk=world.company.id).update(removed_at=timezone.now())
+    race(replying(world), lambda: staff_admin.update_staff(
+        world.admin, world.manager.pk, StaffChanges(role="engineer")))  # fmt: skip
+    assert _assignee(world) is None
+
+
+def test_ticket_moving_to_the_previous_manager_goes_to_the_new_one(world: World) -> None:
+    """Обращение ещё у инженера, когда передача начинается: блокировка только обращений
+    прежнего аккаунт-менеджера его бы не увидела."""
+    engineer = staff(StaffRole.ENGINEER)
+    ticket = new(world.company, TicketType.TECHNICAL)
+    assert ticket.assignee_id == engineer.pk
+
+    def moving(gate: Gate) -> None:
+        with transaction.atomic():
+            tickets.change_type(
+                ticket.pk,
+                TicketType.CONSULTATION,
+                lambda *_: None,
+                staff=engineer,
+                note="Это вопрос",
+            )
+            gate()
+
+    race(moving, lambda: staffing.assign_company(world.lead, world.company.id, world.other.pk))
+    ticket.refresh_from_db()
+    assert ticket.assignee_id == world.other.pk
+
+
+# --- внешний ключ при фиксации ↔ строка сотрудника, компании, проблемы ---
+
+
+@pytest.mark.parametrize(
+    ("changes", "field", "value"),
+    [
+        (StaffChanges(full_name="Новое Имя"), "full_name", "Новое Имя"),
+        (StaffChanges(yandex_login="new@osla.example"), "yandex_login", "new@osla.example"),
+    ],
+)
+def test_reply_and_edit_of_its_author(
+    world: World, changes: StaffChanges, field: str, value: str
+) -> None:
+    race(replied(world), lambda: staff_admin.update_staff(world.admin, world.manager.pk, changes))
+    world.manager.refresh_from_db()
+    assert getattr(world.manager, field) == value
+    assert _assignee(world) == world.manager.pk
+
+
+def test_reply_and_role_change_of_its_author(world: World) -> None:
+    ClientCompany.objects.filter(pk=world.company.id).update(removed_at=timezone.now())
+    race(replied(world), lambda: staff_admin.update_staff(
+        world.admin, world.manager.pk, StaffChanges(role="engineer")))  # fmt: skip
+    world.manager.refresh_from_db()
+    assert world.manager.role == "engineer"
+    assert _assignee(world) is None
+
+
+def test_reply_and_block_of_its_author(world: World) -> None:
+    race(replied(world), lambda: staff_admin.set_blocked(
+        world.admin, world.manager.pk, blocked=True))  # fmt: skip
+    world.manager.refresh_from_db()
+    assert world.manager.is_blocked
+    assert _assignee(world) == world.manager.pk
+
+
+def test_reply_and_first_login_of_its_author(world: World) -> None:
+    race(replied(world), lambda: _bind(world.manager, "uid-1"))
+    world.manager.refresh_from_db()
+    assert world.manager.yandex_uid == "uid-1"
+    assert _assignee(world) == world.manager.pk
+
+
+def test_reply_and_transfer_of_another_company_of_its_author(world: World) -> None:
+    second = company_of(world.manager)
+    race(replied(world), lambda: staffing.assign_company(world.lead, second.id, world.other.pk))
+    assert _assignee(world) == world.manager.pk
+    assert CompanyAssignment.objects.filter(
+        company_id=second.id, operator=world.other, ends_at=None
+    ).exists()
+
+
+def test_deal_link_and_company_transfer(world: World) -> None:
+    deal = new_deal(staff(StaffRole.SALES), inn=INN)
+
+    def linking(gate: Gate) -> None:
+        with transaction.atomic():
+            deals.link_company(world.lead, deal.pk, world.company.id)
+            gate()
+
+    race(linking, lambda: staffing.assign_company(world.lead, world.company.id, world.other.pk))
+    assert Deal.objects.get(pk=deal.pk).company_id == world.company.id
+    world.ticket.refresh_from_db()
+    assert world.ticket.assignee_id == world.other.pk
+
+
+def test_incident_declaration_and_problem_edit(world: World) -> None:
+    with acting_as(world.lead):
+        problem = problems.create_problem(world.lead, "Не открывается файл")
+
+    def declaring(gate: Gate) -> None:
+        with transaction.atomic():
+            data = {"severity": 2, "title": "Сбой", "notice": "Чиним", "problem": problem.pk}
+            with acting_as(world.lead):
+                incidents.declare_incident(world.lead, data)
+            _journal(world.ticket, world.lead)
+            gate()
+
+    def editing() -> None:
+        with transaction.atomic():
+            with acting_as(world.lead):
+                problems.change_problem(problem.pk, world.lead, {"title": "Новое название"})
+            _journal(world.ticket, world.lead)
+
+    race(declaring, editing)
+    assert Problem.objects.get(pk=problem.pk).title == "Новое название"
+
+
+# --- остальные пары ---
+
+
+def test_stage_unmark_and_application_link(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = _application(world)
+    CompanyStage.objects.create(
+        company_id=world.company.id, stage=0, source=CompanyStage.Source.MANUAL,
+        reached_at=timezone.now(), set_by=world.manager,
+    )  # fmt: skip
+    journal = stages._journal
+
+    def unmarking(gate: Gate) -> None:
+        def paused(*args: Any) -> None:
+            gate()
+            journal(*args)
+
+        monkeypatch.setattr(stages, "_journal", paused)
+        url = f"/api/v1/companies/{world.company.id}/stages/1/"
+        assert client_of(world.manager).delete(url).status_code == 204
+
+    race(unmarking, lambda: applications.link_application(
+        app.pk, world.company.id, world.lead))  # fmt: skip
+    mark = CompanyStage.objects.get(company_id=world.company.id, stage=0)
+    assert mark.source == CompanyStage.Source.APPLICATION
+
+
+def test_staff_edit_and_yandex360_sync(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Сверка берёт строку сотрудника раньше журнала, как и правка администратором."""
+    with acting_as(world.admin):
+        world.manager.yandex_uid = "gone"
+        world.manager.save()
+    release = staff_admin._release_removed
+
+    def renaming(gate: Gate) -> None:
+        def paused(*args: Any) -> None:
+            gate()
+            release(*args)
+
+        monkeypatch.setattr(staff_admin, "_release_removed", paused)
+        staff_admin.update_staff(world.admin, world.manager.pk, StaffChanges(full_name="Новое Имя"))
+
+    gateway: Any = SimpleNamespace(users=lambda: [SimpleNamespace(uid="1", is_enabled=True)])
+    race(renaming, lambda: sync_yandex360(gateway))
+    world.manager.refresh_from_db()
+    assert (world.manager.full_name, world.manager.is_blocked) == ("Новое Имя", True)
+
+
+def test_yandex360_sync_skips_the_already_blocked(world: World) -> None:
+    """Администратор заблокировал сотрудника, пока сверка ждала строку: второй записи нет."""
+    with acting_as(world.admin):
+        world.manager.yandex_uid = "gone"
+        world.manager.save()
+    gateway: Any = SimpleNamespace(users=lambda: [SimpleNamespace(uid="1", is_enabled=True)])
+    results = []
+
+    def blocking(gate: Gate) -> None:
+        with transaction.atomic():
+            staff_admin.set_blocked(world.admin, world.manager.pk, blocked=True)
+            gate()
+
+    race(blocking, lambda: results.append(sync_yandex360(gateway)))
+    assert results[0].blocked == ()

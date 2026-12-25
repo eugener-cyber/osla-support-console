@@ -56,9 +56,14 @@ def sync_yandex360(gateway: Yandex360Gateway | None = None) -> SyncResult:
         )
         return SyncResult(len(users), (), refused="too_many")
     now = timezone.now()
+    blocked: list[str] = []
     with acting_as(SYSTEM):
-        for staff in gone:
+        for member in gone:
             with transaction.atomic():
+                # Строка — до журнала, как у администратора и первого входа (#312).
+                staff = StaffMember.objects.select_for_update(no_key=True).get(pk=member.pk)
+                if staff.is_blocked:
+                    continue
                 staff.is_blocked, staff.blocked_at = True, now
                 staff.save(update_fields=["is_blocked", "blocked_at"])
                 record(
@@ -67,4 +72,5 @@ def sync_yandex360(gateway: Yandex360Gateway | None = None) -> SyncResult:
                     object_id=str(staff.id),
                     details={"reason": "absent_or_disabled_in_360"},
                 )
-    return SyncResult(len(users), tuple(str(staff.id) for staff in gone))
+            blocked.append(str(staff.id))
+    return SyncResult(len(users), tuple(blocked))

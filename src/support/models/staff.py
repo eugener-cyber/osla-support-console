@@ -56,6 +56,9 @@ class JournaledModel(BaseModel):
 
     Удалить запись нельзя ни здесь, ни в БД (триггер): закрепления и замещения закрываются
     датой окончания, эскалации — закрытием, сотрудники — блокировкой.
+
+    Журнал занимается до записи строки (#312). Поэтому строку, которую блокирует кто-то ещё,
+    берите ``select_for_update`` до ``save()``: иначе две операции ждут друг друга.
     """
 
     audit_action: ClassVar[AuditAction]
@@ -67,13 +70,16 @@ class JournaledModel(BaseModel):
         return getattr(self, "company_id", None)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        from support.audit import current_actor, record
+        from support.audit import current_actor, lock_log, record
 
         current_actor()  # без автора — ошибка до любых изменений
         self.full_clean()
         created = self._state.adding
         changed = [] if created else self._changed_fields()
         with transaction.atomic():
+            # Логин и uid входят в уникальные индексы: их UPDATE берёт FOR UPDATE и ждал бы
+            # чужую проверку внешнего ключа, уже занявшую журнал.
+            lock_log()
             super().save(*args, **kwargs)
             record(
                 self.audit_action,

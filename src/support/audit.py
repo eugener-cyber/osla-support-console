@@ -68,6 +68,13 @@ def current_actor() -> tuple[UUID | None, str]:
     raise AuditBypassError("Не задан автор действия: оберните вызов в acting_as()")
 
 
+def lock_log() -> None:
+    """Занять журнал до конца транзакции. Последний в порядке замков (ADR-0003, #312): строки,
+    которые блокирует кто-то ещё, берут раньше. Повторный вызов в той же транзакции не ждёт."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_LOCK_KEY])
+
+
 def record(
     action: AuditAction,
     *,
@@ -82,8 +89,7 @@ def record(
     """
     actor_id, actor_role = current_actor()
     with transaction.atomic():
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_LOCK_KEY])
+        lock_log()
         last = AuditEntry.objects.order_by("-seq").only("seq", "hash").first()
         entry = AuditEntry(
             seq=last.seq + 1 if last else 1,

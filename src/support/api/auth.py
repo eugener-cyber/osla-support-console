@@ -200,7 +200,7 @@ def _bind(staff: StaffMember, uid: str) -> None:
     привязанный первым. Тот же uid — вход продолжается, другой — ``uid_mismatch``.
     """
     with transaction.atomic(), acting_as(staff):
-        locked = StaffMember.objects.select_for_update().get(pk=staff.pk)
+        locked = StaffMember.objects.select_for_update(no_key=True).get(pk=staff.pk)
         if locked.yandex_uid == uid:
             return
         if locked.yandex_uid is not None:

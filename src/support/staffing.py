@@ -6,10 +6,10 @@
 
 Все операции — под общей блокировкой сотрудников ``STAFF_LOCK`` (как в ``support.staff_admin``):
 роль и блокировка участников проверяются под ней, а смена роли видит закрепления и замещения,
-созданные до неё. Порядок блокировок (ADR-0002):
+созданные до неё. Порядок блокировок (ADR-0002, полный — ADR-0003):
 
-- передача компании — ``STAFF_LOCK``, затем строка компании;
-- связь заявки — ``ASSIGNMENT_LOCK``, затем строка компании;
+- передача компании — ``STAFF_LOCK``, затем строка компании и её обращения;
+- связь заявки — ``ASSIGNMENT_LOCK``, затем они же;
 - смена роли — ``ASSIGNMENT_LOCK``, затем ``STAFF_LOCK``;
 - переназначение обращения (``support.reassign``) — они же, затем строка обращения.
 
@@ -27,7 +27,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from support.applications import move_tickets
+from support.applications import lock_open_tickets, move_tickets
 from support.audit import acting_as
 from support.models import ClientCompany, CompanyAssignment, StaffMember, Substitution
 from support.models.staff import NOT_SUBSTITUTABLE, SUBSTITUTABLE
@@ -81,7 +81,7 @@ def assign_company(actor: StaffMember, company_id: UUID, operator_id: UUID) -> A
         operator = _manager(operator_id)
         # Удалённая в Core компания не закрепляется: портфель и дашборд её не показывают (ревью #130).
         if (
-            not ClientCompany.objects.select_for_update()
+            not ClientCompany.objects.select_for_update(no_key=True)
             .filter(pk=company_id, removed_at=None)
             .exists()
         ):
@@ -90,7 +90,7 @@ def assign_company(actor: StaffMember, company_id: UUID, operator_id: UUID) -> A
         if CompanyAssignment.objects.filter(company_id=company_id, starts_at__gt=now).exists():
             raise StaffRuleError("У компании запланировано закрепление")
         current = (
-            CompanyAssignment.objects.select_for_update()
+            CompanyAssignment.objects.select_for_update(of=("self",))
             .filter(company_id=company_id, starts_at__lte=now)
             .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
             .select_related("operator")
@@ -101,10 +101,11 @@ def assign_company(actor: StaffMember, company_id: UUID, operator_id: UUID) -> A
         moved = 0
         with acting_as(lead):
             if current is not None:
+                open_tickets = lock_open_tickets([company_id])
                 current.ends_at = now
                 current.save()
                 moved = move_tickets(
-                    company_id, current.operator, operator.pk, lead, reason="transfer"
+                    open_tickets, current.operator, operator.pk, lead, reason="transfer"
                 )
             assignment = CompanyAssignment(company_id=company_id, operator=operator, starts_at=now)
             assignment.save()

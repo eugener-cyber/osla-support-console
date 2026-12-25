@@ -215,7 +215,8 @@ def test_link_locks_the_company_row_like_the_stages_api() -> None:
         ops.link_application(app.pk, company.id, manager)
 
     table = ClientCompany._meta.db_table
-    assert any(table in q["sql"] and "FOR UPDATE" in q["sql"] for q in queries.captured_queries)
+    locks = [q["sql"] for q in queries.captured_queries if "FOR NO KEY UPDATE" in q["sql"]]
+    assert any(table in sql for sql in locks)
 
 
 @pytest.mark.parametrize(

@@ -1168,7 +1168,9 @@ class TicketBulkView(APIView):
         problem_id = data["problem"]
 
         def lock_problem() -> object:
-            problem = get_object_or_404(Problem.objects.select_for_update(), id=problem_id)
+            problem = get_object_or_404(
+                Problem.objects.select_for_update(no_key=True), id=problem_id
+            )
             holder["number"] = problem.number
             return problem
 
