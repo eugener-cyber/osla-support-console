@@ -29,6 +29,7 @@ type Handler = (query: URLSearchParams) => Answer | Promise<Answer>;
 const GONE: Answer = { status: 404, body: { detail: 'Не найдено.' } };
 let handlers: Record<string, Handler>;
 let calls: string[];
+let bodies: Record<string, unknown>;
 
 /** Ответ, который тест отпускает сам. */
 function held() {
@@ -59,6 +60,7 @@ beforeEach(() => {
   const ticket = backend.getTicket('t4');
   vi.stubEnv('VITE_CONSOLE_API', 'server');
   calls = [];
+  bodies = {};
   handlers = {
     'GET /api/v1/me/': () => ({ body: ME }),
     'GET /api/v1/product-sections/': () => ({ body: [] }),
@@ -72,6 +74,9 @@ beforeEach(() => {
       const url = new URL(request.url);
       const key = `${request.method} ${url.pathname}`;
       calls.push(key);
+      if (request.method !== 'GET') {
+        bodies[key] = await request.clone().json();
+      }
       const answer = (await handlers[key]?.(url.searchParams)) ?? GONE;
       return new Response(JSON.stringify(answer.body), {
         status: answer.status ?? 200,
@@ -237,5 +242,32 @@ describe('сохранение', () => {
       expect(screen.queryByLabelText('Статус')).toBeNull();
     });
     expect(screen.queryByText(/доступ к нему закончился/)).toBeNull();
+  });
+});
+
+describe('исполнитель (П5)', () => {
+  it('список — для этого обращения; назначение уходит на сервер', async () => {
+    const ticket = backend.getTicket('t4');
+    const PUT = `PUT ${URL_T4}assignee/`;
+    const asked: (string | null)[] = [];
+    handlers['GET /api/v1/me/'] = () => ({ body: { ...ME, role: 'lead' } });
+    handlers['GET /api/v1/tickets/assignees/'] = (query) => {
+      asked.push(query.get('ticket'));
+      return { body: [{ id: 'e1', fullName: 'Пётр', role: 'engineer' }] };
+    };
+    handlers[PUT] = () => {
+      const after = { ...ticket, assigneeId: 'e1', assigneeName: 'Пётр' };
+      handlers[`GET ${URL_T4}`] = () => ({ body: after });
+      return { body: after };
+    };
+    open();
+    const select = await screen.findByLabelText('Новый исполнитель');
+    await screen.findByRole('option', { name: 'Пётр (инженер)' });
+    await userEvent.selectOptions(select, 'Пётр (инженер)');
+    await userEvent.type(screen.getByLabelText('Заметка исполнителю'), 'Ваш профиль');
+    await userEvent.click(screen.getByRole('button', { name: 'Назначить' }));
+    expect(await screen.findByText('Исполнитель: Пётр')).toBeInTheDocument();
+    expect(bodies[PUT]).toEqual({ assignee: 'e1', assigneeNote: 'Ваш профиль' });
+    expect(new Set(asked)).toEqual(new Set(['t4']));
   });
 });
