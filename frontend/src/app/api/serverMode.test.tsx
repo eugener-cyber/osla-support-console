@@ -1189,6 +1189,20 @@ describe('консоль на настоящем API', () => {
     ]);
   });
 
+  it('макросы: пока список не пришёл — «Загрузка…», а не «не нашлось» (#331)', async () => {
+    serve({ 'GET /api/v1/me/': { body: ME } });
+    const served = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      (input instanceof Request ? input.url : String(input)).includes('/macros/')
+        ? new Promise(() => undefined)
+        : served(input, init),
+    );
+    renderAt('/macros');
+    await screen.findByRole('heading', { level: 1, name: 'Макросы' });
+    expect(screen.getByRole('status')).toHaveTextContent('Загрузка…');
+    expect(screen.queryByText('Макросов не нашлось.')).toBeNull();
+  });
+
   it('макросы: пути и тела списка и архива (#331)', async () => {
     const macro = {
       id: 'm-1',

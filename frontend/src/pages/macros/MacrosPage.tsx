@@ -38,7 +38,7 @@ function MacroCard({ macro }: { macro: Macro }) {
 
 /** Макросы — заготовленные ответы (#331, ADR-0026): поиск и архив. */
 export function MacrosPage() {
-  const { data, isError, error } = useGetMacrosQuery(undefined);
+  const { data, isLoading, isError, error } = useGetMacrosQuery(undefined);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [archived, setArchived] = useState(false);
@@ -58,6 +58,7 @@ export function MacrosPage() {
         Заготовленные ответы на частые вопросы. Общие видят все, кто отвечает на обращения, личные —
         только автор.
       </p>
+      {isLoading && <p role="status">Загрузка…</p>}
       {isError && (
         <p role="alert">{failure(error, `Не удалось загрузить макросы: ${SERVER_DOWN}`)}</p>
       )}
