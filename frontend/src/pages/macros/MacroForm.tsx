@@ -1,6 +1,10 @@
-import { type SyntheticEvent, useId, useState } from 'react';
+import { type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 
-import { useCreateMacroMutation, useEditMacroMutation } from '../../app/api/consoleApi';
+import {
+  useArchiveMacroMutation,
+  useCreateMacroMutation,
+  useEditMacroMutation,
+} from '../../app/api/consoleApi';
 import {
   type Macro,
   MACRO_HINT,
@@ -37,32 +41,56 @@ export function MacroForm({
   const [version, setVersion] = useState(macro?.version ?? 0);
   const [create, creating] = useCreateMacroMutation();
   const [edit, editing] = useEditMacroMutation();
+  const [archive, archiving] = useArchiveMacroMutation();
   const listId = useId();
-  const error = creating.error ?? editing.error;
-  const changedByOther = macro !== undefined && macro.version !== version && !editing.isLoading;
+  const title = useRef<HTMLInputElement>(null);
+  const saving = creating.isLoading || editing.isLoading || archiving.isLoading;
+  const error = creating.error ?? editing.error ?? archiving.error;
+  const changedByOther = macro !== undefined && macro.version !== version && !saving;
   const conflict = error !== undefined && 'status' in error && error.status === 409;
+  // Макрос могли сделать общим, пока форма открыта: личным он уже не станет.
+  const shared = fields.shared || macro?.shared === true;
+  const empty = fields.title.trim() === '' || fields.text.trim() === '';
+
+  useEffect(() => {
+    title.current?.focus();
+  }, []);
+
+  // После отказа нажатой кнопки уже нет: фокус возвращается в форму, а не в начало страницы.
+  useEffect(() => {
+    if (!saving && document.activeElement === document.body) {
+      title.current?.focus();
+    }
+  }, [saving, changedByOther, macro?.archived]);
 
   function set(change: Partial<MacroFields>) {
     setFields({ ...fields, ...change });
   }
 
-  async function submit(event: SyntheticEvent) {
-    event.preventDefault();
+  /** `seen` — версия, которую сотрудник видел: по ней сервер узнаёт о чужой правке. */
+  async function save(seen: number) {
+    setVersion(seen);
+    archiving.reset();
     const body = {
-      ...fields,
       title: fields.title.trim(),
       category: fields.category.trim(),
       text: fields.text.trim(),
+      shared,
     };
-    if (macro !== undefined) {
-      setVersion(macro.version);
-    }
     const result =
       macro === undefined
         ? await create(body)
-        : await edit({ ...body, id: macro.id, version: macro.version });
+        : await edit({ ...body, id: macro.id, version: seen });
     if (result.data !== undefined) {
       onSaved(result.data);
+    }
+  }
+
+  function submit(event: SyntheticEvent) {
+    event.preventDefault();
+    // Enter в поле не должен затереть чужую правку: её заменяет только отдельная кнопка.
+    if (!changedByOther && !saving && !empty) {
+      void save(version);
     }
   }
 
@@ -70,11 +98,12 @@ export function MacroForm({
     <form
       className={styles.form}
       aria-label={macro === undefined ? 'Новый макрос' : 'Правка макроса'}
-      onSubmit={(event) => void submit(event)}
+      onSubmit={submit}
     >
       <label>
         Название
         <input
+          ref={title}
           value={fields.title}
           maxLength={200}
           onChange={(e) => {
@@ -134,28 +163,52 @@ export function MacroForm({
       {changedByOther && (
         <div role="alert" className={styles.conflict}>
           <p>
-            Пока вы правили, макрос изменили. Ваш текст не потерян. Сейчас сохранено:{' '}
-            <strong>{macro.title}</strong>
+            {macro.archived
+              ? 'Пока вы правили, макрос убрали в архив. Ваш текст не потерян: верните макрос, чтобы сохранить.'
+              : 'Пока вы правили, макрос изменили. Ваш текст не потерян. Сейчас сохранено:'}
           </p>
-          <p className={styles.text}>{macro.text}</p>
+          {!macro.archived && (
+            <>
+              <p>
+                <strong>{macro.title}</strong>
+                {macro.category !== '' && ` · ${macro.category}`}
+              </p>
+              <p className={styles.text}>{macro.text}</p>
+            </>
+          )}
         </div>
       )}
       {error && !(conflict && changedByOther) && (
         <p role="alert">{failure(error, 'Не удалось сохранить макрос.')}</p>
       )}
       <div className={styles.actions}>
-        <button
-          type="submit"
-          className="primary"
-          disabled={
-            creating.isLoading ||
-            editing.isLoading ||
-            fields.title.trim() === '' ||
-            fields.text.trim() === ''
-          }
-        >
-          {changedByOther ? 'Сохранить мой вариант' : 'Сохранить'}
-        </button>
+        {!changedByOther && (
+          <button type="submit" className="primary" disabled={saving || empty}>
+            Сохранить
+          </button>
+        )}
+        {changedByOther && !macro.archived && (
+          <button
+            type="button"
+            className="primary"
+            disabled={empty}
+            onClick={() => void save(macro.version)}
+          >
+            Сохранить мой вариант
+          </button>
+        )}
+        {changedByOther && macro.archived && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              editing.reset();
+              void archive({ id: macro.id, archived: false, version: macro.version });
+            }}
+          >
+            Вернуть из архива
+          </button>
+        )}
         <button type="button" onClick={onCancel}>
           Отмена
         </button>

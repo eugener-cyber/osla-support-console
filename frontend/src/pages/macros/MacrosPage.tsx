@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type Ref, useEffect, useRef, useState } from 'react';
 
 import { useArchiveMacroMutation, useGetMacrosQuery } from '../../app/api/consoleApi';
 import { categoriesOf, findMacros, type Macro, type MacroFields } from '../../entities/macro/model';
@@ -11,16 +11,18 @@ const EMPTY: MacroFields = { title: '', category: '', text: '', shared: true };
 
 function MacroCard({
   macro,
+  cardRef,
   onEdit,
   onCopy,
 }: {
   macro: Macro;
+  cardRef: Ref<HTMLElement>;
   onEdit: () => void;
   onCopy: () => void;
 }) {
   const [archive, { isLoading, error }] = useArchiveMacroMutation();
   return (
-    <article className={styles.card} aria-label={macro.title}>
+    <article ref={cardRef} tabIndex={-1} className={styles.card} aria-label={macro.title}>
       <h2>{macro.title}</h2>
       <p className={styles.sub}>
         {macro.category !== '' && `${macro.category} · `}
@@ -65,6 +67,9 @@ export function MacrosPage() {
   const [archived, setArchived] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'view' });
+  const card = useRef<HTMLElement>(null);
+  const add = useRef<HTMLButtonElement>(null);
+  const formWasOpen = useRef(false);
   const macros = data ?? [];
   const categories = categoriesOf(macros);
   const shown = findMacros(macros, query).filter(
@@ -72,6 +77,14 @@ export function MacrosPage() {
   );
   // Из всего списка: открытая форма не должна пропасть, если макрос убрали в архив.
   const selected = macros.find((macro) => macro.id === selectedId);
+
+  // Форма закрылась: фокус — на макрос, из которого её открыли, а не в начало страницы.
+  useEffect(() => {
+    if (formWasOpen.current && mode.kind === 'view') {
+      (card.current ?? add.current)?.focus();
+    }
+    formWasOpen.current = mode.kind !== 'view';
+  }, [mode]);
 
   function view(id: string | null) {
     setSelectedId(id);
@@ -123,6 +136,7 @@ export function MacrosPage() {
             Архив
           </label>
           <button
+            ref={add}
             type="button"
             className="primary"
             onClick={() => {
@@ -191,6 +205,7 @@ export function MacrosPage() {
           {selected && (
             <MacroCard
               key={selected.id}
+              cardRef={card}
               macro={selected}
               onEdit={() => {
                 setMode({ kind: 'edit' });
