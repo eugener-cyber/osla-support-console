@@ -73,6 +73,19 @@ describe('администрирование: сотрудники', () => {
     expect(within(form).getByLabelText('ФИО')).toHaveValue('');
   });
 
+  it('заводит коммерческого специалиста (#285)', async () => {
+    const user = userEvent.setup();
+    renderAdmin();
+    await staffTable();
+    const form = screen.getByRole('form', { name: 'Новый сотрудник' });
+    await user.type(within(form).getByLabelText('ФИО'), 'Кира Лебедева');
+    await user.type(within(form).getByLabelText('Логин Яндекс 360'), 'kira@osla.ru');
+    await user.selectOptions(within(form).getByLabelText('Роль'), 'commercial');
+    await user.click(within(form).getByRole('button', { name: 'Завести' }));
+    expect(await screen.findByText('Кира Лебедева')).toBeInTheDocument();
+    expect(row(await staffTable(), 'Кира Лебедева')).toHaveTextContent('коммерческий специалист');
+  });
+
   it('показывает отказ сервера: логин уже занят', async () => {
     const user = userEvent.setup();
     renderAdmin();

@@ -65,11 +65,11 @@ export function ReplyForm({
  */
 export function StatusForm({
   ticket,
-  onFinal,
+  onStatusSaved,
 }: {
   ticket: Ticket;
-  /** Обращение решено или закрыто этим сохранением: доступ к нему может пропасть (#285). */
-  onFinal: (status: TicketStatus) => void;
+  /** Статус сменился этим сохранением: после итогового доступ может пропасть (#285). */
+  onStatusSaved: (status: TicketStatus) => void;
 }) {
   const [status, setStatus] = useState<TicketStatus>(ticket.status);
   const [type, setType] = useState<TicketType>(ticket.type);
@@ -94,13 +94,8 @@ export function StatusForm({
       closeReason: needsReason ? reason : undefined,
       waitingNote: needsNote ? note.trim() : undefined,
     });
-    if (
-      statusChanged &&
-      'data' in result &&
-      result.data &&
-      FINAL_STATUSES.has(result.data.status)
-    ) {
-      onFinal(result.data.status);
+    if (statusChanged && 'data' in result && result.data) {
+      onStatusSaved(result.data.status);
     }
   }
 

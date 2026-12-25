@@ -12,6 +12,7 @@ import { STAGES } from '../../entities/company/model';
 import { SignalBadge } from '../../entities/company/SignalBadge';
 import { NormTimer } from '../../entities/ticket/NormTimer';
 import {
+  FINAL_STATUSES,
   FIRST_RESPONSE_NORM,
   type Ticket,
   TICKET_STATUS_LABELS,
@@ -120,7 +121,7 @@ function AccessEnded({ status }: { status: TicketStatus }) {
     <>
       <p role="status">
         {status === 'closed' ? 'Обращение закрыто' : 'Обращение решено'}, доступ к нему закончился.
-        Если клиент ответит, оно вернётся в список.
+        {status === 'resolved' && ' Если клиент ответит, оно вернётся в список.'}
       </p>
       <p>
         <Link to="/tickets">← Обращения</Link>
@@ -164,7 +165,8 @@ export function TicketPage() {
   const setReply = (text: string) => {
     setDraft({ ticketId, text });
   };
-  const [final, setFinal] = useState<{ ticketId: string; status: TicketStatus } | null>(null);
+  // Последний статус, сохранённый здесь: итоговый объясняет, почему обращение стало недоступно.
+  const [saved, setSaved] = useState<{ ticketId: string; status: TicketStatus } | null>(null);
   const { data: me } = useGetMeQuery(undefined);
   const companyOpen = seesCompanies(me?.role);
 
@@ -172,7 +174,11 @@ export function TicketPage() {
     return <p role="status">Загрузка…</p>;
   }
   if (error && 'status' in error && error.status === 404) {
-    return final?.ticketId === ticketId ? <AccessEnded status={final.status} /> : <NotFoundPage />;
+    return saved?.ticketId === ticketId && FINAL_STATUSES.has(saved.status) ? (
+      <AccessEnded status={saved.status} />
+    ) : (
+      <NotFoundPage />
+    );
   }
   if (!ticket) {
     return <p role="alert">Не удалось загрузить обращение.</p>;
@@ -203,8 +209,8 @@ export function TicketPage() {
           <StatusForm
             key={`${ticket.status}-${ticket.type}`}
             ticket={ticket}
-            onFinal={(status) => {
-              setFinal({ ticketId, status });
+            onStatusSaved={(status) => {
+              setSaved({ ticketId, status });
             }}
           />
           <SectionForm key={ticket.section?.code ?? ''} ticket={ticket} />

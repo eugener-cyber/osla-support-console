@@ -135,12 +135,17 @@ describe('карточка обращения', () => {
   });
 
   it.each([
-    ['resolved', 'Обращение решено, доступ к нему закончился'],
-    ['closed', 'Обращение закрыто, доступ к нему закончился'],
+    [
+      'resolved',
+      'Обращение решено, доступ к нему закончился. Если клиент ответит, оно вернётся в список.',
+    ],
+    // В закрытое клиент ответить не может: возврата не обещаем.
+    ['closed', 'Обращение закрыто, доступ к нему закончился.'],
   ])('после «%s» — объяснение и ссылка на список', async (status, text) => {
     open('/tickets/t4');
     await save(status, { label: 'Причина закрытия', value: 'Дана инструкция' });
-    expect(await screen.findByText(new RegExp(text))).toBeInTheDocument();
+    await screen.findByText(/доступ к нему закончился/);
+    expect(screen.getByRole('status').textContent.trim()).toBe(text);
     expect(screen.getByRole('link', { name: '← Обращения' })).toHaveAttribute('href', '/tickets');
   });
 
@@ -160,5 +165,38 @@ describe('карточка обращения', () => {
     await save('waiting_staff', { label: /Кого или чего ждём/.source, value: 'Бухгалтерия' });
     expect(await screen.findByText(/не найден/i)).toBeInTheDocument();
     expect(screen.queryByText(/доступ к нему закончился/)).toBeNull();
+  });
+
+  it('решённое вернулось в работу: старое объяснение не всплывает после неитогового', async () => {
+    const router = open('/tickets/t4');
+    await save('resolved', { label: 'Причина закрытия', value: 'Дана инструкция' });
+    await screen.findByText(/доступ к нему закончился/);
+    await act(() => router.navigate('/tickets/t1'));
+    await screen.findByText(/не найден/i);
+    own().status = 'in_progress';
+    await act(() => router.navigate('/tickets/t4'));
+    await screen.findByLabelText('Статус');
+    vi.spyOn(backend, 'getTicket').mockReturnValue(null);
+    await save('waiting_staff', { label: /Кого или чего ждём/.source, value: 'Бухгалтерия' });
+    expect(await screen.findByText(/не найден/i)).toBeInTheDocument();
+    expect(screen.queryByText(/доступ к нему закончился/)).toBeNull();
+  });
+
+  it('имитация, как сервер, не отдаёт привязки, дубли и номера в истории', () => {
+    const event = { at: '2026-12-15T12:00:00+03:00', before: '', staffName: 'Оператор Анна' };
+    own().merged = [{ id: 't1', number: 1042, subject: 'Дубль' }];
+    own().history = [
+      { ...event, kind: 'problem', after: 'P-1', note: '' },
+      { ...event, kind: 'incident', after: 'INC-1', note: '' },
+      { ...event, kind: 'merge', after: '+#1042', note: '' },
+      { ...event, kind: 'status', after: 'waiting_staff', note: 'Проблема P-1' },
+      { ...event, kind: 'status', after: 'waiting_staff', note: 'Ждём бухгалтерию' },
+    ];
+    const ticket = backend.getTicket('t4');
+    expect(ticket?.merged).toEqual([]);
+    expect(ticket?.history.map(({ kind, note }) => [kind, note])).toEqual([
+      ['status', ''],
+      ['status', 'Ждём бухгалтерию'],
+    ]);
   });
 });
