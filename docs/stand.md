@@ -1,6 +1,6 @@
 # Внутренний тестовый стенд
 
-Решение Архитектора от 17.12.2026: прежде чем билд уйдёт ASU, SupDesk проходит внутренний стенд без боевых данных. Стенд работает на рабочей станции разработки. Вместо сервисов ASU он использует заглушки, отвечающие по их контрактам (#71).
+Решение Архитектора от 17.12.2026: прежде чем билд уйдёт DEV, SupDesk проходит внутренний стенд без боевых данных. Стенд работает на рабочей станции разработки. Вместо сервисов ASU он использует заглушки, отвечающие по их контрактам (#71).
 
 ## Запуск
 
@@ -211,6 +211,6 @@ make e2e        # stand/run.sh reset, затем npx playwright test -c e2e
   - `core/user/` и `core/user/{id}/` — `UserInternal` с `company_users`.
 - **ASU-S-CATALOG internal-v1 1.6.6**: `planning/production_calendar/` и `planning/calendar_exception/`. Постраничный вывод — `count`, `next`, `previous`, `results`.
 - **ASU-S-NOTIFICATION 2.3.15**: `notifications/` и `emails/`. Ответ 201, при ошибке в теле — 422.
-- **ASU-S-HELP**: внутреннего API в снимке нет. `guides/guide/` и `guides/guide/{id}/` построены по контракту H-1 и H-2, который SupDesk просит у ASU (`docs/help-sync.md`).
+- **ASU-S-HELP**: внутреннего API в снимке нет. `guides/guide/` и `guides/guide/{id}/` построены по контракту H-1 и H-2, который SupDesk просит у DEV (`docs/help-sync.md`).
 
 У всех служебный токен `Authorization: Token <fernet(ключ)>`, при ошибке — 401. Отличия настоящих сервисов от снимка ловятся на dev01.
