@@ -94,7 +94,7 @@ for (const [place, n] of [
 test('длинные название и категория макроса не вылезают из списка', async ({ page }) => {
   const list = await openMacros(page, [
     macro(1, { title: 'Длинное название '.repeat(12).slice(0, 199) + 'я' }),
-    macro(2, { category: 'к'.repeat(60) }),
+    macro(2, { category: 'Ш'.repeat(60) }),
   ]);
 
   const { right } = await edges(list);
