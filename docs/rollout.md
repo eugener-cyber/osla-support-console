@@ -121,7 +121,17 @@ env:
   CORS_ALLOWED_ORIGINS: ""
 ```
 
-**Готово, если** `helm template` с этим файлом проходит без ошибки: обязательные значения чарт проверяет сам.
+Проверка без кластера, из корня репозитория:
+
+```
+helm template osla-console deploy/helm/osla-console --namespace osla-support \
+  -f <файл values> \
+  --set image.repository=<реестр проекта> \
+  --set-string image.tag=$(git rev-parse --short=8 HEAD) \
+  --set consoleHost=support.example.test > /dev/null
+```
+
+**Готово, если** команда прошла без ошибки: обязательные значения чарт проверяет сам.
 
 ### Шаг 4. Выкладка
 
@@ -136,7 +146,7 @@ git ls-remote git@git.osla.ru:evgeniy.redin/osla_console.git refs/heads/develop
 
 **Вариант А, конвейер.** Файл values — в переменной `CONSOLE_VALUES`. Дождитесь зелёных `check` и `build`, нажмите `deploy:stage`.
 
-**Вариант Б, Helm вручную.** Образы берутся из реестра проекта, их собирает тот же конвейер. Без него соберите оба образа сами ([deploy.md](deploy.md), «Сборка»), архитектура `amd64`. Тег — первые 8 знаков номера коммита.
+**Вариант Б, Helm вручную.** Образы берутся из реестра проекта, их собирает тот же конвейер. Без него соберите оба образа сами ([deploy.md](deploy.md), «Сборка»), архитектура `amd64`, имена — `<реестр проекта>/api:<тег>` и `<реестр проекта>/ui:<тег>`. Тег — первые 8 знаков номера коммита.
 
 ```
 helm upgrade --install osla-console deploy/helm/osla-console \
@@ -159,7 +169,7 @@ helm upgrade --install osla-console deploy/helm/osla-console \
 - `kubectl -n osla-support get pods` — все поды `Running` и `READY 1/1`;
 - `curl https://support.example.test/frontend-health` отвечает `ok`;
 - `curl -i -X POST https://support.example.test/api/internal/v1/webhooks/events/` отвечает 404: внутренний адрес снаружи закрыт;
-- в логе worker в течение 10 минут появилась успешно выполненная задача `sync_yandex360_task`. У worker и beat нет проб, `Running` ещё не значит, что они работают:
+- в логе worker в течение 10 минут появилась строка `sync_yandex360_task … succeeded` и нет ошибок «Яндекс 360». У worker и beat нет проб, `Running` ещё не значит, что они работают:
 
 ```
 kubectl -n osla-support logs deploy/osla-console-worker --since=10m | grep -E 'sync_yandex360_task.*succeeded|Яндекс 360'
@@ -270,15 +280,18 @@ kubectl -n osla-support rollout restart deploy/osla-console-api deploy/osla-cons
 
 ## Частые ошибки
 
+Конвейер и вариант Б ставят с `--atomic`: после сбоя Helm удаляет новую установку или возвращает прежнюю версию, и логов новых подов уже нет. Смотрите `kubectl logs` и `kubectl describe pod` из второго окна, пока Helm ждёт (до 15 минут), или для разбора один раз выложите вручную без `--atomic`.
+
 | Признак | Что проверить |
 |---|---|
 | Нет заданий `backend:check`, `build:api` или кнопки `deploy:stage` | заданы ли все переменные конвейера; защищена ли `develop` |
 | `ImagePullBackOff` | Secret `gitlab-registry`, право `read_registry`, тег из 8 знаков |
-| Выкладка остановилась на миграциях | `kubectl -n osla-support logs job/osla-console-migrate`; доступ к базе и права её пользователя |
+| `InvalidImageName`, в имени образа `%!s(int64=…)` | номер коммита из одних цифр (#354): выложить по варианту Б или добавить коммит |
+| Выкладка остановилась на миграциях | `kubectl -n osla-support logs job/osla-console-migrate`, задание хранится час; доступ к базе и права её пользователя |
 | Под API не стартует | `kubectl -n osla-support logs deploy/osla-console-api`: в ошибке названа переменная |
 | Яндекс не возвращает в SupDesk | адрес возврата совпадает посимвольно; ingress передаёт `X-Forwarded-Proto` |
 | Сотруднику отказано во входе | заведён ли он в SupDesk, состоит ли в организации, включена ли 2FA, не истёк ли токен 360 |
-| Чат отвечает 400 «Компания ещё не подключена к поддержке» | компании нет в копии Core: повторить `core_sync` |
+| Чат отвечает 400 «Компания ещё не подключена к поддержке» | SupDesk уже спросил Core, и тот компанию не вернул: проверить `company_id` в токене и компанию в Core этого контура. Повторить через минуту |
 | Чат отвечает 401 | ключ `DJANGO_SECRET_KEY` не общий с ASU или токен истёк |
 | Чат отвечает 403 | пользователь заблокирован или не состоит в компании из токена |
 | Чат отвечает 503 | SupDesk не достучался до Core |
@@ -325,7 +338,7 @@ kubectl -n osla-support rollout restart deploy/osla-console-api deploy/osla-cons
 
 | Что | Зачем |
 |---|---|
-| **Две роли базы в чарте** и запуск `grant_app_role` после миграций ([ADR-0003](adr/0003-access-audit-log.md)) | сейчас миграции и сервис работают под одной учётной записью, поэтому журнал доступа можно изменить из сервиса. Для stage это осознанное отступление |
+| **Две роли базы в чарте** и запуск `grant_app_role` после миграций ([ADR-0003](adr/0003-access-audit-log.md)) | сейчас миграции и сервис работают под одной учётной записью, поэтому сервис владеет таблицами и может снять защиту журнала доступа от изменений. Для stage это осознанное отступление |
 | **Выкладка на prod** | в конвейере есть только stage. Нужны отдельные namespace, база, секреты и задание |
 | **Регулярный `core_sync`** до появления событий | сейчас команду запускают вручную |
 | **Пробы worker и beat** | сбой фоновых задач сейчас виден только в логах |
