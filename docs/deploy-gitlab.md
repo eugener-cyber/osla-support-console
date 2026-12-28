@@ -1,6 +1,6 @@
 # Выкладка из репозитория владельца на git.osla.ru
 
-SupDesk выкладывается из репозитория владельца `evgeniy.redin/osla_console` на git.osla.ru его собственным конвейером (`.gitlab-ci.yml`) и Helm-чартом `deploy/helm/osla-console`. ASU один раз готовит окружение, дальше, [до передачи SupDesk в ASU](adr/0022-self-service-deploy.md#до-и-после-передачи), каждую правку выкладывает владелец, без заявок в ASU. Решение — [ADR-0022](adr/0022-self-service-deploy.md). Образы, процессы и маршруты описаны в [deploy.md](deploy.md), первое развёртывание по шагам — в [rollout.md](rollout.md).
+SupDesk выкладывается из репозитория владельца `evgeniy.redin/osla_console` на git.osla.ru его собственным конвейером (`.gitlab-ci.yml`) и Helm-чартом `deploy/helm/osla-console`. DEV один раз готовит окружение, дальше, [до передачи SupDesk в DEV](adr/0022-self-service-deploy.md#до-и-после-передачи), каждую правку выкладывает владелец, без заявок в DEV. Решение — [ADR-0022](adr/0022-self-service-deploy.md). Образы, процессы и маршруты описаны в [deploy.md](deploy.md), первое развёртывание по шагам — в [rollout.md](rollout.md).
 
 ## Как устроено
 
@@ -10,7 +10,7 @@ SupDesk выкладывается из репозитория владельц�
    - `check` — `make check` с Postgres и Redis в сервисах задания; проверка интерфейса (`npm run check`);
    - `build` — образы Kaniko без кэша: `$CI_REGISTRY_IMAGE/api:<короткий sha>` и `$CI_REGISTRY_IMAGE/ui:<короткий sha>`;
    - `deploy:stage` — ручная кнопка: `helm upgrade --install --atomic --wait` в namespace стейджинга.
-4. Задание без нужных переменных не запускается: пока ASU не выдал доступы, конвейер проверяет код и ничего не собирает.
+4. Задание без нужных переменных не запускается: пока DEV не выдал доступы, конвейер проверяет код и ничего не собирает.
 
 Чарт ставит:
 - API (Deployment и Service `<release>-api`, порт 8000);
@@ -20,7 +20,7 @@ SupDesk выкладывается из репозитория владельц�
 - интерфейс (Deployment и Service `<release>-ui`, порт 8080);
 - Ingress на интерфейс;
 - ConfigMap с переменными;
-- NetworkPolicy — выключена, пока ASU не подтвердит метки namespace.
+- NetworkPolicy — выключена, пока DEV не подтвердит метки namespace.
 
 Все поды без root и с корнем только для чтения. Записываемые каталоги — `emptyDir`: `/tmp` у API, worker и beat; `/tmp`, `/etc/nginx/conf.d` и `/var/cache/nginx` у интерфейса (fsGroup 101). Без записываемого `conf.d` nginx интерфейса не стартует: так показал запуск образа с `docker run --read-only`.
 
@@ -39,7 +39,7 @@ networkPolicy:
           kubernetes.io/metadata.name: <namespace сервисов ASU>
 ```
 
-Без этого включённая политика молча закроет вебхуки: события Core, HELP и NOTIFICATIONS перестанут доходить. Метки namespace ingress-контроллера (`ingressNamespaceLabels`) тоже подтверждает ASU.
+Без этого включённая политика молча закроет вебхуки: события Core, HELP и NOTIFICATIONS перестанут доходить. Метки namespace ingress-контроллера (`ingressNamespaceLabels`) тоже подтверждает DEV.
 
 ## Переменные конвейера
 
@@ -47,11 +47,11 @@ networkPolicy:
 
 | Переменная | Тип | Что это | Откуда |
 |---|---|---|---|
-| `ASU_PYPI_USERNAME`, `ASU_PYPI_TOKEN` | Variable | deploy token проекта SDK с правом `read_package_registry` (ADR-0006) | ASU выдаёт один раз |
-| `KUBECONFIG` | File | доступ сервисной учётки к namespace стейджинга | ASU выдаёт один раз |
-| `KUBE_NAMESPACE` | Variable | namespace стейджинга | ASU |
-| `CONSOLE_HOST` | Variable | внешнее имя SupDesk, например `support.dev.osla.ru` | ASU (DNS) |
-| `CONSOLE_VALUES` | File | values чарта для стейджинга: адреса БД, Redis и сервисов ASU, `existingSecret`, `imagePullSecrets` | владелец по данным ASU |
+| `ASU_PYPI_USERNAME`, `ASU_PYPI_TOKEN` | Variable | deploy token проекта SDK с правом `read_package_registry` (ADR-0006) | DEV выдаёт один раз |
+| `KUBECONFIG` | File | доступ сервисной учётки к namespace стейджинга | DEV выдаёт один раз |
+| `KUBE_NAMESPACE` | Variable | namespace стейджинга | DEV |
+| `CONSOLE_HOST` | Variable | внешнее имя SupDesk, например `support.dev.osla.ru` | DEV (DNS) |
+| `CONSOLE_VALUES` | File | values чарта для стейджинга: адреса БД, Redis и сервисов ASU, `existingSecret`, `imagePullSecrets` | владелец по данным DEV |
 
 `CI_REGISTRY*` GitLab задаёт сам. `CONSOLE_VALUES` не хранится в публичном репозитории: в нём внутренние адреса.
 
@@ -76,22 +76,22 @@ env:
 
 ## Переменные сервиса
 
-Переменные из `cfg/example.env`. ConfigMap собирает чарт из `env` в values, Secret создаёт ASU. Соответствие обязательных переменных settings.py и чарта проверяет `scripts/check_chart_env.py` (тест и GitHub CI).
+Переменные из `cfg/example.env`. ConfigMap собирает чарт из `env` в values, Secret создаёт DEV. Соответствие обязательных переменных settings.py и чарта проверяет `scripts/check_chart_env.py` (тест и GitHub CI).
 
 | Переменная | Где | Кто задаёт |
 |---|---|---|
 | `ENVIRONMENT` | ConfigMap | чарт: `stage` |
-| `DJANGO_SECRET_KEY` | Secret | ASU: общий ключ подписи JWT (ADR-0006) |
+| `DJANGO_SECRET_KEY` | Secret | DEV: общий ключ подписи JWT (ADR-0006) |
 | `DEBUG` | ConfigMap | чарт: `false` |
 | `ALLOWED_HOSTS` | ConfigMap | чарт собирает сам: `consoleHost` и имена Service API, через запятую; добавить — `extraAllowedHosts` |
-| `POSTGRES_NAME`, `POSTGRES_USER`, `POSTGRES_HOST`, `POSTGRES_PORT` | ConfigMap | владелец по данным ASU |
-| `POSTGRES_PASSWORD` | Secret | ASU |
-| `REDIS_HOST` | ConfigMap | владелец по данным ASU; только URL `redis://…`, иначе чарт не рендерится |
-| `ASU_S_CORE_HOST`, `CORE_SERVICE_USER_ID`, `ASU_S_CATALOG_HOST`, `ASU_S_NOTIFICATIONS_HOST` | ConfigMap | владелец по данным ASU |
+| `POSTGRES_NAME`, `POSTGRES_USER`, `POSTGRES_HOST`, `POSTGRES_PORT` | ConfigMap | владелец по данным DEV |
+| `POSTGRES_PASSWORD` | Secret | DEV |
+| `REDIS_HOST` | ConfigMap | владелец по данным DEV; только URL `redis://…`, иначе чарт не рендерится |
+| `ASU_S_CORE_HOST`, `CORE_SERVICE_USER_ID`, `ASU_S_CATALOG_HOST`, `ASU_S_NOTIFICATIONS_HOST` | ConfigMap | владелец по данным DEV |
 | `KB_SOURCE`, `ASU_S_HELP_HOST` | ConfigMap | владелец; `ASU_S_HELP_HOST` — при `KB_SOURCE=help` |
 | `SUPPORT_TZ`, `SUPPORT_DAY_START`, `SUPPORT_DAY_END` | ConfigMap | чарт: значения по умолчанию |
 | `YANDEX_CLIENT_ID`, `YANDEX_360_ORG_ID` | ConfigMap | владелец (организация OSLA в Яндекс 360) |
-| `YANDEX_CLIENT_SECRET`, `YANDEX_360_TOKEN` | Secret | владелец передаёт ASU или кладёт сам, если есть права на Secret |
+| `YANDEX_CLIENT_SECRET`, `YANDEX_360_TOKEN` | Secret | владелец передаёт DEV или кладёт сам, если есть права на Secret |
 | `YANDEX_REDIRECT_URI`, `CONSOLE_PUBLIC_URL` | ConfigMap | чарт из `consoleHost`, если не заданы |
 | `STAFF_LOGIN_OUTSIDE_HOURS`, `APPLICATION_*`, `WEBHOOK_ERROR_RETENTION_DAYS`, `FEEDBACK_ENABLED`, `STAFF_NETWORKS`, `CORS_ALLOWED_ORIGINS`, `AUDIT_ANCHOR_EMAILS` | ConfigMap | чарт: значения по умолчанию, владелец меняет в `CONSOLE_VALUES` |
 | `SITE_INTAKE_TOKENS` | Secret | владелец; пустое значение выключает приём заявок |
@@ -100,7 +100,7 @@ env:
 
 Секрет в `env` чарт отклоняет: ключи из `secretKeys` должны быть только в Secret.
 
-## Что ASU делает один раз
+## Что DEV делает один раз
 
 1. Namespace стейджинга и сервисная учётка с ролью только в этом namespace (пример ниже). Выдать владельцу `KUBECONFIG` этой учётки. Роли нужны:
    - Deployment, Job, Service, Ingress, ConfigMap и NetworkPolicy — ресурсы чарта;
@@ -115,7 +115,7 @@ env:
 7. deploy token SDK с правом `read_package_registry`.
 8. Вебхуки ASU — на внутренний адрес `http://<release>-api.<namespace>:8000/api/internal/…`. Снаружи `/api/internal/` закрыт.
 
-Пример роли (`<namespace>` и имя учётки подставляет ASU):
+Пример роли (`<namespace>` и имя учётки подставляет DEV):
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -178,8 +178,8 @@ roleRef:
 
 Миграции идут hook `pre-upgrade` до замены подов: пока выкладка идёт, API и worker прежней версии работают уже с новой схемой. Поэтому каждая миграция обязана быть совместимой с предыдущей версией кода. Колонку или таблицу сначала перестают использовать в коде и только следующей выкладкой удаляют; новая колонка — с значением по умолчанию или допускает NULL.
 
-`helm rollback` не откатывает схему базы: миграции уже применены. Перед выкладкой с миграциями нужна резервная копия базы. Её делает ASU по своему расписанию либо владелец вручную перед кнопкой.
+`helm rollback` не откатывает схему базы: миграции уже применены. Перед выкладкой с миграциями нужна резервная копия базы. Её делает DEV по своему расписанию либо владелец вручную перед кнопкой.
 
 ## Запасной путь
 
-Если ASU не даёт доступ к namespace, образы из нашего реестра ставит ASU своим Terraform и общим чартом. Конвейер `check` и `build` остаётся тем же, меняется только выкладка.
+Если DEV не даёт доступ к namespace, образы из нашего реестра ставит DEV своим Terraform и общим чартом. Конвейер `check` и `build` остаётся тем же, меняется только выкладка.

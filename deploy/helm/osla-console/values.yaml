@@ -1,5 +1,5 @@
 # Значения чарта консоли поддержки (docs/deploy-gitlab.md).
-# Секреты сюда не пишутся: они в Secret, который ASU создаёт один раз (existingSecret).
+# Секреты сюда не пишутся: они в Secret, который DEV создаёт один раз (existingSecret).
 
 # Образы из реестра проекта: <repository>/api:<tag> и <repository>/ui:<tag>.
 # Конвейер GitLab подставляет $CI_REGISTRY_IMAGE и $CI_COMMIT_SHORT_SHA.
@@ -15,7 +15,7 @@ imagePullSecrets: []
 # адрес возврата Яндекса и CONSOLE_PUBLIC_URL, если они не заданы явно в env.
 consoleHost: ""
 
-# Имя Secret с ключами ниже. Создаёт ASU (или владелец, если есть права); в git его нет.
+# Имя Secret с ключами ниже. Создаёт DEV (или владелец, если есть права); в git его нет.
 existingSecret: ""
 # Ключи, которые обязаны быть в existingSecret. Список проверяет scripts/check_chart_env.py.
 secretKeys:
@@ -102,13 +102,13 @@ ui:
 ingress:
   enabled: true
   className: nginx
-  # Пусто — без аннотации cert-manager (сертификат даёт ASU иначе).
+  # Пусто — без аннотации cert-manager (сертификат даёт DEV иначе).
   clusterIssuer: letsencrypt-http01
   tlsSecretName: ""
   annotations: {}
 
 # Сетевые правила: API принимает только от интерфейса и из перечисленных namespace,
-# интерфейс — только от ingress-контроллера. Выключено до согласования с ASU.
+# интерфейс — только от ingress-контроллера. Выключено до согласования с DEV.
 networkPolicy:
   enabled: false
   # Метки namespace ingress-контроллера.
