@@ -45,7 +45,8 @@
 // Статьи по теме обращения (#196).
 .articles {
   margin: 8px 0 0;
-  padding-left: 18px;
+  padding: 0;
+  list-style: none;
 
   li + li {
     margin-top: 8px;
@@ -58,7 +59,9 @@
   background: none;
   color: var(--osla-semantic-link-primary);
   font: inherit;
+  overflow-wrap: anywhere;
   text-align: left;
+  white-space: normal; // у кнопок по умолчанию nowrap: длинное название растягивало страницу (#346)
   cursor: pointer;
 }
 

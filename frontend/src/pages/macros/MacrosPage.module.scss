@@ -31,7 +31,9 @@
     width: 100%;
     height: auto;
     padding: 8px 12px;
+    overflow-wrap: anywhere;
     text-align: left;
+    white-space: normal;
   }
 
   button[aria-pressed='true'] {
@@ -53,6 +55,15 @@
     margin-top: 0;
     overflow-wrap: anywhere;
   }
+}
+
+// Карточка едет вместе со списком: макрос, выбранный внизу, открывается на виду (#346).
+// 168px = 72px сверху (шапка и отступ) + 96px нижнего отступа страницы.
+.layout .card {
+  position: sticky;
+  top: 72px;
+  max-height: calc(100vh - 168px);
+  overflow-y: auto;
 }
 
 // Переносы строк — как в ответе пользователю.
