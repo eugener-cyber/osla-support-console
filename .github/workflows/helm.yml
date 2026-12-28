@@ -52,3 +52,18 @@ jobs:
           fails --set env.POSTGRES_HOST=
           fails --set env.ASU_S_CORE_HOST=
           fails --set env.KB_SOURCE=help
+      # Короткий sha бывает из одних цифр: через --set тег стал бы числом (#354).
+      - name: Numeric image tag
+        run: |
+          render() {
+            docker run --rm -v "$PWD:/w" -w /w "$HELM_IMAGE" template t "$CHART" -f "$VALUES" "$@" 2>&1
+          }
+          if out=$(render --set image.tag=12345678); then
+            echo "рендер не должен проходить: тег числом"; exit 1
+          fi
+          grep -qF -- '--set-string' <<< "$out"
+          out=$(render --set-string image.tag=12345678)
+          grep -qE 'image: .*/api:12345678"?$' <<< "$out"
+          grep -qE 'image: .*/ui:12345678"?$' <<< "$out"
+          grep -qF 'app.kubernetes.io/version: "12345678"' <<< "$out"
+          grep -qF -- '--set-string image.tag=' .gitlab-ci.yml
