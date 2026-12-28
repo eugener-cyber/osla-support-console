@@ -286,7 +286,6 @@ kubectl -n osla-support rollout restart deploy/osla-console-api deploy/osla-cons
 |---|---|
 | Нет заданий `backend:check`, `build:api` или кнопки `deploy:stage` | заданы ли все переменные конвейера; защищена ли `develop` |
 | `ImagePullBackOff` | Secret `gitlab-registry`, право `read_registry`, тег из 8 знаков |
-| `InvalidImageName`, в имени образа `%!s(int64=…)` | номер коммита из одних цифр (#354): выложить по варианту Б или добавить коммит |
 | Выкладка остановилась на миграциях | `kubectl -n osla-support logs job/osla-console-migrate`, задание хранится час; доступ к базе и права её пользователя |
 | Под API не стартует | `kubectl -n osla-support logs deploy/osla-console-api`: в ошибке названа переменная |
 | Яндекс не возвращает в SupDesk | адрес возврата совпадает посимвольно; ingress передаёт `X-Forwarded-Proto` |

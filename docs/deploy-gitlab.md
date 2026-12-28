@@ -24,7 +24,7 @@ SupDesk выкладывается из репозитория владельц�
 
 Все поды без root и с корнем только для чтения. Записываемые каталоги — `emptyDir`: `/tmp` у API, worker и beat; `/tmp`, `/etc/nginx/conf.d` и `/var/cache/nginx` у интерфейса (fsGroup 101). Без записываемого `conf.d` nginx интерфейса не стартует: так показал запуск образа с `docker run --read-only`.
 
-Секретов чарт не создаёт. Он подключает готовый Secret из `existingSecret`. Без `existingSecret`, `consoleHost`, `image.repository` и `image.tag` чарт не рендерится.
+Секретов чарт не создаёт. Он подключает готовый Secret из `existingSecret`. Без `existingSecret`, `consoleHost`, `image.repository` и `image.tag` чарт не рендерится. `image.tag` передаётся через `--set-string`: тег из одних цифр иначе станет числом, и чарт его отклонит.
 
 ## NetworkPolicy
 

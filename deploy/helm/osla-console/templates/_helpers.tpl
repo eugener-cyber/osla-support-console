@@ -22,6 +22,9 @@ app.kubernetes.io/component: {{ index . 1 }}
 {{- $root := index . 0 -}}
 {{- $repo := required "image.repository обязателен" $root.Values.image.repository -}}
 {{- $tag := required "image.tag обязателен" $root.Values.image.tag -}}
+{{- if not (kindIs "string" $tag) -}}
+{{- fail "image.tag должен быть строкой: передавайте через --set-string" -}}
+{{- end -}}
 {{- printf "%s/%s:%s" (trimSuffix "/" $repo) (index . 1) $tag -}}
 {{- end -}}
 
