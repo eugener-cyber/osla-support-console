@@ -167,6 +167,33 @@ describe('сохранение', () => {
     expect(await screen.findByText('Обращение передано: Техническая.')).toHaveFocus();
   });
 
+  it('фокус встаёт на сообщение о передаче в тот же миг, когда оно появилось (#342)', async () => {
+    const ticket = backend.getTicket('t4');
+    handlers[`PATCH ${URL_T4}`] = () => {
+      handlers[`GET ${URL_T4}`] = () => GONE;
+      return { body: { ...ticket, type: 'technical', queue: 'technical' } };
+    };
+    open();
+    await pickType('Технический вопрос');
+    await userEvent.type(await screen.findByLabelText('Почему передаёте'), 'Сбой');
+
+    const text = 'Обращение передано: Техническая.';
+    const focused: (Element | null)[] = [];
+    const observer = new MutationObserver(() => {
+      if (focused.length === 0 && screen.queryByText(text)) {
+        focused.push(document.activeElement);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      await userEvent.click(save());
+      const notice = await screen.findByText(text);
+      expect(focused).toEqual([notice]);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
   it('после сохранения ждёт новую карточку, даже если висит другой запрос страницы', async () => {
     const other = held();
     handlers[`GET ${URL_T4}kb-suggestions/`] = () => other.answer;
