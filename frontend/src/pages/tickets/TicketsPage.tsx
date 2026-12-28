@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import {
@@ -163,9 +163,14 @@ export function TicketsPage() {
   }
   const { notice } = arrival;
   const noticeRef = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
+  // Не useEffect: он сработал бы позже, и сообщение несколько миллисекунд было бы без фокуса (#342).
+  useLayoutEffect(() => {
     if (location.state !== null) {
       noticeRef.current?.focus();
+    }
+  }, [location]);
+  useEffect(() => {
+    if (location.state !== null) {
       void navigate({ search: location.search }, { replace: true, state: null });
     }
   }, [location, navigate]);
