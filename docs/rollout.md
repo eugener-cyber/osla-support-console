@@ -162,8 +162,10 @@ helm upgrade --install osla-console deploy/helm/osla-console \
 - в логе worker в течение 10 минут появилась успешно выполненная задача `sync_yandex360_task`. У worker и beat нет проб, `Running` ещё не значит, что они работают:
 
 ```
-kubectl -n osla-support logs deploy/osla-console-worker --since=10m | grep 'sync_yandex360_task.*succeeded'
+kubectl -n osla-support logs deploy/osla-console-worker --since=10m | grep -E 'sync_yandex360_task.*succeeded|Яндекс 360'
 ```
+
+Строка «Сверка с Яндекс 360 не выполнена» значит, что фоновые задачи работают, а Яндекс 360 не ответил: проверьте токен, номер организации и исходящий доступ.
 
 ### Шаг 5. Данные и первый администратор
 
