@@ -1,79 +1,11 @@
-// Ширина текста статьи — одна переменная (#268). На широкой статье шаг — сетка «текст | снимки».
-// Раскладка зависит от ширины статьи (контейнер), а не окна: в узкой панели обращения — одна колонка.
+// Одна колонка на любой ширине (#345): снимок идёт под своим шагом и не шире текста.
 .body {
   --kb-text: 820px;
-  // Колонка снимков шага: 320–420 px, снимок 1600×1000 — 200–260 px высотой (#270).
-  --kb-side-min: 320px;
-  --kb-side: 420px;
 
-  container-type: inline-size;
+  overflow-wrap: anywhere;
 
-  > :not(.step) {
+  > * {
     max-width: var(--kb-text);
-  }
-}
-
-.stepText,
-.stepImages {
-  // Одна колонка: снимок шага не шире текста, как одиночный (ревью #269, п. 1).
-  max-width: var(--kb-text);
-}
-
-.stepImages .figure:first-child {
-  margin-top: 0;
-}
-
-// Порог = --kb-text + gap + --kb-side-min (820 + 24 + 320); var() в условии @container не работает.
-@container (width >= 1164px) {
-  .step {
-    display: grid;
-    grid-template-columns: minmax(0, var(--kb-text)) minmax(var(--kb-side-min), var(--kb-side));
-    gap: 24px;
-    align-items: start;
-  }
-
-  .stepImages {
-    max-width: none;
-
-    // Узкий высокий снимок (экран телефона) не растягивает шаг вниз.
-    .image {
-      width: auto;
-      max-height: 420px;
-    }
-  }
-
-  .stepText > :first-child {
-    margin-top: 0;
-  }
-
-  // От трёх снимков у шага (#283): первый на всю колонку, остальные уменьшенными по два в ряд,
-  // нечётный последний — тоже на всю колонку. Только в две колонки: в одну снимки идут под текстом.
-  .stepImages[data-many] {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    align-items: start;
-
-    .figure {
-      margin: 0;
-    }
-
-    .figure:first-child,
-    .figure:nth-child(even):last-child {
-      grid-column: 1 / -1;
-    }
-
-    .figure:not(:first-child) .image {
-      max-height: 240px;
-    }
-
-    .figure:not(:first-child) figcaption {
-      display: -webkit-box;
-      overflow: hidden;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      font-size: 12px;
-    }
   }
 }
 

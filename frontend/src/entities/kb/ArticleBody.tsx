@@ -26,14 +26,6 @@ type Block =
   | { kind: 'ol'; items: ListItem[]; start: number }
   | { kind: 'image'; name: string; caption: string };
 
-type ImageBlock = Extract<Block, { kind: 'image' }>;
-/** Текст шага: абзац, цитата или список (заголовки к снимкам не привязываются — см. groupBlocks). */
-type TextBlock = Exclude<Block, ImageBlock>;
-
-/** Элемент раскладки: отдельный блок или шаг — текстовый блок со снимками, идущими сразу за ним. */
-export type Item =
-  { kind: 'block'; block: Block } | { kind: 'step'; text: TextBlock; images: ImageBlock[] };
-
 const ORDERED = /^\d+\.\s+/;
 const ORDERED_START = /^(\d{1,4})\.\s/;
 /** Пункт вложенного списка: отступ от 2 пробелов (табуляция — не отступ) и маркер `- ` или `N. `. */
@@ -123,36 +115,6 @@ export function parseBlocks(text: string): Block[] {
     }
   }
   return blocks.filter((block) => !('lines' in block) || block.lines.length > 0);
-}
-
-/**
- * Снимки сразу после абзаца, цитаты или списка привязываются к нему (#268): на широкой статье
- * они стоят справа от этого текста; от трёх снимков второй и следующие — уменьшенными по два
- * в ряд (#283, атрибут `data-many`). Снимок после списка из нескольких пунктов — справа от всего
- * списка. Снимок в начале, после заголовка или после снимка без текста остаётся отдельным.
- */
-export function groupBlocks(blocks: Block[]): Item[] {
-  const items: Item[] = [];
-  for (const block of blocks) {
-    const last = items.at(-1);
-    if (block.kind === 'image') {
-      if (last?.kind === 'step') {
-        last.images.push(block);
-        continue;
-      }
-      if (
-        last?.kind === 'block' &&
-        last.block.kind !== 'h1' &&
-        last.block.kind !== 'h2' &&
-        last.block.kind !== 'image'
-      ) {
-        items[items.length - 1] = { kind: 'step', text: last.block, images: [block] };
-        continue;
-      }
-    }
-    items.push({ kind: 'block', block });
-  }
-  return items;
 }
 
 /** Место экранированной звёздочки на время разбора `**`: символ из области частного пользования. */
@@ -267,22 +229,5 @@ export function ArticleBody({ text, skipTitle }: { text: string; skipTitle?: str
     (block, index) =>
       !(index === 0 && block.kind === 'h1' && block.lines.join(' ').trim() === skipTitle),
   );
-  return (
-    // container-type: inline-size берёт ширину у родителя: родители статьи должны оставаться
-    // блочными, иначе статья схлопнется до нуля (ревью плана #268, п. 8).
-    <div className={styles.body}>
-      {groupBlocks(blocks).map((item, index) =>
-        item.kind === 'block' ? (
-          renderBlock(item.block, index)
-        ) : (
-          <div key={index} className={styles.step}>
-            <div className={styles.stepText}>{renderBlock(item.text, 0)}</div>
-            <div className={styles.stepImages} data-many={item.images.length >= 3 || undefined}>
-              {item.images.map((image, at) => renderBlock(image, at))}
-            </div>
-          </div>
-        ),
-      )}
-    </div>
-  );
+  return <div className={styles.body}>{blocks.map(renderBlock)}</div>;
 }

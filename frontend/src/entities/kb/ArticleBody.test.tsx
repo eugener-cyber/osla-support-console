@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
-import { ArticleBody, IMAGE_LINE, groupBlocks, parseBlocks } from './ArticleBody';
+import { ArticleBody, IMAGE_LINE, parseBlocks } from './ArticleBody';
 
 function renderBody(text: string, skipTitle?: string) {
   const { container } = render(<ArticleBody text={text} skipTitle={skipTitle} />);
@@ -162,78 +162,35 @@ describe('снимки в статье (#263)', () => {
   });
 });
 
-describe('снимок справа от шага (#268)', () => {
+describe('снимок под текстом шага (#345)', () => {
   const shot = (name: string) => `![${name}](img/${name}.png)`;
-  const steps = (body: Element) => [...body.querySelectorAll('.step')];
-  const need = <T,>(value: T | null | undefined): T => {
-    if (value == null) throw new Error('нет элемента');
-    return value;
-  };
-  const tags = (element: Element) => [...element.children].map((child) => child.tagName);
+  const tags = (text: string, skipTitle?: string) =>
+    [...(renderBody(text, skipTitle).firstElementChild?.children ?? [])].map(
+      (child) => child.tagName,
+    );
 
-  it('абзац и снимок — один шаг: сначала текст, потом снимок', () => {
-    const body = renderBody(['Нажмите **Войти**', shot('a')].join('\n'));
-    const [step] = steps(body);
-    expect(step).toBeDefined();
-    expect(tags(need(step))).toEqual(['DIV', 'DIV']);
-    const [text, images] = [...need(step).children];
-    expect(text).toHaveClass('stepText');
-    expect(need(text).querySelector('p')).toHaveTextContent('Нажмите Войти');
-    expect(images).toHaveClass('stepImages');
-    expect(need(images).querySelectorAll('figure')).toHaveLength(1);
+  it('блоки идут подряд в порядке текста, без обёрток', () => {
+    expect(
+      tags(['## Шаги', 'Нажмите', shot('a'), '> Подсказка', shot('b'), '- пункт'].join('\n')),
+    ).toEqual(['H2', 'P', 'FIGURE', 'BLOCKQUOTE', 'FIGURE', 'UL']);
   });
 
-  it('цитата и снимок — шаг', () => {
-    const [step] = steps(renderBody(['> Подсказка', shot('a')].join('\n')));
-    expect(need(step).querySelector('.stepText blockquote')).toHaveTextContent('Подсказка');
-    expect(need(step).querySelector('.stepImages figure')).not.toBeNull();
+  it('три снимка у шага — друг под другом, без уменьшения', () => {
+    const body = renderBody(['Шаг', '', shot('a'), shot('b'), shot('c')].join('\n'));
+    expect([...(body.firstElementChild?.children ?? [])].map((child) => child.tagName)).toEqual([
+      'P',
+      'FIGURE',
+      'FIGURE',
+      'FIGURE',
+    ]);
+    expect(body.querySelector('[data-many]')).toBeNull();
   });
 
-  it('пустая строка между абзацем и снимком не мешает', () => {
-    const body = renderBody(['Текст шага', '', shot('a')].join('\n'));
-    expect(steps(body)).toHaveLength(1);
-  });
-
-  it('два снимка после списка из двух пунктов — справа от всего списка', () => {
-    const body = renderBody(['- первый', '- второй', shot('a'), shot('b')].join('\n'));
-    const [step] = steps(body);
-    expect(steps(body)).toHaveLength(1);
-    expect(need(step).querySelectorAll('.stepText li')).toHaveLength(2);
-    expect(need(step).querySelectorAll('.stepImages figure')).toHaveLength(2);
-  });
-
-  it('шаги по снимкам: второй список продолжает счёт', () => {
-    const body = renderBody(['1. Откройте', shot('a'), '2. Сохраните', shot('b')].join('\n'));
-    const found = steps(body);
-    expect(found).toHaveLength(2);
-    expect(need(found[0]).querySelector('ol')).not.toHaveAttribute('start');
-    expect(need(found[1]).querySelector('ol')).toHaveAttribute('start', '2');
-  });
-
-  it('снимок первой строкой и после заголовка — отдельно, вне шага', () => {
-    const body = renderBody([shot('a'), '## Раздел', shot('b')].join('\n'));
-    expect(steps(body)).toHaveLength(0);
-    expect(tags(need(body.firstElementChild))).toEqual(['FIGURE', 'H2', 'FIGURE']);
-  });
-
-  it('снимок после удалённой копии заголовка — отдельно', () => {
-    const body = renderBody(['# Заголовок', shot('a')].join('\n'), 'Заголовок');
-    expect(steps(body)).toHaveLength(0);
-    expect(tags(need(body.firstElementChild))).toEqual(['FIGURE']);
-  });
-
-  it('снимок после одиночного снимка без текста — тоже отдельно', () => {
-    const items = groupBlocks(parseBlocks(['## Раздел', shot('a'), shot('b')].join('\n')));
-    expect(items.map((item) => item.kind)).toEqual(['block', 'block', 'block']);
-  });
-
-  it('статья без снимков — те же элементы, что и раньше, без шагов', () => {
-    const body = renderBody(['## Шаги', '1. Откройте', '- пункт', '> цитата', 'абзац'].join('\n'));
-    const root = need(body.firstElementChild);
-    expect(root).toHaveClass('body');
-    expect(tags(body)).toEqual(['DIV']);
-    expect(tags(root)).toEqual(['H2', 'OL', 'UL', 'BLOCKQUOTE', 'P']);
-    expect(steps(body)).toHaveLength(0);
+  it('снимок первой строкой и после удалённой копии заголовка', () => {
+    expect(tags(['# Заголовок', shot('a'), 'Текст'].join('\n'), 'Заголовок')).toEqual([
+      'FIGURE',
+      'P',
+    ]);
   });
 });
 
@@ -281,9 +238,9 @@ describe('вложенные списки и экранирование (#281)',
     expect(parseBlocks('- пункт\n  ![](img/a.png)').map((b) => b.kind)).toEqual(['ul', 'p']);
   });
 
-  it('снимок после списка с вложенным — справа от этого списка', () => {
-    const items = groupBlocks(parseBlocks(['1. Шаг:', '   - деталь', '![](img/a.png)'].join('\n')));
-    expect(items.map((item) => item.kind)).toEqual(['step']);
+  it('снимок после списка с вложенным — отдельный блок под ним', () => {
+    const blocks = parseBlocks(['1. Шаг:', '   - деталь', '![](img/a.png)'].join('\n'));
+    expect(blocks.map((block) => block.kind)).toEqual(['ol', 'image']);
   });
 
   it('\\* — буквальная звёздочка, не открывает жирный; другие косые — как есть', () => {
@@ -307,30 +264,5 @@ describe('вложенные списки и экранирование (#281)',
     expect(body.querySelector('b')).toBeNull();
     expect(body.querySelector('a')).toBeNull();
     expect(screen.getByText('<b>жир</b> [ссылка](https://example.com)').tagName).toBe('LI');
-  });
-});
-
-describe('несколько снимков у шага (#283)', () => {
-  const shot = (name: string) => `![](img/${name}.png)`;
-  const images = (body: Element) => [...body.querySelectorAll('.step > div:last-child')];
-
-  it('data-many — только у шага с тремя и более снимками', () => {
-    const body = renderBody(
-      [
-        'Один:',
-        shot('a'),
-        '',
-        'Два:',
-        shot('b'),
-        shot('c'),
-        '',
-        'Три:',
-        shot('d'),
-        '',
-        shot('e'),
-        shot('f'),
-      ].join('\n'),
-    );
-    expect(images(body).map((el) => el.hasAttribute('data-many'))).toEqual([false, false, true]);
   });
 });
