@@ -36,7 +36,7 @@
 }
 
 .article {
-  // Ширину текста держит ArticleBody (--kb-text); место справа — под снимки шагов (#268).
+  // Ширину текста и снимков держит ArticleBody (--kb-text).
   line-height: 1.5;
 
   blockquote {
