@@ -4,8 +4,9 @@ import type { KbListItem } from '../../entities/kb/model';
 import { kbNumber } from '../../entities/kb/model';
 import { articlesCount, kbSectionUrl, type KbTreeSection } from '../../entities/kb/tree';
 import styles from './KbPage.module.scss';
+import { KbSectionIcon } from './sectionIcons';
 
-/** Блоки разделов на входе в базу знаний (#360): название и число статей — одна ссылка. */
+/** Карточки разделов на входе в базу знаний (#360, #364): пиктограмма, название и число статей — одна ссылка. */
 export function KbBlocks({ sections }: { sections: KbTreeSection[] }) {
   return (
     <ul className={styles.blocks} aria-label="Разделы">
@@ -16,8 +17,11 @@ export function KbBlocks({ sections }: { sections: KbTreeSection[] }) {
             className={styles.block}
             aria-label={`${section.title}, ${articlesCount(section.count)}`}
           >
+            <span className={styles.blockIcon}>
+              <KbSectionIcon title={section.title} />
+            </span>
             <span className={styles.blockTitle}>{section.title}</span>
-            <span className={styles.sub}>{articlesCount(section.count)}</span>
+            <span className={styles.blockCount}>{articlesCount(section.count)}</span>
           </Link>
         </li>
       ))}
