@@ -398,9 +398,7 @@ describe('консоль на настоящем API', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Тестовая статья' }));
     expect(await screen.findByText('Текст статьи')).toBeInTheDocument();
     const urls = calls.map((call) => call.url);
-    expect(urls).toContain(
-      `/api/v1/kb/?query=${encodeURIComponent('задача')}&module=${encodeURIComponent('Задачи')}`,
-    );
+    expect(urls).toContain(`/api/v1/kb/?query=${encodeURIComponent('задача')}`);
     expect(urls).toContain('/api/v1/kb/OSLA-KB-010/');
   });
 

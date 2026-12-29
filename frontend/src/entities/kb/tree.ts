@@ -1,13 +1,13 @@
 import type { KbListItem } from './model';
 
-/** Разделитель уровней в `path` статьи пакета; он же — в ключе подраздела (#295). */
+/** Разделитель уровней в `path` статьи пакета; он же — в ключе подраздела. */
 export const KB_LEVEL = ' › ';
 
 /** Раздел для статей без модуля и без категории. */
 export const KB_OTHER = 'Прочее';
 
 export interface KbTreeSub {
-  /** «раздел › подраздел» — ключ в адресе (`opensub`). */
+  /** «раздел › подраздел» — ключ списка. */
   key: string;
   title: string;
   items: KbListItem[];
@@ -22,6 +22,16 @@ export interface KbTreeSection {
   count: number;
 }
 
+/** Раздел статьи: `module` у статей пакета, `category` у статей HELP, без них — «Прочее». */
+export function kbSection(item: Pick<KbListItem, 'module' | 'category'>): string {
+  return item.module || item.category || KB_OTHER;
+}
+
+/** Адрес страницы раздела (#360). Название кодируется: в категории HELP бывают `&` и `#`. */
+export function kbSectionUrl(title: string): string {
+  return `/kb?module=${encodeURIComponent(title)}`;
+}
+
 /** Второй уровень `path`, если он есть и не совпадает с названием статьи. */
 function subOf(item: KbListItem): string | undefined {
   const second = item.path.split(KB_LEVEL)[1]?.trim();
@@ -29,15 +39,14 @@ function subOf(item: KbListItem): string | undefined {
 }
 
 /**
- * Дерево разделов базы знаний (#295). Раздел — `module` у статей пакета, `category` у статей HELP,
- * без них — «Прочее» (последним). Разделы, подразделы и статьи — в порядке первого появления
- * в ответе API. Подраздел — второй уровень `path`, только если в нём две статьи и больше;
+ * Разделы базы знаний со статьями (#295, #360); раздел статьи — `kbSection`, «Прочее» последним.
+ * Разделы, подразделы и статьи — в порядке первого появления в ответе API. Подраздел — второй уровень `path`, только если в нём две статьи и больше;
  * одиночные статьи второго уровня остаются в самом разделе.
  */
 export function buildKbTree(items: readonly KbListItem[]): KbTreeSection[] {
   const groups = new Map<string, KbListItem[]>();
   for (const item of items) {
-    const title = item.module || item.category || KB_OTHER;
+    const title = kbSection(item);
     const group = groups.get(title);
     if (group) {
       group.push(item);

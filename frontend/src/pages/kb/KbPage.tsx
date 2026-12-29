@@ -3,10 +3,11 @@ import { Link, useSearchParams } from 'react-router';
 
 import { useGetKbArticlesQuery } from '../../app/api/consoleApi';
 import { kbNumber, kbPlace } from '../../entities/kb/model';
-import { buildKbTree } from '../../entities/kb/tree';
+import { articlesCount, buildKbTree, kbSection } from '../../entities/kb/tree';
 import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 import styles from './KbPage.module.scss';
-import { KbTree, type KbTreeOpen } from './KbTree';
+import { KbBlocks, KbSectionList } from './KbSections';
+import { useScrollTop } from './useScrollTop';
 
 /** Копия адреса с одним изменённым параметром; пустое значение убирает его. */
 function withParam(params: URLSearchParams, name: string, value: string | undefined) {
@@ -19,28 +20,24 @@ function withParam(params: URLSearchParams, name: string, value: string | undefi
   return next;
 }
 
-/** Копия адреса с новым набором повторяющегося параметра. */
-function withList(params: URLSearchParams, name: string, values: string[]) {
-  const next = new URLSearchParams(params);
-  next.delete(name);
-  for (const value of values) {
-    next.append(name, value);
-  }
-  return next;
-}
-
 /**
- * База знаний (#188): без поиска — дерево разделов, раскрытое хранится в адресе
- * (`open`, `opensub`, #295); с поиском — плоский список найденного. Поиск уходит с задержкой.
+ * База знаний (#188, #360): на входе — блоки разделов, `?module=X` — статьи раздела X,
+ * с поиском — плоский список найденного. Поиск уходит с задержкой.
  */
 export function KbPage() {
+  const [params] = useSearchParams();
+  const module = params.get('module') ?? '';
+  // Ключ — раздел: поле поиска не переносит набранное с одной страницы на другую.
+  return <KbView key={module} module={module} />;
+}
+
+function KbView({ module }: { module: string }) {
   const [params, setParams] = useSearchParams();
   const query = params.get('query') ?? '';
-  const module = params.get('module') ?? undefined;
   const [typed, setTyped] = useState(query);
+  useScrollTop(module);
 
-  // Поиск уходит в адрес через 300 мс после ввода; прочие параметры берутся из текущего адреса,
-  // поэтому раскрытие разделов во время задержки не теряется (#191).
+  // Поиск уходит в адрес через 300 мс после ввода (#191).
   useEffect(() => {
     const value = typed.trim();
     if (value === query) {
@@ -54,45 +51,37 @@ export function KbPage() {
     };
   }, [typed, query, setParams]);
 
-  // Старый адрес `?module=X` без поиска — дерево с раскрытым разделом X (#295, R5).
-  useEffect(() => {
-    if (module === undefined || query !== '') {
-      return;
-    }
-    setParams(
-      (prev) => {
-        const open = prev.getAll('open');
-        const next = withList(prev, 'open', open.includes(module) ? open : [...open, module]);
-        next.delete('module');
-        return next;
-      },
-      { replace: true },
+  const all = useGetKbArticlesQuery({});
+  const search = useGetKbArticlesQuery({ query }, { skip: query === '' });
+  const { error, isLoading, isFetching, isError } = query === '' ? all : search;
+  const sections = useMemo(() => buildKbTree(all.data ?? []), [all.data]);
+  const section = sections.find((item) => item.title === module);
+  // Раздел отбирается здесь: сервер не знает категорий справочного центра и «Прочего» (#360).
+  const found =
+    query === ''
+      ? undefined
+      : search.data?.filter((item) => module === '' || kbSection(item) === module);
+
+  if (module !== '' && all.isSuccess && section === undefined) {
+    return (
+      <>
+        <p role="alert">Раздел не найден.</p>
+        <Link to="/kb">К разделам базы знаний</Link>
+      </>
     );
-  }, [module, query, setParams]);
-
-  const tree = useGetKbArticlesQuery({});
-  const found = useGetKbArticlesQuery({ query, module }, { skip: query === '' });
-  const { data, error, isLoading, isFetching, isError } = query === '' ? tree : found;
-  const sections = useMemo(() => buildKbTree(tree.data ?? []), [tree.data]);
-  // До замены адреса раздел из `?module=` уже раскрыт: без мелькания свёрнутого дерева.
-  const open = params.getAll('open');
-  const state: KbTreeOpen = {
-    open: module !== undefined && !open.includes(module) ? [...open, module] : open,
-    openSub: params.getAll('opensub'),
-  };
-
-  function setOpen(next: KbTreeOpen) {
-    setParams((prev) => withList(withList(prev, 'open', next.open), 'opensub', next.openSub), {
-      replace: true,
-    });
   }
-
   return (
     <>
-      <h1>База знаний</h1>
+      {module !== '' && (
+        <p>
+          <Link to="/kb">← База знаний</Link>
+        </p>
+      )}
+      <h1>{module || 'База знаний'}</h1>
+      {section !== undefined && <p className={styles.sub}>{articlesCount(section.count)}</p>}
       <div className={styles.filters}>
         <label>
-          Поиск{' '}
+          {module === '' ? 'Поиск' : 'Поиск в разделе'}{' '}
           <input
             type="search"
             placeholder="Название, вопрос или раздел"
@@ -109,7 +98,7 @@ export function KbPage() {
       ) : (
         isError && <p role="alert">Не удалось загрузить статьи.</p>
       )}
-      {query !== '' && module !== undefined && (
+      {query !== '' && module !== '' && (
         <p className={styles.scope}>
           Только раздел «{module}»{' '}
           <button
@@ -122,13 +111,14 @@ export function KbPage() {
           </button>
         </p>
       )}
-      {data?.length === 0 && <p>Статей не найдено.</p>}
-      {query === '' && data !== undefined && data.length > 0 && (
-        <KbTree sections={sections} state={state} onChange={setOpen} />
+      {(found?.length === 0 || (query === '' && all.data?.length === 0)) && (
+        <p>Статей не найдено.</p>
       )}
-      {query !== '' && data !== undefined && data.length > 0 && (
+      {query === '' && module === '' && sections.length > 0 && <KbBlocks sections={sections} />}
+      {query === '' && section !== undefined && <KbSectionList section={section} />}
+      {found !== undefined && found.length > 0 && (
         <>
-          <p className={styles.sub}>Найдено: {data.length}</p>
+          <p className={styles.sub}>Найдено: {found.length}</p>
           <table className={styles.table} aria-busy={isFetching} aria-label="Статьи">
             <thead>
               <tr>
@@ -138,7 +128,7 @@ export function KbPage() {
               </tr>
             </thead>
             <tbody>
-              {data.map((item) => (
+              {found.map((item) => (
                 <tr key={item.id}>
                   <td>
                     <Link to={`/kb/${item.id}`}>{item.title}</Link>

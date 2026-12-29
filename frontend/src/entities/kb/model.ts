@@ -26,7 +26,6 @@ export interface KbArticle extends KbListItem {
 
 export interface KbQuery {
   query?: string | undefined;
-  module?: string | undefined;
 }
 
 /**
