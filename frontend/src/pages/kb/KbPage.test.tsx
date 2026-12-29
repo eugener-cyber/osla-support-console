@@ -5,6 +5,7 @@ import { createMemoryRouter } from 'react-router';
 import { App } from '../../app/App';
 import { routes } from '../../app/router/routes.config';
 import { createStore } from '../../app/store/store';
+import { KbSectionIcon } from './sectionIcons';
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -66,6 +67,36 @@ describe('база знаний (#188)', () => {
     expect(row).toHaveTextContent('Компания и сотрудники');
     expect(row).toHaveTextContent('приглашение, сотрудники');
     expect(row).not.toHaveTextContent('3f1c2b9e');
+  });
+});
+
+describe('пиктограммы разделов (#364)', () => {
+  function drawing(title: string): string {
+    const { container, unmount } = render(<KbSectionIcon title={title} />);
+    const svg = container.querySelector('svg');
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+    const html = svg?.innerHTML ?? '';
+    unmount();
+    return html;
+  }
+
+  it('у пяти разделов свои рисунки, у остальных — общая книга', () => {
+    const own = ['Управление', 'Производство', 'Закупки', 'Задачи', 'Диск'].map(drawing);
+    const common = drawing('Прочее');
+    expect(common).not.toBe('');
+    expect(new Set([...own, common]).size).toBe(6);
+    // Название приходит из данных: и такое не должно ломать страницу.
+    expect(drawing('Компания и сотрудники')).toBe(common);
+    expect(drawing('constructor')).toBe(common);
+  });
+
+  it('пиктограмма стоит в каждой карточке и не меняет имя ссылки', async () => {
+    renderAt('/kb');
+    const cards = within(await screen.findByRole('list', { name: 'Разделы' })).getAllByRole('link');
+    expect(cards.map((card) => card.querySelectorAll('svg').length)).toEqual([1, 1, 1, 1]);
+    expect(screen.getByRole('link', { name: 'Управление, 5 статей' })).toHaveTextContent(
+      /^Управление5 статей$/,
+    );
   });
 });
 
