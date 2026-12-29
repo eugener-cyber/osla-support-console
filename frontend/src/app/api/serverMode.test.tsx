@@ -80,6 +80,17 @@ function queueItems(n: number) {
   }));
 }
 
+const KB_ITEM = {
+  id: 'OSLA-KB-010',
+  title: 'Тестовая статья',
+  type: 'Инструкция',
+  module: 'Задачи',
+  path: 'Задачи',
+  category: '',
+  tags: [],
+  flagged: false,
+};
+
 interface Call {
   url: string;
   method: string;
@@ -367,16 +378,7 @@ describe('консоль на настоящем API', () => {
   });
 
   it('база знаний: поиск и модуль уходят параметрами, статья — по номеру (#188)', async () => {
-    const item = {
-      id: 'OSLA-KB-010',
-      title: 'Тестовая статья',
-      type: 'Инструкция',
-      module: 'Задачи',
-      path: 'Задачи',
-      category: '',
-      tags: [],
-      flagged: false,
-    };
+    const item = KB_ITEM;
     serve({
       'GET /api/v1/me/': { body: ME },
       'GET /api/v1/kb/': { body: [item] },
@@ -400,6 +402,47 @@ describe('консоль на настоящем API', () => {
     const urls = calls.map((call) => call.url);
     expect(urls).toContain(`/api/v1/kb/?query=${encodeURIComponent('задача')}`);
     expect(urls).toContain('/api/v1/kb/OSLA-KB-010/');
+  });
+
+  it('раздел базы знаний: пока список грузится, «Раздел не найден» не показан (#360)', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/kb/': { body: [KB_ITEM] },
+    });
+    const answer = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal('fetch', async (request: Request) => {
+      if (new URL(request.url).pathname === '/api/v1/kb/') {
+        await held;
+      }
+      return answer(request);
+    });
+    renderAt(`/kb?module=${encodeURIComponent('Задачи')}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Задачи' })).toBeInTheDocument();
+    expect(screen.getByText('Загрузка…')).toBeInTheDocument();
+    expect(screen.queryByText('Раздел не найден.')).toBeNull();
+    release();
+    expect(await screen.findByRole('link', { name: KB_ITEM.title })).toBeInTheDocument();
+  });
+
+  it('раздел базы знаний: список не загрузился — ошибка, а не «Раздел не найден» (#360)', async () => {
+    serve({
+      'GET /api/v1/me/': { body: ME },
+      'GET /api/v1/kb/': { status: 500, body: { detail: 'Нет' } },
+    });
+    renderAt(`/kb?module=${encodeURIComponent('Задачи')}`);
+    expect(await screen.findByText('Не удалось загрузить статьи.')).toBeInTheDocument();
+    expect(screen.queryByText('Раздел не найден.')).toBeNull();
+  });
+
+  it('база знаний без статей — «Статей не найдено» (#360)', async () => {
+    serve({ 'GET /api/v1/me/': { body: ME }, 'GET /api/v1/kb/': { body: [] } });
+    renderAt('/kb');
+    expect(await screen.findByText('Статей не найдено.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Разделы' })).toBeNull();
   });
 
   it.each([

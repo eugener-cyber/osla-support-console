@@ -128,6 +128,18 @@ describe('блоки разделов (#360)', () => {
     expect(links('Производство')).toEqual(['Как добавить запись в журнал работ']);
   });
 
+  it('пункт меню «База знаний» из поиска — блоки, запрос не возвращается', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/kb');
+    await user.type(await screen.findByLabelText('Поиск'), 'смет');
+    await screen.findByText('Найдено: 1');
+    await user.click(screen.getByRole('link', { name: 'База знаний' }));
+    expect(await screen.findByRole('list', { name: 'Разделы' })).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByLabelText('Поиск')).toHaveValue('');
+  });
+
   it('поиск в разделе ищет только в нём, «Искать везде» убирает раздел', async () => {
     const user = userEvent.setup();
     const router = renderAt(sectionPath('Производство', 'смет'));
@@ -161,9 +173,8 @@ describe('блоки разделов (#360)', () => {
     });
   });
 
-  it('раздела нет — сообщение и ссылка к блокам, но не во время загрузки', async () => {
+  it('раздела нет — сообщение и ссылка к блокам', async () => {
     renderAt(sectionPath('Нет такого'));
-    expect(screen.queryByText('Раздел не найден.')).toBeNull();
     expect(await screen.findByRole('alert')).toHaveTextContent('Раздел не найден.');
     expect(screen.getByRole('link', { name: 'К разделам базы знаний' })).toHaveAttribute(
       'href',

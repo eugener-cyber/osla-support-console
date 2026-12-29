@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { useGetKbArticlesQuery } from '../../app/api/consoleApi';
@@ -35,7 +35,16 @@ function KbView({ module }: { module: string }) {
   const [params, setParams] = useSearchParams();
   const query = params.get('query') ?? '';
   const [typed, setTyped] = useState(query);
+  const sent = useRef(query);
   useScrollTop(module);
+
+  // Запрос сменился не вводом, а переходом (меню, «Назад») — поле показывает то, что в адресе.
+  useEffect(() => {
+    if (query !== sent.current) {
+      sent.current = query;
+      setTyped(query);
+    }
+  }, [query]);
 
   // Поиск уходит в адрес через 300 мс после ввода (#191).
   useEffect(() => {
@@ -44,6 +53,7 @@ function KbView({ module }: { module: string }) {
       return undefined;
     }
     const timer = window.setTimeout(() => {
+      sent.current = value;
       setParams((prev) => withParam(prev, 'query', value), { replace: true });
     }, 300);
     return () => {
