@@ -173,19 +173,17 @@ function listItem({
 
 export function getKbArticles(params: KbQuery): KbListItem[] {
   const query = normalize(params.query?.trim() ?? '');
-  return ARTICLES.filter(
-    (item) =>
-      (params.module === undefined || item.module === params.module) &&
-      normalize(
-        [
-          item.title,
-          item.path,
-          item.category,
-          ...item.tags,
-          ...item.keywords,
-          ...item.questions,
-        ].join(' '),
-      ).includes(query),
+  return ARTICLES.filter((item) =>
+    normalize(
+      [
+        item.title,
+        item.path,
+        item.category,
+        ...item.tags,
+        ...item.keywords,
+        ...item.questions,
+      ].join(' '),
+    ).includes(query),
   ).map(listItem);
 }
 

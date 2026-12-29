@@ -1,5 +1,5 @@
 import type { KbListItem } from './model';
-import { articlesCount, buildKbTree } from './tree';
+import { articlesCount, buildKbTree, kbSectionUrl } from './tree';
 
 function item(id: string, module: string, path: string, category = '', title = id): KbListItem {
   return { id, title, type: '', module, path, category, tags: [], flagged: false };
@@ -66,6 +66,12 @@ describe('дерево разделов базы знаний (#295)', () => {
       ['Компания и сотрудники', 2],
       ['Прочее', 1],
     ]);
+  });
+
+  it('адрес раздела кодирует «&» и «#» (#360)', () => {
+    const url = new URL(kbSectionUrl('Акты & счета #1'), 'https://example.test');
+    expect(url.searchParams.get('module')).toBe('Акты & счета #1');
+    expect(url.hash).toBe('');
   });
 
   it('пустой список — пустое дерево', () => {

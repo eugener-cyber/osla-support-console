@@ -3,14 +3,16 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useGetKbArticleQuery } from '../../app/api/consoleApi';
 import { ArticleBody } from '../../entities/kb/ArticleBody';
-import { KB_ID, kbCaption } from '../../entities/kb/model';
+import { KB_ID, kbNumber } from '../../entities/kb/model';
+import { kbSection, kbSectionUrl } from '../../entities/kb/tree';
 import { NotConnected, isNotConnected } from '../../shared/ui/NotConnected';
 import styles from './KbPage.module.scss';
+import { useScrollTop } from './useScrollTop';
 
 /**
  * Статья (#188). Тело выводится как есть: «Где в системе», роли и «Как спрашивают» уже в нём,
  * поэтому из полей они не повторяются. Номер не по шаблону — без запроса. Пустые поля статьи
- * справочного центра (тип, модуль, путь) не выводятся (#255). Адрес статьи-дубля открывает
+ * справочного центра (тип, модуль, путь) не выводятся (#255). Раздел — ссылка сверху (#360). Адрес статьи-дубля открывает
  * основную (#290): адрес меняется на её, а строка «объединена» переживает переход через state.
  */
 export function KbArticlePage() {
@@ -18,6 +20,7 @@ export function KbArticlePage() {
   const valid = KB_ID.test(articleId);
   const { data, error, isLoading, isError } = useGetKbArticleQuery(articleId, { skip: !valid });
   const status = (error as { status?: number } | undefined)?.status;
+  useScrollTop(articleId);
   const navigate = useNavigate();
   const location = useLocation();
   const replacedFrom =
@@ -56,19 +59,23 @@ export function KbArticlePage() {
   if (isLoading || data === undefined) {
     return <p role="status">Загрузка…</p>;
   }
+  const section = kbSection(data);
+  const caption = [kbNumber(data.id), data.path, data.type].filter(Boolean).join(' · ');
   const related = data.related.filter((item) => KB_ID.test(item.id));
   return (
     <>
-      <p>
+      <nav className={styles.crumbs} aria-label="Где статья">
         <Link to="/kb">← База знаний</Link>
-      </p>
+        <span aria-hidden="true">/</span>
+        <Link to={kbSectionUrl(section)}>{section}</Link>
+      </nav>
       <h1>{data.title}</h1>
       {replacedFrom !== null && KB_ID.test(replacedFrom) && (
         <p role="note" className={styles.sub}>
           Статья {replacedFrom} объединена с этой.
         </p>
       )}
-      <p className={styles.sub}>{[kbCaption(data), data.module].filter(Boolean).join(' · ')}</p>
+      {caption !== '' && <p className={styles.sub}>{caption}</p>}
       {data.tags.length > 0 && <p className={styles.sub}>Теги: {data.tags.join(', ')}</p>}
       {data.reviewFlags.length > 0 && (
         <section className={styles.flags} aria-label="На доработке">

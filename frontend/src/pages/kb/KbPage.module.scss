@@ -55,44 +55,33 @@
   border-radius: 8px;
 }
 
-// Дерево разделов (#295): строка — кнопка во всю ширину, шеврон справа поворачивается на 90°.
-.treeActions {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.tree,
-.subs,
+// Блоки разделов на входе (#360): вся карточка — ссылка.
+.blocks,
 .articles {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.tree {
-  max-width: 820px;
-  background: var(--osla-semantic-fill-primary);
+.blocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: 16px;
+  max-width: 1100px;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 20px;
   border: 1px solid var(--osla-semantic-border-secondary);
   border-radius: 8px;
-}
-
-.section + .section {
-  border-top: 1px solid var(--osla-semantic-border-secondary);
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 0;
-  background: none;
+  background: var(--osla-semantic-fill-primary);
   color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  text-decoration: none;
 
   &:hover {
     background: var(--osla-semantic-fill-secondary);
@@ -100,47 +89,33 @@
 
   &:focus-visible {
     outline: 2px solid var(--osla-semantic-border-focus);
-    outline-offset: -2px;
+    outline-offset: 2px;
   }
 }
 
-.section > .row {
+.blockTitle {
+  font-size: 18px;
   font-weight: 500;
 }
 
-.rowTitle {
-  flex: 1;
-}
+.sectionList {
+  max-width: 820px;
 
-.count {
-  color: var(--osla-semantic-text-secondary);
-  font-size: 13px;
-}
-
-.chevron {
-  flex: none;
-  color: var(--osla-semantic-text-secondary);
-  transition: transform 0.15s;
-}
-
-.row[aria-expanded='true'] .chevron {
-  transform: rotate(90deg);
-}
-
-.rowBody {
-  padding: 0 14px 8px 28px;
-}
-
-.subsection .row {
-  padding: 8px 0;
-}
-
-.subsection .rowBody {
-  padding: 0 0 8px 20px;
+  h2 {
+    margin: 24px 0 4px;
+    font-size: 17px;
+  }
 }
 
 .articles li {
   padding: 6px 0;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 1em 0;
 }
 
 .number {
@@ -153,10 +128,4 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chevron {
-    transition: none;
-  }
 }

@@ -18,19 +18,20 @@ function titles(): string[] {
     .map((link) => link.textContent);
 }
 
-function section(name: string) {
-  return screen.getByRole('button', { name: new RegExp(`^${name}, `) });
+function blocks(): (string | null)[] {
+  return within(screen.getByRole('list', { name: 'Разделы' }))
+    .getAllByRole('link')
+    .map((link) => link.getAttribute('aria-label'));
 }
 
-function sections(): string[] {
-  const tree = screen.getByRole('list', { name: 'Разделы' });
-  return [...tree.querySelectorAll(':scope > li > button')].map(
-    (button) => button.getAttribute('aria-label') ?? '',
-  );
+function links(list: string): string[] {
+  return within(screen.getByRole('list', { name: list }))
+    .getAllByRole('link')
+    .map((link) => link.textContent);
 }
 
-function treeLinks() {
-  return within(screen.getByRole('list', { name: 'Разделы' })).queryAllByRole('link');
+function sectionPath(title: string, query?: string): string {
+  return `/kb?module=${encodeURIComponent(title)}${query ? `&query=${encodeURIComponent(query)}` : ''}`;
 }
 
 function search(router: ReturnType<typeof renderAt>) {
@@ -38,7 +39,7 @@ function search(router: ReturnType<typeof renderAt>) {
 }
 
 describe('база знаний (#188)', () => {
-  it('поиск с ё — плоский список «Найдено: N», дерево скрыто; запрос в адресе', async () => {
+  it('поиск с ё — плоский список «Найдено: N», блоки скрыты; запрос в адресе', async () => {
     const router = renderAt('/kb');
     await screen.findByRole('list', { name: 'Разделы' });
     await userEvent.type(screen.getByLabelText('Поиск'), 'СМЁТЫ');
@@ -68,141 +69,80 @@ describe('база знаний (#188)', () => {
   });
 });
 
-describe('дерево разделов (#295)', () => {
-  it('без поиска — свёрнутые разделы с числом статей, «Прочее» последним', async () => {
+describe('блоки разделов (#360)', () => {
+  it('на входе — только блоки с числом статей, «Прочее» последним', async () => {
     renderAt('/kb');
     await screen.findByRole('list', { name: 'Разделы' });
-    expect(sections()).toEqual([
+    expect(blocks()).toEqual([
       'Производство, 1 статья',
       'Управление, 5 статей',
       'Компания и сотрудники, 1 статья',
       'Прочее, 1 статья',
     ]);
-    for (const name of ['Производство', 'Управление', 'Прочее']) {
-      expect(section(name)).toHaveAttribute('aria-expanded', 'false');
-    }
-    expect(treeLinks()).toEqual([]);
+    expect(screen.queryByRole('link', { name: 'Обзор раздела «Сметы»' })).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.queryByLabelText('Модуль')).toBeNull();
   });
 
-  it('раздел: статьи без подраздела над подразделами; подраздел раскрывается; адрес', async () => {
+  it('блок открывает статьи раздела сразу, подразделы — с заголовками; «Назад» — к блокам', async () => {
     const user = userEvent.setup();
     const router = renderAt('/kb');
-    await screen.findByRole('list', { name: 'Разделы' });
-    const row = section('Управление');
-    await user.click(row);
-    expect(row).toHaveAttribute('aria-expanded', 'true');
-    const body = document.getElementById(row.getAttribute('aria-controls') ?? '');
-    expect(body).not.toBeNull();
-    expect(body).toBeVisible();
-    // Одиночные «Сметы» и «Диск» и обзор модуля — в корне; «Проекты» из двух — подраздел.
-    expect(
-      within(body as HTMLElement)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual(['Обзор раздела «Сметы»', 'Как загрузить файл на Диск', 'Обзор модуля «Управление»']);
-    expect(within(body as HTMLElement).getByText('на доработке')).toBeInTheDocument();
-    expect(search(router).getAll('open')).toEqual(['Управление']);
-    const sub = section('Проекты');
-    expect(sub).toHaveAccessibleName('Проекты, 2 статьи');
-    await user.click(sub);
-    expect(sub).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('link', { name: 'Как архивировать проект' })).toBeInTheDocument();
-    expect(search(router).getAll('opensub')).toEqual(['Управление › Проекты']);
-    await user.click(sub);
-    expect(screen.queryByRole('link', { name: 'Как архивировать проект' })).toBeNull();
-    expect(row).toHaveAttribute('aria-expanded', 'true');
-    await user.click(row);
-    expect(row).toHaveAttribute('aria-expanded', 'false');
-    expect(body).not.toBeVisible();
-    expect(search(router).getAll('open')).toEqual([]);
-  });
-
-  it('клавиатура: Tab до строки, Enter и пробел раскрывают и сворачивают', async () => {
-    const user = userEvent.setup();
-    renderAt('/kb');
-    await screen.findByRole('list', { name: 'Разделы' });
-    const row = section('Производство');
-    row.focus();
-    await user.keyboard('{Enter}');
-    expect(row).toHaveAttribute('aria-expanded', 'true');
-    await user.tab();
-    expect(screen.getByRole('link', { name: 'Как добавить запись в журнал работ' })).toHaveFocus();
-    row.focus();
-    await user.keyboard(' ');
-    expect(row).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('«Развернуть все» и «Свернуть все»', async () => {
-    const user = userEvent.setup();
-    const router = renderAt('/kb');
-    await screen.findByRole('list', { name: 'Разделы' });
-    await user.click(screen.getByRole('button', { name: 'Развернуть все' }));
-    expect(treeLinks()).toHaveLength(8);
-    expect(search(router).getAll('open')).toEqual([
-      'Производство',
-      'Управление',
-      'Компания и сотрудники',
-      'Прочее',
+    await user.click(await screen.findByRole('link', { name: 'Управление, 5 статей' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Управление' })).toBeInTheDocument();
+    expect(search(router).get('module')).toBe('Управление');
+    expect(screen.getByText('5 статей')).toBeInTheDocument();
+    // Одиночные «Сметы» и «Диск» и обзор модуля — без подраздела; «Проекты» из двух — подраздел.
+    expect(links('Управление')).toEqual([
+      'Обзор раздела «Сметы»',
+      'Как загрузить файл на Диск',
+      'Обзор модуля «Управление»',
     ]);
-    expect(search(router).getAll('opensub')).toEqual(['Управление › Проекты']);
-    await user.click(screen.getByRole('button', { name: 'Свернуть все' }));
-    expect(treeLinks()).toEqual([]);
-    expect(router.state.location.search).toBe('');
+    expect(screen.getByRole('heading', { level: 2, name: 'Проекты' })).toBeInTheDocument();
+    expect(links('Проекты')).toHaveLength(2);
+    expect(screen.getByText('на доработке')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Разделы' })).toBeNull();
+    await router.navigate(-1);
+    expect(await screen.findByRole('list', { name: 'Разделы' })).toBeInTheDocument();
   });
 
-  it('раскрытое восстанавливается по адресу; подраздел в opensub раскрывает и раздел', async () => {
+  it('ссылка «← База знаний» ведёт к блокам и не возвращает запрос из раздела', async () => {
     const user = userEvent.setup();
-    const router = renderAt(
-      '/kb?open=' +
-        encodeURIComponent('Прочее') +
-        '&opensub=' +
-        encodeURIComponent('Управление › Проекты'),
-    );
-    await screen.findByRole('list', { name: 'Разделы' });
-    expect(section('Прочее')).toHaveAttribute('aria-expanded', 'true');
-    expect(section('Управление')).toHaveAttribute('aria-expanded', 'true');
-    expect(section('Проекты')).toHaveAttribute('aria-expanded', 'true');
-    expect(section('Производство')).toHaveAttribute('aria-expanded', 'false');
-    // Свёрнутый раздел сворачивает и свой подраздел.
-    await user.click(section('Управление'));
-    expect(section('Управление')).toHaveAttribute('aria-expanded', 'false');
-    expect(search(router).getAll('opensub')).toEqual([]);
-    expect(search(router).getAll('open')).toEqual(['Прочее']);
+    const router = renderAt(sectionPath('Управление', 'смет'));
+    await waitFor(() => {
+      expect(titles()).toEqual(['Обзор раздела «Сметы»']);
+    });
+    await user.click(screen.getByRole('link', { name: '← База знаний' }));
+    expect(await screen.findByRole('list', { name: 'Разделы' })).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByLabelText('Поиск')).toHaveValue('');
   });
 
-  it('возврат со статьи «Назад» — то же раскрытие', async () => {
+  it('щелчок по блоку до ухода запроса — раздел без запроса', async () => {
     const user = userEvent.setup();
     const router = renderAt('/kb');
     await screen.findByRole('list', { name: 'Разделы' });
-    await user.click(section('Производство'));
-    await user.click(screen.getByRole('link', { name: 'Как добавить запись в журнал работ' }));
-    expect(router.state.location.pathname).toBe('/kb/OSLA-KB-001');
-    await router.navigate(-1);
-    expect(
-      await screen.findByRole('link', { name: 'Как добавить запись в журнал работ' }),
-    ).toBeInTheDocument();
-    expect(section('Производство')).toHaveAttribute('aria-expanded', 'true');
+    await user.type(screen.getByLabelText('Поиск'), 'диск');
+    await user.click(screen.getByRole('link', { name: /^Производство, / }));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(search(router).get('query')).toBeNull();
+    expect(links('Производство')).toEqual(['Как добавить запись в журнал работ']);
   });
 
-  it('старый ?module= без поиска — дерево с раскрытым разделом, module убран (R5)', async () => {
-    const router = renderAt('/kb?module=' + encodeURIComponent('Управление'));
-    await screen.findByRole('list', { name: 'Разделы' });
-    await waitFor(() => {
-      expect(search(router).get('module')).toBeNull();
-    });
-    expect(search(router).getAll('open')).toEqual(['Управление']);
-    await waitFor(() => {
-      expect(section('Управление')).toHaveAttribute('aria-expanded', 'true');
-    });
-  });
-
-  it('?module= с поиском — видимая строка «Только раздел», «Искать везде» её убирает', async () => {
+  it('пункт меню «База знаний» из поиска — блоки, запрос не возвращается', async () => {
     const user = userEvent.setup();
-    const router = renderAt(
-      '/kb?module=' + encodeURIComponent('Производство') + '&query=' + encodeURIComponent('смет'),
-    );
+    const router = renderAt('/kb');
+    await user.type(await screen.findByLabelText('Поиск'), 'смет');
+    await screen.findByText('Найдено: 1');
+    await user.click(screen.getByRole('link', { name: 'База знаний' }));
+    expect(await screen.findByRole('list', { name: 'Разделы' })).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByLabelText('Поиск')).toHaveValue('');
+  });
+
+  it('поиск в разделе ищет только в нём, «Искать везде» убирает раздел', async () => {
+    const user = userEvent.setup();
+    const router = renderAt(sectionPath('Производство', 'смет'));
     expect(await screen.findByText('Статей не найдено.')).toBeInTheDocument();
     expect(screen.getByText(/Только раздел «Производство»/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Искать везде' }));
@@ -212,6 +152,54 @@ describe('дерево разделов (#295)', () => {
     expect(search(router).get('module')).toBeNull();
     expect(search(router).get('query')).toBe('смет');
     expect(screen.queryByText(/Только раздел/)).toBeNull();
+  });
+
+  it('поиск в категории справочного центра находит её статьи', async () => {
+    renderAt(sectionPath('Компания и сотрудники', 'приглашение'));
+    await waitFor(() => {
+      expect(titles()).toEqual(['Как пригласить сотрудника']);
+    });
+  });
+
+  it('«Прочее» открывается и ищет по своим статьям', async () => {
+    const user = userEvent.setup();
+    renderAt(sectionPath('Прочее'));
+    const title = (await screen.findByRole('list', { name: 'Прочее' })).querySelector('a');
+    expect(title).not.toBeNull();
+    const text = title?.textContent ?? '';
+    await user.type(screen.getByLabelText('Поиск в разделе'), text);
+    await waitFor(() => {
+      expect(titles()).toEqual([text]);
+    });
+  });
+
+  it('раздела нет — сообщение и ссылка к блокам', async () => {
+    renderAt(sectionPath('Нет такого'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Раздел не найден.');
+    expect(screen.getByRole('link', { name: 'К разделам базы знаний' })).toHaveAttribute(
+      'href',
+      '/kb',
+    );
+  });
+
+  it('старый адрес дерева открывает блоки', async () => {
+    renderAt('/kb?open=' + encodeURIComponent('Управление'));
+    expect(await screen.findByRole('list', { name: 'Разделы' })).toBeInTheDocument();
+  });
+
+  it('из статьи — в её раздел; новая страница открывается сверху, «Назад» место не сбивает', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo');
+    const user = userEvent.setup();
+    const router = renderAt('/kb/OSLA-KB-001');
+    await user.click(await screen.findByRole('link', { name: 'Производство' }));
+    await screen.findByRole('list', { name: 'Производство' });
+    expect(links('Производство')).toEqual(['Как добавить запись в журнал работ']);
+    expect(scroll).toHaveBeenCalledWith(0, 0);
+    scroll.mockClear();
+    await router.navigate(-1);
+    await screen.findByRole('heading', { level: 1, name: 'Как добавить запись в журнал работ' });
+    expect(scroll).not.toHaveBeenCalled();
+    scroll.mockRestore();
   });
 });
 
@@ -242,8 +230,10 @@ describe('статья базы знаний (#188)', () => {
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
       'Как пригласить сотрудника',
     );
-    const caption = screen.getByText('Компания и сотрудники');
-    expect(caption.textContent).toBe('Компания и сотрудники');
+    // Раздел — одна ссылка сверху, в подписи категория не повторяется.
+    expect(screen.getAllByText('Компания и сотрудники')).toEqual([
+      screen.getByRole('link', { name: 'Компания и сотрудники' }),
+    ]);
     expect(screen.getByText('Теги: приглашение, сотрудники')).toBeInTheDocument();
     const related = screen.getByRole('region', { name: 'Похожие статьи' });
     await user.click(within(related).getByRole('link', { name: 'Как загрузить файл на Диск' }));
