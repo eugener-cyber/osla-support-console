@@ -65,7 +65,7 @@ e2e:
 
 # Выкладка (docs/deploy-gitlab.md): develop из GitHub в репозиторий выкладки на git.osla.ru.
 # SSH-ключ — у владельца или deploy key с правом записи; в репозитории ключа нет.
-# main там защищён от force-push, поэтому выкладка идёт из develop.
+# Отправляем только develop: в main на git.osla.ru изменения переносит DEV (docs/deploy-gitlab.md, «Ветки и прод»).
 GITLAB_REMOTE ?= git@git.osla.ru:evgeniy.redin/osla_console.git
 gitlab-push:
 	git push $(GITLAB_REMOTE) develop:develop
