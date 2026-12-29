@@ -3,7 +3,7 @@
 SupDesk — консоль поддержки OSLA Workspace, сервис для платформы ASU (рабочее имя ASU-S-SUPPORT).
 
 - Разработка по двухагентной схеме: план каждого пакета работ утверждается до кода, каждый PR проверяет независимый Проверяющий, merge делает Проверяющий.
-- До [передачи в DEV](docs/adr/0022-self-service-deploy.md#до-и-после-передачи) выкладку делает владелец своим конвейером на git.osla.ru, DEV готовит окружение один раз: [docs/deploy-gitlab.md](docs/deploy-gitlab.md) ([ADR-0022](docs/adr/0022-self-service-deploy.md)).
+- До [передачи в DEV](docs/adr/0022-self-service-deploy.md#до-и-после-передачи) на stage выкладывает владелец своим конвейером на git.osla.ru, DEV готовит для него окружение один раз. На прод изменения идут через DEV: [docs/deploy-gitlab.md](docs/deploy-gitlab.md) ([ADR-0022](docs/adr/0022-self-service-deploy.md)).
 - Внутренний тестовый стенд на заглушках ASU: [docs/stand.md](docs/stand.md) (`make stand-up`).
 - Развернуть SupDesk на сервере OSLA по шагам и что ещё доделать: [docs/rollout.md](docs/rollout.md).
 - Образ и развёртывание: [docs/deploy.md](docs/deploy.md) (`make image-check`).

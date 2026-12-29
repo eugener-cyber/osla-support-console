@@ -55,7 +55,7 @@ SupDesk выкладывается из репозитория владельц�
 ```
 git clone git@git.osla.ru:evgeniy.redin/osla_console.git osla_console_prod
 cd osla_console_prod
-git switch -c first-prod origin/develop
+git switch --no-track -c first-prod origin/develop
 git merge -s ours --allow-unrelated-histories -m "chore: связать main и develop" origin/main
 git diff --quiet origin/develop first-prod && echo "содержимое совпадает с develop"
 git push origin first-prod
