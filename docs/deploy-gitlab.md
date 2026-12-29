@@ -1,11 +1,11 @@
 # Выкладка из репозитория владельца на git.osla.ru
 
-SupDesk выкладывается из репозитория владельца `evgeniy.redin/osla_console` на git.osla.ru его собственным конвейером (`.gitlab-ci.yml`) и Helm-чартом `deploy/helm/osla-console`. DEV один раз готовит окружение, дальше, [до передачи SupDesk в DEV](adr/0022-self-service-deploy.md#до-и-после-передачи), каждую правку выкладывает владелец, без заявок в DEV. Решение — [ADR-0022](adr/0022-self-service-deploy.md). Образы, процессы и маршруты описаны в [deploy.md](deploy.md), первое развёртывание по шагам — в [rollout.md](rollout.md).
+SupDesk выкладывается из репозитория владельца `evgeniy.redin/osla_console` на git.osla.ru его собственным конвейером (`.gitlab-ci.yml`) и Helm-чартом `deploy/helm/osla-console`. DEV один раз готовит окружение, дальше, [до передачи SupDesk в DEV](adr/0022-self-service-deploy.md#до-и-после-передачи), каждую правку на stage выкладывает владелец, без заявок в DEV. На прод изменения идут через DEV, см. «[Ветки и прод](#ветки-и-прод)». Решение — [ADR-0022](adr/0022-self-service-deploy.md). Образы, процессы и маршруты описаны в [deploy.md](deploy.md), первое развёртывание по шагам — в [rollout.md](rollout.md).
 
 ## Как устроено
 
 1. Разработка и ревью — в GitHub, ветка `develop`.
-2. `make gitlab-push` отправляет `develop` в репозиторий выкладки: `git push git@git.osla.ru:evgeniy.redin/osla_console.git develop:develop`. SSH-ключ — у владельца или deploy key с правом записи; в репозитории ключа нет. `main` на git.osla.ru защищён от force-push, поэтому выкладка идёт из `develop`.
+2. `make gitlab-push` отправляет `develop` в репозиторий выкладки: `git push git@git.osla.ru:evgeniy.redin/osla_console.git develop:develop`. SSH-ключ — у владельца или deploy key с правом записи; в репозитории ключа нет. В `main` на git.osla.ru мы не отправляем.
 3. Конвейер на git.osla.ru:
    - `check` — `make check` с Postgres и Redis в сервисах задания; проверка интерфейса (`npm run check`);
    - `build` — образы Kaniko без кэша: `$CI_REGISTRY_IMAGE/api:<короткий sha>` и `$CI_REGISTRY_IMAGE/ui:<короткий sha>`;
@@ -25,6 +25,47 @@ SupDesk выкладывается из репозитория владельц�
 Все поды без root и с корнем только для чтения. Записываемые каталоги — `emptyDir`: `/tmp` у API, worker и beat; `/tmp`, `/etc/nginx/conf.d` и `/var/cache/nginx` у интерфейса (fsGroup 101). Без записываемого `conf.d` nginx интерфейса не стартует: так показал запуск образа с `docker run --read-only`.
 
 Секретов чарт не создаёт. Он подключает готовый Secret из `existingSecret`. Без `existingSecret`, `consoleHost`, `image.repository` и `image.tag` чарт не рендерится. `image.tag` передаётся через `--set-string`: тег из одних цифр иначе станет числом, и чарт его отклонит.
+
+## Ветки и прод
+
+Здесь `main` и `develop` — ветки репозитория на git.osla.ru.
+
+| Ветка | Кто меняет | Куда выкладывается |
+|---|---|---|
+| `develop` | владелец, командой `make gitlab-push` | stage, кнопкой `deploy:stage` |
+| `main`, ветка по умолчанию | DEV, принимая merge request из `develop` | прод, выкладывает DEV |
+
+Выкладки на прод в конвейере нет. Образы он собирает только из `develop`, поэтому для коммита в `main` образа не будет. Какие образы идут на прод и чем их ставить, решает DEV.
+
+### Обычный перенос
+
+1. Владелец обновляет `develop` и проверяет её на stage.
+2. На git.osla.ru создаётся merge request `develop` → `main`. Принимает его DEV.
+
+Условия:
+- в настройках проекта выбран способ слияния «Merge commit». С «Fast-forward merge» второй перенос не пройдёт;
+- squash выключен: иначе у веток не будет общей истории и следующий перенос даст конфликты;
+- `develop` после слияния не удаляется;
+- `main` в `develop` не вливать, даже если GitLab предлагает это при конфликте. Правку, сделанную прямо в `main`, переносят отдельным PR на GitHub, без истории `main`.
+
+### Первый перенос
+
+У `main` и `develop` пока нет общей истории: `main` появилась вместе с репозиторием. Обычный merge request не сольётся. Один раз нужна промежуточная ветка. Делайте её в отдельном клоне, а не в рабочей копии с GitHub:
+
+```
+git clone git@git.osla.ru:evgeniy.redin/osla_console.git osla_console_prod
+cd osla_console_prod
+git switch -c first-prod origin/develop
+git merge -s ours --allow-unrelated-histories -m "chore: связать main и develop" origin/main
+git diff --quiet origin/develop first-prod && echo "содержимое совпадает с develop"
+git push origin first-prod
+```
+
+Перед слиянием вы должны стоять на `first-prod`: `-s ours` оставляет содержимое текущей ветки. Если проверка не напечатала «содержимое совпадает с develop», не отправляйте ветку.
+
+Дальше создайте merge request `first-prod` → `main` с теми же условиями. После слияния удалите `first-prod`. Следующие переносы идут из `develop` как обычно.
+
+Историю `main` и ветку `first-prod` на GitHub не отправлять.
 
 ## NetworkPolicy
 
