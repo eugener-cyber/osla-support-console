@@ -163,14 +163,12 @@ export function TicketsPage() {
   }
   const { notice } = arrival;
   const noticeRef = useRef<HTMLParagraphElement>(null);
-  // Не useEffect: он сработал бы позже, и сообщение несколько миллисекунд было бы без фокуса (#342).
+  // Не useEffect: он сработал бы уже после показа. Сообщение несколько миллисекунд было бы без
+  // фокуса (#342), а при уходе в этот миг осталось бы в истории, и замена попала бы на следующую
+  // страницу (#362).
   useLayoutEffect(() => {
     if (location.state !== null) {
       noticeRef.current?.focus();
-    }
-  }, [location]);
-  useEffect(() => {
-    if (location.state !== null) {
       void navigate({ search: location.search }, { replace: true, state: null });
     }
   }, [location, navigate]);

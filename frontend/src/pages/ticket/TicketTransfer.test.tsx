@@ -160,6 +160,34 @@ describe('доступ после передачи пропал', () => {
     expect(router.state.location.search).toBe('?view=mine');
   });
 
+  it('ушли в момент показа: «назад» сообщения не вернёт, карточку никто не заменит (#362)', async () => {
+    const router = open('/tickets/t4');
+    await pickType('Технический вопрос');
+    let left: Promise<void> | undefined;
+    const observer = new MutationObserver(() => {
+      if (left === undefined && screen.queryByText(/Обращение передано/) !== null) {
+        left = router.navigate('/tickets/t4');
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      await send();
+      await waitFor(() => {
+        expect(left).toBeDefined();
+      });
+      await act(async () => {
+        await left;
+      });
+    } finally {
+      observer.disconnect();
+    }
+    expect(router.state.location.pathname).toBe('/tickets/t4');
+    expect(router.state.historyAction).toBe('PUSH');
+    await act(() => router.navigate(-1));
+    await screen.findByRole('heading', { name: 'Обращения' });
+    expect(screen.queryByText(/Обращение передано/)).toBeNull();
+  });
+
   it('сменили отбор и вернули: сообщения больше нет', async () => {
     open('/tickets/t4');
     await pickType('Технический вопрос');
