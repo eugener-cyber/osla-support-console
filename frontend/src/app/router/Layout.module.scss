@@ -47,6 +47,14 @@
     gap: 8px;
     padding: 6px 8px;
   }
+
+  // Каждая точка — баннеру: на 360 обрезанный номер читался бы как другой.
+  @media (width < 560px) {
+    &:has(.incident) {
+      gap: 4px;
+      padding: 6px 4px;
+    }
+  }
 }
 
 .logo {
@@ -117,7 +125,7 @@
   }
 
   @media (width < 560px) {
-    padding: 5px 8px;
+    padding: 5px 6px;
     font-size: 12px;
   }
 }

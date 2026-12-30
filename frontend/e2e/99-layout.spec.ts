@@ -177,7 +177,7 @@ for (const incident of [false, true]) {
         );
       expect(spilled).toEqual([]);
       if (incident) {
-        // Баннер сокращается многоточием, но номер инцидента виден целиком.
+        // Баннер сокращается многоточием (до 21 точки с отступом), но номер инцидента виден целиком.
         const hidden = await link.evaluate((item) => {
           const text = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
           const range = document.createRange();
@@ -191,7 +191,7 @@ for (const incident of [false, true]) {
           range.selectNodeContents(node);
           return range.getBoundingClientRect().right - item.getBoundingClientRect().right;
         });
-        expect(hidden).toBeLessThan(-8);
+        expect(hidden).toBeLessThan(-21);
       }
     }
   });
