@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 
@@ -292,6 +292,36 @@ describe('статья-дубль (#290)', () => {
     expect(screen.getByRole('note')).toHaveTextContent('Статья OSLA-KB-009 объединена с этой.');
     // Переход заменил запись истории: «назад» не вернёт на адрес дубля.
     expect(router.state.historyAction).toBe('REPLACE');
+  });
+
+  it('дубль из кэша, ушли в момент показа: замена адреса не возвращает на статью (#366)', async () => {
+    const router = renderAt('/kb/OSLA-KB-009');
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/kb/OSLA-KB-002');
+    });
+    await act(() => router.navigate('/kb'));
+    await screen.findByRole('list', { name: 'Разделы' });
+    let left: Promise<void> | undefined;
+    const observer = new MutationObserver(() => {
+      if (left === undefined && screen.queryByRole('note') !== null) {
+        left = router.navigate('/tickets');
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    try {
+      // Без act: внутри него эффект успел бы раньше ухода, и тест не поймал бы дефект.
+      void router.navigate('/kb/OSLA-KB-009');
+      await waitFor(() => {
+        expect(left).toBeDefined();
+      });
+      await act(async () => {
+        await left;
+      });
+    } finally {
+      observer.disconnect();
+    }
+    await screen.findByRole('heading', { name: 'Обращения' });
+    expect(router.state.location.pathname).toBe('/tickets');
   });
 
   it('основная по своему адресу — без строки «объединена»', async () => {

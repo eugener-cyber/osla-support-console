@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useGetKbArticleQuery } from '../../app/api/consoleApi';
@@ -27,7 +27,9 @@ export function KbArticlePage() {
     data?.replacedFrom ??
     (location.state as { replacedFrom?: string } | null)?.replacedFrom ??
     null;
-  useEffect(() => {
+  // Не useEffect: статья-дубль из кэша показалась бы раньше замены адреса, и при уходе в этот миг
+  // замена вернула бы на статью (#366, как #362).
+  useLayoutEffect(() => {
     if (data?.replacedFrom) {
       void navigate(`/kb/${data.id}`, {
         replace: true,
