@@ -136,3 +136,63 @@ test('длинные названия статей не растягивают �
     await expectNoSideScroll(page);
   }
 });
+
+for (const incident of [false, true]) {
+  test(`шапка помещается в окно${incident ? ' с баннером инцидента' : ''} (#366)`, async ({
+    page,
+  }) => {
+    const active = {
+      id: '00000000-0000-4000-8000-000000000001',
+      number: 12,
+      severity: 2,
+      title: 'Не открываются документы в разделе «Закупки» у всех заказчиков',
+    };
+    await page.route('**/api/v1/incidents/active/', (route) =>
+      route.fulfill({ json: incident ? [active] : [] }),
+    );
+    await loginAs(page, STAFF.olga);
+    // База знаний: на ней нет широких таблиц, ширину страницы задаёт только шапка.
+    await page.getByRole('link', { name: 'База знаний', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'База знаний' })).toBeVisible();
+    const bar = page.getByRole('banner');
+    const link = bar.getByRole('link', { name: /Идёт инцидент INC-12/ });
+    await expect(link).toHaveCount(incident ? 1 : 0);
+
+    for (const width of [1920, 1500, 1360, 1280, 900, 768, 420, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expectNoSideScroll(page);
+      // Перенос строки в плашке делает её выше: в одну строку все элементы не выше логотипа.
+      const heights = await bar
+        .locator('*')
+        .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+      expect(Math.max(...heights)).toBeLessThanOrEqual(44);
+      await expect(bar.getByRole('button', { name: 'Выйти' })).toBeInViewport({ ratio: 1 });
+      // Текст не заходит на соседей: рамка элемента этого не показывает.
+      const spilled = await bar
+        .locator('span, button')
+        .evaluateAll((items) =>
+          items
+            .filter((item) => item.clientWidth > 1 && item.scrollWidth > item.clientWidth + 1)
+            .map((item) => item.textContent),
+        );
+      expect(spilled).toEqual([]);
+      if (incident) {
+        // Баннер сокращается многоточием (до 21 точки с отступом), но номер инцидента виден целиком.
+        const hidden = await link.evaluate((item) => {
+          const text = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          let node = text.nextNode();
+          while (node !== null && node.textContent !== '12') {
+            node = text.nextNode();
+          }
+          if (node === null) {
+            throw new Error('Номера инцидента нет');
+          }
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect().right - item.getBoundingClientRect().right;
+        });
+        expect(hidden).toBeLessThan(-21);
+      }
+    }
+  });
+}

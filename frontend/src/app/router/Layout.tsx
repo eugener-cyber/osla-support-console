@@ -73,7 +73,7 @@ function IncidentBanner() {
   const more = data.length - 1;
   // Область status объявляет новый инцидент скринридеру, ссылка внутри остаётся ссылкой.
   return (
-    <span role="status">
+    <span role="status" className={styles.incidentArea}>
       <Link
         to={`/incidents/${first.id}`}
         className={styles.incident}
@@ -145,7 +145,7 @@ function Account() {
         }}
       >
         <ExitIcon />
-        Выйти
+        <span className={styles.exitText}>Выйти</span>
       </button>
     </div>
   );
