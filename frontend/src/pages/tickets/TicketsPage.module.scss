@@ -66,7 +66,7 @@ tr[data-norm] .sub {
 
 // Постоянная живая область итога (#280): пустая — без отступов, но не скрыта.
 .outcome:focus {
-  outline: 2px solid var(--osla-semantic-border-focus);
+  outline: 2px solid var(--osla-semantic-fill-accent-500);
   outline-offset: 2px;
 }
 
