@@ -158,7 +158,7 @@ for (const incident of [false, true]) {
     const link = bar.getByRole('link', { name: /Идёт инцидент INC-12/ });
     await expect(link).toHaveCount(incident ? 1 : 0);
 
-    for (const width of [1360, 1280, 900, 768, 420, 360]) {
+    for (const width of [1920, 1500, 1360, 1280, 900, 768, 420, 360]) {
       await page.setViewportSize({ width, height: 800 });
       await expectNoSideScroll(page);
       // Перенос строки в плашке делает её выше: в одну строку все элементы не выше логотипа.
@@ -167,12 +167,31 @@ for (const incident of [false, true]) {
         .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
       expect(Math.max(...heights)).toBeLessThanOrEqual(44);
       await expect(bar.getByRole('button', { name: 'Выйти' })).toBeInViewport({ ratio: 1 });
+      // Текст не заходит на соседей: рамка элемента этого не показывает.
+      const spilled = await bar
+        .locator('span, button')
+        .evaluateAll((items) =>
+          items
+            .filter((item) => item.clientWidth > 1 && item.scrollWidth > item.clientWidth + 1)
+            .map((item) => item.textContent),
+        );
+      expect(spilled).toEqual([]);
       if (incident) {
-        const { left, right } = await link.evaluate((item) => {
-          const box = item.getBoundingClientRect();
-          return { left: box.left, right: box.right };
+        // Баннер сокращается многоточием, но номер инцидента виден целиком.
+        const hidden = await link.evaluate((item) => {
+          const text = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          let node = text.nextNode();
+          while (node !== null && node.textContent !== '12') {
+            node = text.nextNode();
+          }
+          if (node === null) {
+            throw new Error('Номера инцидента нет');
+          }
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect().right - item.getBoundingClientRect().right;
         });
-        expect(right - left).toBeGreaterThan(150);
+        expect(hidden).toBeLessThan(-8);
       }
     }
   });
